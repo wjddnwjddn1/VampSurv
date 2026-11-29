@@ -6,7 +6,7 @@ using Random = UnityEngine.Random;
 public sealed partial class CrystalSurvivor
 {
     private const float ShooterChance = .15f;
-    private const float ShooterUnlockTime = 45f;
+    private float ShooterUnlockTime => endlessMode ? 45f : chapter == 0 ? 150f : 75f;
     private const float ShooterRange = 7f;
     private const float ShooterInterval = 2.8f;
     private const float ShooterWindup = .45f;
