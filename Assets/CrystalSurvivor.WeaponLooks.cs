@@ -59,7 +59,7 @@ public sealed partial class CrystalSurvivor
                     Vector3.one * (shotEvolved ? .62f : .46f), tint);
                 SetShotGlow(root, Color.Lerp(tint, new Color(1f, .55f, .15f), .5f));
                 SetupShotTrail(root, new Color(1f, .45f, .12f), true);
-                TuneTrail(root, .26f, shotEvolved ? .5f : .36f);
+                TuneTrail(root, .12f, shotEvolved ? .44f : .32f);
                 if (FxReady) FxFlash(position, new Color(1f, .6f, .2f), .9f, .06f);
                 return root;
             }

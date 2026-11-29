@@ -81,6 +81,8 @@ public sealed partial class CrystalSurvivor
             if (Random.value < dt * 20f) FxEmbers(body, 1, BurnOrange, 2f, .45f);
             if (Random.value < dt * 9f) FxSmoke(body + Vector3.up * .3f, 1, new Color(.22f, .2f, .19f), .45f * size + .3f);
             if (Random.value < dt * 3f) FxFlash(body, BurnOrange, size * 1.6f, .08f);
+            // Small licking flames on the body so burning reads by shape, not only colour.
+            if (Random.value < dt * 10f) FxFireball(body + Vector3.up * .15f + Random.insideUnitSphere * size * .4f, size * .35f, 1);
         }
         if (enemy.SlowTime > 0f)
         {
