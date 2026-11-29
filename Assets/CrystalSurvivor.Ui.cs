@@ -109,6 +109,7 @@ public sealed partial class CrystalSurvivor
         Card(new Rect(1120, 42, 140, 34), PanelColor, 17);
         Label(new Rect(1120, 42, 140, 34), $"처치  {kills}", 15, Text, true, TextAnchor.MiddleCenter);
         DrawCombo();
+        DrawEliteBars();
         DrawOffscreenMarkers();
         Card(new Rect(1084, 686, 180, 26), PanelColor, 13);
         Label(new Rect(1084, 686, 180, 26), "ESC 일시정지  ·  M 소리", 12, Fade(Text, .85f), false, TextAnchor.MiddleCenter);
@@ -268,6 +269,8 @@ public sealed partial class CrystalSurvivor
         SpawnEnemy(2, actor.position + new Vector3(0f, 0f, 7f));
         DropSpecial(PickupKind.Chest, actor.position + new Vector3(22f, 0f, -5f));
         SpawnCluster(actor.position + new Vector3(-6.5f, 0f, -2.8f));
+        SpawnElite(actor.position + new Vector3(4.5f, 0f, -3.5f));
+        RollEliteTrait(enemies[^1], EliteTrait.Rush);
         experience = 3;
         ShowToast("보물상자  ·  충격파 무기 Lv.2");
         yield return new WaitForSecondsRealtime(1.2f);

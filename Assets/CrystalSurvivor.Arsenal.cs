@@ -453,6 +453,7 @@ public sealed partial class CrystalSurvivor
         elite.Speed *= .85f;
         elite.Root.localScale = Vector3.one * 1.75f;
         elite.Root.name = "Elite " + elite.Root.name;
+        RollEliteTrait(elite);
         Sound(bossWarningSound);
     }
 

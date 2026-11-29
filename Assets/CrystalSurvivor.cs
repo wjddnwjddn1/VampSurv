@@ -145,7 +145,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public Vector3 Knock;
         public float Flash;
         public bool Elite, Shooter;
-        public float ShotCooldown, VolleyWindup;
+        public float ShotCooldown, VolleyWindup, TraitTimer;
+        public EliteTrait Trait;
         public Transform ShooterOrb;
         public Renderer[] Renderers;
         public Material[][] Materials;
@@ -574,6 +575,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         foreach (var shot in shots) ReleaseShot(shot.Root);
         ClearEnemyShots();
         ClearClusters();
+        pendingSplits.Clear();
         ClearWeaponTrails();
         foreach (var mine in mines) Remove(mine.Root);
         foreach (var effect in effects) ReleaseEffect(effect);
@@ -700,6 +702,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (endlessMode) UpdateSurvival();
         UpdateWaves(dt);
         UpdateClusters(dt);
+        UpdateEliteTraits(dt);
         UpdateWeapons(dt);
         UpdateSkills();
         MoveShots(dt);
@@ -1114,6 +1117,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         PlayKillSound();
         DropExperience(origin, enemy.Kind == 2 ? 8 : enemy.Elite ? 5 : enemy.Kind >= RammerKind ? 3 : enemy.Kind == 1 ? 2 : 1);
         DropLoot(enemy, origin);
+        if (enemy.Elite) OnEliteKilled(enemy, origin);
         Remove(enemy.WarningRing);
         enemy.WarningRing = null;
         if (enemy.Kind == 2)
@@ -1168,7 +1172,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 if (d > .0001f && d < limit * limit) direction += away.normalized * .55f * (1f - Mathf.Sqrt(d) / limit);
             }
 
-            float speed = enemy.Speed * (enemy.SlowTime > 0f ? .58f : 1f);
+            float speed = enemy.Speed * (enemy.SlowTime > 0f ? .58f : 1f) * EliteSpeedFactor(enemy, dt);
             enemy.Root.position = MoveAroundProps(enemy.Root.position,
                 Vector3.ClampMagnitude(direction, 1.1f) * speed * dt, enemy.Size * .68f);
             if (pull.sqrMagnitude > .005f) enemy.Root.rotation = Quaternion.LookRotation(pull);
@@ -2138,6 +2142,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestMoves();
             TestRanged();
             TestClusters();
+            TestEliteTraits();
             TestParticles();
             TestFxKit();
             TestSurvival();
