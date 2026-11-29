@@ -144,7 +144,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public float DashRemaining;
         public Vector3 Knock;
         public float Flash;
-        public bool Elite;
+        public bool Elite, Shooter;
+        public float ShotCooldown;
+        public Transform ShooterOrb;
         public Renderer[] Renderers;
         public Material[][] Materials;
     }
@@ -570,6 +572,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         foreach (var gem in pickups) Remove(gem.Root);
         foreach (var shot in shots) ReleaseShot(shot.Root);
+        ClearEnemyShots();
         ClearWeaponTrails();
         foreach (var mine in mines) Remove(mine.Root);
         foreach (var effect in effects) ReleaseEffect(effect);
@@ -695,6 +698,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         UpdateWeapons(dt);
         UpdateSkills();
         MoveShots(dt);
+        MoveEnemyShots(dt);
+        if (phase != Phase.Playing) return;
         MoveMines(dt);
         MoveEnemies(dt);
         if (phase != Phase.Playing) return;
@@ -924,6 +929,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Kind = kind, Size = size, Health = health, MaxHealth = health,
             Speed = (boss ? 1.55f : kind == 1 ? 3.05f : 1.93f) + Mathf.Min(2.8f, elapsed / 205f)
         });
+        if (!boss && ShouldSpawnShooter(kind)) MarkShooter(enemies[enemies.Count - 1]);
     }
 
     private Enemy Nearest(Vector3 from, float range, HashSet<Enemy> visited = null)
@@ -1140,7 +1146,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 if (phase == Phase.Defeat) return;
                 continue;
             }
-            Vector3 direction = pull.normalized;
+            Vector3 direction = enemy.Shooter ? ShooterSteer(enemy, pull, dt) : pull.normalized;
             for (int j = 0; j < enemies.Count; j++)
             {
                 if (i == j) continue;
@@ -2117,6 +2123,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestFeedbackAndPixelFx();
             TestProgression();
             TestMoves();
+            TestRanged();
             TestParticles();
             TestFxKit();
             TestSurvival();

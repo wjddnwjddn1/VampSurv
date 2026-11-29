@@ -1,0 +1,144 @@
+using System.Collections.Generic;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+// Ranged wisps: some wisps keep their distance and lob slow, dodgeable orbs at the player.
+public sealed partial class CrystalSurvivor
+{
+    private const float ShooterChance = .15f;
+    private const float ShooterUnlockTime = 45f;
+    private const float ShooterRange = 7f;
+    private const float ShooterInterval = 2.8f;
+    private const float ShooterWindup = .45f;
+    private const float EnemyShotSpeed = 6.2f;
+    private const float EnemyShotDamage = 8f;
+    private const float EnemyShotLife = 3.2f;
+    private const int MaxEnemyShots = 40;
+
+    private sealed class EnemyShot { public Transform Root; public Vector3 Direction; public float Life; }
+    private readonly List<EnemyShot> enemyShots = new();
+
+    private bool ShouldSpawnShooter(int kind) =>
+        kind == 1 && (smokeForceShooter || elapsed >= ShooterUnlockTime && Random.value < ShooterChance);
+
+    private bool smokeForceShooter;
+
+    // A small glowing orb over the wisp's head tells the player which wisps shoot.
+    private void MarkShooter(Enemy enemy)
+    {
+        enemy.Shooter = true;
+        enemy.ShotCooldown = 1.2f + Random.value * ShooterInterval;
+        enemy.Speed *= .82f;
+        enemy.Health *= .85f;
+        enemy.MaxHealth = enemy.Health;
+        enemy.ShooterOrb = Shape("Shooter Orb", PrimitiveType.Sphere, Vector3.up * 1.15f, Vector3.one * .2f, Coral, enemy.Root);
+        enemy.ShooterOrb.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        SetShotGlow(enemy.ShooterOrb, Coral);
+    }
+
+    // Steering for shooters: back off when too close, circle at range, close in when far.
+    private Vector3 ShooterSteer(Enemy enemy, Vector3 pull, float dt)
+    {
+        pull.y = 0f;
+        float distance = pull.magnitude;
+        Vector3 toward = distance > .001f ? pull / distance : Vector3.forward;
+        Vector3 side = new(-toward.z, 0f, toward.x);
+        if (Mathf.Sin(enemy.Step * .07f + enemy.MaxHealth) < 0f) side = -side;
+
+        enemy.ShotCooldown -= dt;
+        bool winding = enemy.ShotCooldown <= ShooterWindup;
+        if (enemy.ShooterOrb)
+        {
+            float charge = winding ? 1f - Mathf.Clamp01(enemy.ShotCooldown / ShooterWindup) : 0f;
+            enemy.ShooterOrb.localScale = Vector3.one * (.2f + charge * .22f + Mathf.Sin(enemy.Step * .5f) * .02f);
+        }
+        if (enemy.ShotCooldown <= 0f)
+        {
+            enemy.ShotCooldown = ShooterInterval * Random.Range(.85f, 1.15f);
+            if (distance < ShooterRange + 4f) FireEnemyShot(enemy, toward);
+        }
+
+        if (winding) return Vector3.zero; // hold still while charging so the shot reads clearly
+        if (distance < ShooterRange - 1.2f) return -toward * .8f + side * .35f;
+        if (distance < ShooterRange + 1.2f) return side * .55f;
+        return toward;
+    }
+
+    private void FireEnemyShot(Enemy enemy, Vector3 direction)
+    {
+        if (enemyShots.Count >= MaxEnemyShots) return;
+        Vector3 origin = enemy.Root.position + direction * .4f + Vector3.up * .55f;
+        Transform root = PooledShape("shot", "Enemy Shot", PrimitiveType.Sphere, origin, Vector3.one * .3f, Coral);
+        SetupShotTrail(root, Coral, false);
+        SetShotGlow(root, Coral);
+        enemyShots.Add(new EnemyShot { Root = root, Direction = direction, Life = EnemyShotLife });
+        if (FxReady) FxFlash(origin, Coral, .7f);
+    }
+
+    private void MoveEnemyShots(float dt)
+    {
+        for (int i = enemyShots.Count - 1; i >= 0; i--)
+        {
+            EnemyShot shot = enemyShots[i];
+            shot.Life -= dt;
+            shot.Root.position += shot.Direction * EnemyShotSpeed * dt;
+            Vector3 delta = shot.Root.position - actor.position;
+            delta.y = 0f;
+            bool hit = delta.sqrMagnitude < .55f * .55f;
+            if (!hit && shot.Life > 0f) continue;
+            if (hit)
+            {
+                if (FxReady)
+                {
+                    FxFlash(shot.Root.position, Coral, 1f);
+                    FxEmbers(shot.Root.position, 6, Coral, 3f);
+                }
+                DamagePlayer(EnemyShotDamage);
+            }
+            else if (FxReady) FxSparkle(shot.Root.position, 3, Coral, .3f);
+            ReleaseShot(shot.Root);
+            enemyShots.RemoveAt(i);
+            if (phase != Phase.Playing) return;
+        }
+    }
+
+    private void ClearEnemyShots()
+    {
+        foreach (EnemyShot shot in enemyShots) ReleaseShot(shot.Root);
+        enemyShots.Clear();
+    }
+
+    private void TestRanged()
+    {
+        Begin();
+        enemies.ForEach(e => Remove(e.Root));
+        enemies.Clear();
+        smokeForceShooter = true;
+        SpawnEnemy(1, actor.position + Vector3.forward * 5f);
+        smokeForceShooter = false;
+        Enemy shooter = enemies[enemies.Count - 1];
+        if (!shooter.Shooter || !shooter.ShooterOrb) throw new System.Exception("Shooter wisp did not spawn");
+        Vector3 before = shooter.Root.position;
+        shooter.ShotCooldown = 2f;
+        MoveEnemies(.2f);
+        if ((shooter.Root.position - actor.position).sqrMagnitude <= (before - actor.position).sqrMagnitude)
+            throw new System.Exception("Shooter did not keep its distance");
+        shooter.ShotCooldown = .01f;
+        MoveEnemies(.05f);
+        if (enemyShots.Count != 1) throw new System.Exception("Shooter did not fire");
+        float health = hp;
+        hitFlash = 0f;
+        enemyShots[0].Root.position = actor.position + enemyShots[0].Direction * -.1f;
+        MoveEnemyShots(.01f);
+        if (enemyShots.Count != 0 || hp >= health) throw new System.Exception("Enemy shot did not hit the player");
+        shooter.ShotCooldown = .01f;
+        MoveEnemies(.05f);
+        hitFlash = 0f;
+        TryDash(Vector3.right);
+        health = hp;
+        enemyShots[0].Root.position = actor.position;
+        MoveEnemyShots(.01f);
+        if (hp != health) throw new System.Exception("Dash did not dodge the enemy shot");
+        ClearEnemyShots();
+    }
+}
