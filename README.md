@@ -18,3 +18,16 @@ Windows 실행 파일을 만들려면 Unity 메뉴의 **Crystal Survivor → Bui
 - `Esc`는 일시 정지, `M`은 사운드 켜기 또는 끄기입니다.
 
 스토리 클리어, 해금 및 장비 설정은 로컬에 저장됩니다.
+
+## PixelFX 이펙트 넣기
+
+PixelFX에서 스프라이트 시트(PNG)로 내보내 `Assets/Resources/Effects/`에 넣으면 게임이 자동으로 읽습니다. 가져오기 설정(Point 필터, 압축 없음)은 자동으로 적용됩니다.
+
+- 파일 이름이 이펙트 이름입니다. 한 줄짜리 정사각형 프레임은 `hit.png`처럼 이름만 쓰면 됩니다.
+- 여러 줄이면 `explosion_8x2.png`처럼 `_가로x세로`를 붙입니다.
+- 빛나는(가산) 이펙트는 `_add`를 붙입니다. 예: `rift_add_6x3.png`
+- 재생 속도는 초당 18프레임입니다.
+
+게임이 재생하는 이름: `hit`, `crit`, `kill`, `boss_kill`, `explosion`, `pulse`, `lightning`, `resonance`, `frost`, `rift`, `slam`, `pickup`, `levelup`, `player_hurt`, `heal`, `shield`
+
+시트가 없는 이름은 기존 도형 이펙트로 대신 표시되므로 하나씩 추가해도 됩니다.

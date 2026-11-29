@@ -143,6 +143,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public Transform WarningRing;
         public Vector3 SlamTarget, DashDirection;
         public float DashRemaining;
+        public Vector3 Knock;
+        public float Flash;
+        public Renderer[] Renderers;
+        public Material[][] Materials;
     }
     private sealed class Pickup
     {
@@ -150,10 +154,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public int Value;
         public float Age, Spin;
         public bool Pulling;
+        public Vector3 Launch;
     }
     private sealed class Projectile { public Transform Root; public Vector3 Direction; public float Life, Hit; public bool Explosive; }
     private sealed class Mine { public Transform Root, Light; public float Age; }
-    private sealed class Effect { public Transform Root; public Vector3 Drift; public float Life, MaxLife, Radius; public bool Ring; }
+    private sealed class Effect { public Transform Root; public Vector3 Drift; public float Life, MaxLife, Radius; public bool Ring; public string Pool; }
     private readonly List<Enemy> enemies = new();
     private readonly List<Pickup> pickups = new();
     private readonly List<Projectile> shots = new();
@@ -202,7 +207,6 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void Awake()
     {
         Application.targetFrameRate = 60;
-        Random.InitState(62167);
         int priorClears = PlayerPrefs.GetInt(OriginalCampaignKey, PlayerPrefs.GetInt("rescue-cleared"));
         legacyEndless = priorClears >= 3;
         clearedChapters = Mathf.Clamp(PlayerPrefs.GetInt(CampaignKey, priorClears), 0, Chapters.Length);
@@ -211,12 +215,17 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         equippedGear = IsGearAvailable(savedGear) ? savedGear : 0;
         chapter = Mathf.Min(clearedChapters, Chapters.Length - 1);
         smokeTesting = Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-smoke-test") >= 0;
+        Random.InitState(smokeTesting ? 62167 : Environment.TickCount);
         LoadSkills();
         world = new GameObject("Crystal Cavern").transform;
         MakeArena();
         uiFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Arial" }, 22);
         audioSource = gameObject.AddComponent<AudioSource>();
         audioSource.playOnAwake = false;
+        sfxSource = gameObject.AddComponent<AudioSource>();
+        sfxSource.playOnAwake = false;
+        killSound = Tone("Kill", 300, 140, .09f);
+        LoadEffectSheets();
         collectSound = Tone("Crystal", 520, 920, .105f);
         upgradeSound = Tone("Upgrade", 340, 1050, .28f);
         hitSound = Tone("Hit", 150, 65, .21f);
@@ -336,8 +345,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void FollowPlayer(float dt)
     {
         Vector3 target = actor.position + CameraOffset;
-        view.transform.position = Vector3.Lerp(view.transform.position, target, 1f - Mathf.Exp(-10 * dt));
-        RefreshTerrain(view.transform.position - CameraOffset);
+        cameraBase = Vector3.Lerp(cameraBase, target, 1f - Mathf.Exp(-10 * dt));
+        view.transform.position = cameraBase + ShakeOffset(dt);
+        RefreshTerrain(cameraBase - CameraOffset);
     }
 
     private Material Paint(Color color)
@@ -413,8 +423,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             {
                 Material material = slots[i];
                 if (!material) continue;
-                string property = material.HasProperty("_BaseColor") ? "_BaseColor" : "_Color";
-                if (!material.HasProperty(property)) continue;
+                string property = Array.Find(TintProperties, material.HasProperty);
+                if (property == null) continue;
                 properties.Clear();
                 properties.SetColor(property, material.GetColor(property) * tint);
                 renderer.SetPropertyBlock(properties, i);
@@ -463,7 +473,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void ShowMenu()
     {
         ResetActors();
-        view.transform.position = CameraOffset;
+        view.transform.position = cameraBase = CameraOffset;
         SetTerrainTheme(chapter);
         RefreshTerrain(Vector3.zero);
         actor = new GameObject("Miner pivot").transform;
@@ -477,7 +487,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void Begin(bool endless = false)
     {
         ResetActors();
-        view.transform.position = CameraOffset;
+        view.transform.position = cameraBase = CameraOffset;
         SetTerrainTheme(endless ? Chapters.Length : chapter);
         RefreshTerrain(Vector3.zero);
         actor = new GameObject("Player").transform;
@@ -546,9 +556,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Remove(e.Root);
         }
         foreach (var gem in pickups) Remove(gem.Root);
-        foreach (var shot in shots) Remove(shot.Root);
+        foreach (var shot in shots) Release("shot", shot.Root);
         foreach (var mine in mines) Remove(mine.Root);
-        foreach (var effect in effects) Remove(effect.Root);
+        foreach (var effect in effects) ReleaseEffect(effect);
+        ClearSpriteEffects();
+        damageTexts.Clear();
         enemies.Clear();
         pickups.Clear();
         shots.Clear();
@@ -558,6 +570,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void Update()
     {
+        Time.timeScale = phase is Phase.Paused or Phase.Upgrade ? 0f : Time.unscaledTime < hitStopUntil ? .06f : 1f;
         view.orthographicSize = Mathf.Max(9.9f, 14.6f / view.aspect);
         if (Input.GetKeyDown(KeyCode.M)) audioEnabled = !audioEnabled;
         if (phase == Phase.Menu)
@@ -592,7 +605,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         if (phase == Phase.Upgrade)
         {
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 4; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) ChooseUpgrade(i);
             return;
         }
@@ -931,7 +944,13 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             case Attack.Fan:
                 for (int angle = -13; angle <= 13; angle += 13) Shoot(Quaternion.Euler(0, angle, 0) * direction, 13f);
                 break;
-            case Attack.Pulse: AreaHit(actor.position, 3.5f, 38f, Accent); break;
+            case Attack.Pulse:
+            {
+                Vector3 center = actor.position;
+                AreaHit(center, 3.5f, 38f, Accent, showRing: false);
+                PlayEffect("pulse", center, 7f, () => Ring(center, 3.5f, Accent));
+                break;
+            }
             case Attack.Chain:
                 var visited = new HashSet<Enemy>();
                 Vector3 origin = actor.position;
@@ -939,6 +958,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 {
                     Vector3 point = target.Root.position;
                     Beam(origin, point, Accent);
+                    PlayEffect("lightning", point, 1.3f);
                     visited.Add(target);
                     Hurt(target, 28f - i * 4f);
                     origin = point;
@@ -949,13 +969,13 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             case Attack.Pierce: Pierce(direction.sqrMagnitude > .01f ? direction : actor.forward); break;
             case Attack.Mine: PlaceMine(target.Root.position); break;
             case Attack.Resonance:
-                Vector3 center = target.Root.position;
-                Beam(actor.position, center, Accent);
-                AreaHit(center, 2.85f, 26f, Accent);
+                Vector3 resonance = target.Root.position;
+                Beam(actor.position, resonance, Accent);
                 for (int i = 0; i < enemies.Count; i++)
-                    if ((enemies[i].Root.position - center).sqrMagnitude < 2.85f * 2.85f)
+                    if ((enemies[i].Root.position - resonance).sqrMagnitude < 2.85f * 2.85f)
                         enemies[i].SlowTime = 1.1f;
-                PixelBurst(center, Accent, 8, .65f);
+                AreaHit(resonance, 2.85f, 26f, Accent);
+                PlayEffect("resonance", resonance, 5.7f, () => PixelBurst(resonance, Accent, 8, .65f));
                 break;
         }
     }
@@ -1005,8 +1025,13 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             mine.Light.localRotation = Quaternion.Euler(0, mine.Age * 190f, 0);
             Vector3 center = mine.Root.position;
             if (mine.Age < 5f && Nearest(center, 1.55f) == null) continue;
-            AreaHit(center, 2.65f, 45f, Accent);
-            PixelBurst(center, Accent, 12, 1.25f);
+            AreaHit(center, 2.65f, 45f, Accent, showRing: false);
+            PlayEffect("explosion", center, 5.3f, () =>
+            {
+                Ring(center, 2.65f, Accent);
+                PixelBurst(center, Accent, 12, 1.25f);
+            });
+            Shake(.14f, .13f);
             Remove(mine.Root);
             mines.RemoveAt(i);
         }
@@ -1014,8 +1039,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void Shoot(Vector3 direction, float damage, bool burst = false)
     {
-        var root = Shape("Projectile", PrimitiveType.Sphere, actor.position + direction * .35f + Vector3.up * .48f,
-            Vector3.one * (burst ? .40f : .26f), Accent, null);
+        var root = PooledShape("shot", "Projectile", PrimitiveType.Sphere, actor.position + direction * .35f + Vector3.up * .48f,
+            Vector3.one * (burst ? .40f : .26f), Accent);
         shots.Add(new Projectile { Root = root, Direction = direction, Life = .85f, Hit = damage, Explosive = burst });
     }
 
@@ -1045,12 +1070,13 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 {
                     Vector3 position = impact.Root.position;
                     AreaHit(position, 2.15f, shot.Hit, Accent, showRing: false);
-                    SpawnImpact(position, ImpactStyle.Ember, 2.15f);
+                    PlayEffect("explosion", position, 4.3f, () => SpawnImpact(position, ImpactStyle.Ember, 2.15f));
+                    Shake(.1f, .1f);
                 }
                 else Hurt(impact, shot.Hit);
             }
             if (shot.Life > 0 && impact == null) continue;
-            Remove(shot.Root);
+            Release("shot", shot.Root);
             shots.RemoveAt(i);
         }
     }
@@ -1064,12 +1090,17 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void Hurt(Enemy enemy, float damage)
     {
-        enemy.Health -= damage * damageMultiplier;
+        bool critical = Random.value < CriticalChance;
+        float dealt = damage * damageMultiplier * (critical ? CriticalMultiplier : 1f);
+        enemy.Health -= dealt;
         enemy.Visual.localScale = Vector3.one * .91f;
+        ReactToHit(enemy, dealt, critical);
         if (enemy.Health > 0) return;
         kills++;
         Vector3 origin = enemy.Root.position;
-        Spark(origin, enemy.Kind == 2 ? Gold : Mint);
+        Color burst = enemy.Kind == 2 ? Gold : Mint;
+        PlayEffect(enemy.Kind == 2 ? "boss_kill" : "kill", origin, enemy.Kind == 2 ? 4f : 1.5f, () => Spark(origin, burst));
+        PlayKillSound();
         DropExperience(origin, enemy.Kind == 2 ? 8 : enemy.Kind >= RammerKind ? 3 : enemy.Kind == 1 ? 2 : 1);
         Remove(enemy.WarningRing);
         enemy.WarningRing = null;
@@ -1077,6 +1108,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         {
             bossesDefeated++;
             Sound(bossSound);
+            Shake(.45f, .32f);
+            HitStop(.12f);
             if (PlayAction(enemy.Motion, "fall")) Destroy(enemy.Root.gameObject, .9f);
             else Remove(enemy.Root);
         }
@@ -1095,7 +1128,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (!endlessMode && rescueStep == RescueStep.Guardian)
         {
             if (bossesDefeated >= GuardianGoal) OpenRescueLift();
-            else SpawnEnemy(2, actor.position + Vector3.forward * 10f);
+            else SpawnEnemy(2, OffscreenEntry());
         }
     }
 
@@ -1104,6 +1137,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         for (int i = 0; i < enemies.Count; i++)
         {
             Enemy enemy = enemies[i];
+            UpdateEnemyFeedback(enemy, dt);
             Vector3 pull = actor.position - enemy.Root.position;
             if (enemy.Kind == 2 && UpdateBossSlam(enemy, pull, dt)) continue;
             if (enemy.Kind is RammerKind or SentinelKind && UpdateWorkshopEnemy(enemy, pull, dt))
@@ -1121,7 +1155,6 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 if (d > .0001f && d < limit * limit) direction += away.normalized * .55f * (1f - Mathf.Sqrt(d) / limit);
             }
 
-            enemy.SlowTime = Mathf.Max(0f, enemy.SlowTime - dt);
             float speed = enemy.Speed * (enemy.SlowTime > 0f ? .58f : 1f);
             enemy.Root.position = MoveAroundProps(enemy.Root.position,
                 Vector3.ClampMagnitude(direction, 1.1f) * speed * dt, enemy.Size * .68f);
@@ -1133,7 +1166,6 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 enemy.Visual.localPosition = Vector3.up * (Mathf.Abs(Mathf.Sin(enemy.Step)) * .095f + (enemy.Kind == 1 ? .13f : 0f));
                 enemy.Visual.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(enemy.Step) * 6f);
             }
-            enemy.Visual.localScale = Vector3.Lerp(enemy.Visual.localScale, Vector3.one, dt * 13);
             enemy.AttackCooldown -= dt;
             float contact = enemy.Size + .45f;
             if (pull.sqrMagnitude > contact * contact || enemy.AttackCooldown > 0 || hitFlash > .09f) continue;
@@ -1151,7 +1183,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             enemy.Windup -= dt;
             if (enemy.Windup > 0) return true;
             Remove(enemy.WarningRing);
-            Ring(enemy.SlamTarget, 2.35f, Warning);
+            enemy.WarningRing = null;
+            Vector3 slam = enemy.SlamTarget;
+            PlayEffect("slam", slam, 4.7f, () => Ring(slam, 2.35f, Warning));
+            Shake(.18f, .16f);
             if ((actor.position - enemy.SlamTarget).sqrMagnitude < 2.35f * 2.35f)
                 DamagePlayer(29f);
             return true;
@@ -1185,6 +1220,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         hp = Mathf.Max(0, hp - amount);
         hitFlash = .32f;
         Sound(hitSound);
+        Shake(.22f, .2f);
+        HitStop(.045f);
+        PlayEffect("player_hurt", actor.position, 1.6f);
         if (hp > 0)
         {
             if (PlayAction(actorMotion, "hurt")) poseLock = .36f;
@@ -1221,6 +1259,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 pickups.RemoveAt(i);
                 continue;
             }
+            if (!gem.Pulling && gem.Age < .35f)
+                gem.Root.position += gem.Launch * (dt * (1f - gem.Age / .35f));
             gem.Spin += dt * (gem.Value >= 3 ? 57f : 88f);
             Vector3 destination = actor.position + Vector3.up * .3f;
             float distance = Vector3.Distance(gem.Root.position, destination);
@@ -1237,7 +1277,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (!endlessMode && chapter == 0 && rescueStep == RescueStep.Signal) rescuedShards += gem.Value;
             Remove(gem.Root);
             pickups.RemoveAt(i);
-            Sound(collectSound);
+            PlayCollectSound();
+            PlayEffect("pickup", actor.position, .9f);
             if (experience < nextExperience) continue;
             RollSkillUpgrade();
             phase = Phase.Upgrade;
@@ -1265,7 +1306,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             side.localScale = new Vector3(.45f, .58f, .53f);
             side.localPosition = new Vector3(.58f, -.14f, 0);
         }
-        pickups.Add(new Pickup { Root = root, Crystal = crystal, Value = value, Spin = Random.Range(0f, 360f) });
+        Vector2 scatter = Random.insideUnitCircle * 2.6f;
+        pickups.Add(new Pickup { Root = root, Crystal = crystal, Value = value, Spin = Random.Range(0f, 360f),
+            Launch = new Vector3(scatter.x, 0f, scatter.y) });
     }
 
     private static Mesh CreateExperienceCrystal()
@@ -1293,22 +1336,30 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         switch (choice)
         {
             case 0: damageMultiplier *= 1.30f; break;
-            case 1:
-                if (skillUpgradeOffer >= 0) ApplySkillUpgrade(skillUpgradeOffer);
-                else attackSpeed *= 1.23f;
-                break;
+            case 1: attackSpeed *= 1.23f; break;
             case 2: hp = Mathf.Min(maxHp, hp + maxHp * .40f); collectionRange += .65f; break;
+            case 3:
+                if (skillUpgradeOffer < 0) return;
+                ApplySkillUpgrade(skillUpgradeOffer);
+                break;
+            default: return;
         }
         experience -= nextExperience;
         level++;
         nextExperience += 3;
+        PlayEffect("levelup", actor.position, 3f);
+        if (experience >= nextExperience)
+        {
+            RollSkillUpgrade();
+            return;
+        }
         phase = Phase.Playing;
     }
 
     private void Ring(Vector3 position, float radius, Color color)
     {
-        var root = MakeCircle(position, color);
-        effects.Add(new Effect { Root = root, Life = .28f, MaxLife = .28f, Radius = radius, Ring = true });
+        var root = RentCircle(position, color);
+        effects.Add(new Effect { Root = root, Life = .28f, MaxLife = .28f, Radius = radius, Ring = true, Pool = "ring" });
     }
 
     private Transform MakeCircle(Vector3 position, Color color)
@@ -1328,14 +1379,20 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void Spark(Vector3 position, Color color)
     {
-        var root = new GameObject("Hit shards").transform;
-        root.position = position;
-        for (int i = 0; i < 5; i++)
+        Transform root = Rent("shards", () =>
         {
-            float angle = i * 72 * Mathf.Deg2Rad;
-            Rock(new Vector3(Mathf.Sin(angle), .7f, Mathf.Cos(angle)) * .33f, .22f, root, color);
-        }
-        effects.Add(new Effect { Root = root, Life = .2f, MaxLife = .2f, Radius = 2f, Ring = true });
+            var shards = new GameObject("Hit shards").transform;
+            for (int i = 0; i < 5; i++)
+            {
+                float angle = i * 72 * Mathf.Deg2Rad;
+                Rock(new Vector3(Mathf.Sin(angle), .7f, Mathf.Cos(angle)) * .33f, .22f, shards, color);
+            }
+            return shards;
+        });
+        root.SetPositionAndRotation(position, Quaternion.identity);
+        Material paint = Paint(color);
+        foreach (Transform shard in root) shard.GetComponent<Renderer>().sharedMaterial = paint;
+        effects.Add(new Effect { Root = root, Life = .2f, MaxLife = .2f, Radius = 2f, Ring = true, Pool = "shards" });
     }
 
     private void PixelBurst(Vector3 position, Color color, int count, float spread)
@@ -1345,14 +1402,14 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             float angle = i * (Mathf.PI * 2f / count);
             Vector3 outward = new(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
             float size = .095f + (i % 3) * .048f;
-            Transform chip = Shape("Pixel spark", PrimitiveType.Cube,
+            Transform chip = PooledShape("spark", "Pixel spark", PrimitiveType.Cube,
                 position + outward * (.24f * spread) + Vector3.up * .55f,
-                new(size, size, .04f), i % 3 == 0 ? Color.Lerp(color, Color.white, .72f) : color, null);
+                new(size, size, .04f), i % 3 == 0 ? Color.Lerp(color, Color.white, .72f) : color);
             chip.rotation = view.transform.rotation;
             float life = .14f + (i % 3) * .05f;
             effects.Add(new Effect
             {
-                Root = chip, Life = life, MaxLife = life,
+                Root = chip, Life = life, MaxLife = life, Pool = "spark",
                 Drift = outward * (spread * 2.9f) + Vector3.up * (.35f + i % 3 * .35f)
             });
         }
@@ -1361,15 +1418,16 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void Beam(Vector3 from, Vector3 to, Color color)
     {
         Vector3 delta = to - from;
-        var root = Shape("Lightning", PrimitiveType.Cube, (from + to) / 2 + Vector3.up * .55f,
-            new(.12f, .08f, Mathf.Max(.08f, delta.magnitude)), color, null);
+        var root = PooledShape("beam", "Lightning", PrimitiveType.Cube, (from + to) / 2 + Vector3.up * .55f,
+            new(.12f, .08f, Mathf.Max(.08f, delta.magnitude)), color);
         if (delta.sqrMagnitude > .001f) root.rotation = Quaternion.LookRotation(delta);
-        effects.Add(new Effect { Root = root, Life = .115f, MaxLife = .115f });
+        effects.Add(new Effect { Root = root, Life = .115f, MaxLife = .115f, Pool = "beam" });
     }
 
     private void MoveEffects(float dt)
     {
         MoveImpacts(dt);
+        MoveSpriteEffects(dt);
         for (int i = effects.Count - 1; i >= 0; i--)
         {
             var effect = effects[i];
@@ -1382,7 +1440,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 effect.Root.localScale = new Vector3(radius, 1f, radius);
             }
             if (effect.Life > 0) continue;
-            Remove(effect.Root);
+            ReleaseEffect(effect);
             effects.RemoveAt(i);
         }
     }
@@ -1414,6 +1472,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase == Phase.RescueComplete) { DrawRescueEnding(); return; }
 
         if (hitFlash > 0) Fill(new(0, 0, 1280, 720), new(1f, .28f, .18f, hitFlash * .36f));
+        DrawDamageNumbers(scale, offsetX, offsetY);
         DrawHud();
         if (!endlessMode) DrawRescueObjective(scale, offsetX, offsetY);
         if (phase == Phase.Upgrade) DrawUpgrades();
@@ -1566,6 +1625,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             RescueStep.Lift when chapter == 0 => "승강기 원 안에서 구조 승강기를 호출하세요.",
             RescueStep.Lift when chapter == 1 => "관제소  |  배수로가 열렸습니다. 아래층으로 가세요.",
             RescueStep.Lift when chapter == 3 => "관제소  |  차단기까지 가서 채굴기를 멈추세요.",
+            RescueStep.Lift when chapter == 4 => "관제소  |  최종 봉쇄 장치로 가서 균열을 닫으세요.",
             _ => "관제소  |  장치까지 가서 수정 심장을 봉쇄하세요."
         };
         Fill(new(26, 598, 380, 96), new(.029f,.045f,.073f,.93f));
@@ -1657,27 +1717,31 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Fill(new(0,0,1280,720), new(.018f,.027f,.049f,.8f));
         Label(new(240,176,800,68), $"레벨 {level + 1}", 52, Text, true, TextAnchor.MiddleCenter);
         Label(new(240,246,800,38), "이번 탐험에서 사용할 강화 하나를 고르세요.", 19, Muted, false, TextAnchor.MiddleCenter);
-        string[] names = { "공격력 +30%", "공격 빈도 +23%", "회복 및 흡수" };
-        string[] details = { "자동 공격의 피해량 증가", "다음 공격이 더 빨라짐", "체력 40% 회복 · 수정 흡수 범위 증가" };
+        var names = new List<string> { "공격력 +30%", "공격 빈도 +23%", "회복 및 흡수" };
+        var details = new List<string> { "자동 공격의 피해량 증가", "다음 공격이 더 빨라짐", "체력 40% 회복 · 수정 흡수 범위 증가" };
         string skillLabel = null;
         if (skillUpgradeOffer >= 0)
         {
             var skill = SkillCatalog[skillUpgradeOffer];
             int rank = runSkillRanks[skillUpgradeOffer];
-            names[1] = skill.Name;
-            details[1] = rank == 0 ? skill.Effect : "재사용 대기시간을 줄입니다.";
+            names.Add(skill.Name);
+            details.Add(rank == 0 ? skill.Effect : "재사용 대기시간을 줄입니다.");
             skillLabel = rank == 0 ? "새 자동 스킬" : $"스킬 강화    Lv. {rank + 1}";
         }
-        for (int i = 0; i < 3; i++)
+        int count = names.Count;
+        const float gap = 14f;
+        float width = count == 4 ? 244f : 320f;
+        float left = (1280f - (count * width + (count - 1) * gap)) / 2f;
+        for (int i = 0; i < count; i++)
         {
-            Rect box = new(148 + i * 332, 313, 320, 162);
-            bool skill = i == 1 && skillLabel != null;
+            Rect box = new(left + i * (width + gap), 313, width, 162);
+            bool skill = i == 3;
             Color background = skill ? new(.22f, .18f, .10f) : new(.10f, .16f, .23f);
             if (Button(box, "", background, Text)) ChooseUpgrade(i);
             Fill(new(box.x, box.y, box.width, 3), skill ? Gold : Mint);
-            Label(new(box.x + 18, box.y + 13, 270, 26), $"{i + 1}     {(skill ? skillLabel : "능력 강화")}", 15, skill ? Gold : Mint, true);
-            Label(new(box.x + 18, box.y + 45, 280, 36), names[i], 27, Text, true);
-            Label(new(box.x + 18, box.y + 87, 282, 57), details[i], 16, Muted, wrap: true);
+            Label(new(box.x + 18, box.y + 13, width - 40, 26), $"{i + 1}     {(skill ? skillLabel : "능력 강화")}", 15, skill ? Gold : Mint, true);
+            Label(new(box.x + 18, box.y + 45, width - 30, 36), names[i], count == 4 ? 23 : 27, Text, true);
+            Label(new(box.x + 18, box.y + 87, width - 34, 57), details[i], 16, Muted, wrap: true);
         }
     }
 
@@ -1706,14 +1770,19 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void Label(Rect rect, string label, int size, Color color, bool strong = false, TextAnchor anchor = TextAnchor.MiddleLeft, bool wrap = false)
     {
-        var style = new GUIStyle(GUI.skin.label)
+        int key = size | (strong ? 1 << 10 : 0) | (wrap ? 1 << 11 : 0) | ((int)anchor << 12);
+        if (!labelStyles.TryGetValue(key, out GUIStyle style))
         {
-            font = uiFont,
-            fontSize = size,
-            alignment = anchor,
-            wordWrap = wrap,
-            fontStyle = strong ? FontStyle.Bold : FontStyle.Normal
-        };
+            style = new GUIStyle(GUI.skin.label)
+            {
+                font = uiFont,
+                fontSize = size,
+                alignment = anchor,
+                wordWrap = wrap,
+                fontStyle = strong ? FontStyle.Bold : FontStyle.Normal
+            };
+            labelStyles.Add(key, style);
+        }
         style.normal.textColor = color;
         GUI.Label(rect, label, style);
     }
@@ -1722,7 +1791,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     {
         bool hover = rect.Contains(Event.current.mousePosition);
         Fill(rect, hover ? Color.Lerp(background, Text, .15f) : background);
-        var style = new GUIStyle(GUIStyle.none)
+        var style = buttonStyle ??= new GUIStyle(GUIStyle.none)
         {
             font = uiFont,
             fontSize = 20,
@@ -1770,6 +1839,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         deepGearUnlocked = false;
         equippedSkills[0] = equippedSkills[1] = -1;
         selection = 0;
+        effectSheets.Clear();
         ShowMenu();
         bool capture = Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-capture") >= 0;
         if (capture)
@@ -1834,7 +1904,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (skillUpgradeOffer < 0 || skillUpgradeOffer >= 4)
                 throw new Exception("First-run level-up had no skill offer");
             int firstOffer = skillUpgradeOffer;
-            ChooseUpgrade(1);
+            ChooseUpgrade(3);
             if (runSkillRanks[firstOffer] != 1 || phase != Phase.Playing)
                 throw new Exception("The level-up skill was not learned");
             experience = nextExperience;
@@ -2039,6 +2109,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestSpecialistCombat(capture);
             TestCommonSkills();
             TestCombatImpacts(capture);
+            TestFeedbackAndPixelFx();
             TestWorkshopAssets(capture);
             Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy warning removal, maps and unlocks");
             Application.Quit(0);

@@ -142,7 +142,7 @@ public sealed partial class CrystalSurvivor
             case SkillId.RepairKit:
                 if (hp > maxHp * .75f) return false;
                 hp = Mathf.Min(maxHp, hp + maxHp * .18f);
-                PixelBurst(origin, Mint, 10, .7f);
+                PlayEffect("heal", origin, 2.2f, () => PixelBurst(origin, Mint, 10, .7f));
                 Sound(collectSound);
                 break;
             case SkillId.ShockRing:
@@ -155,7 +155,7 @@ public sealed partial class CrystalSurvivor
                 if (target == null) return false;
                 Vector3 position = target.Root.position;
                 Beam(origin, position, ice);
-                PixelBurst(position, ice, 6, .6f);
+                PlayEffect("lightning", position, 1.6f, () => PixelBurst(position, ice, 6, .6f));
                 Hurt(target, 39f);
                 break;
             }
@@ -165,7 +165,7 @@ public sealed partial class CrystalSurvivor
                     if ((enemy.Root.position - origin).sqrMagnitude <= 4.5f * 4.5f)
                         enemy.SlowTime = Mathf.Max(enemy.SlowTime, 2.8f);
                 AreaHit(origin, 4.5f, 12f, ice, showRing: false);
-                SpawnImpact(origin, ImpactStyle.Frost, 4.5f);
+                PlayEffect("frost", origin, 9f, () => SpawnImpact(origin, ImpactStyle.Frost, 4.5f));
                 break;
             case SkillId.TwinEmber:
             {
@@ -182,7 +182,7 @@ public sealed partial class CrystalSurvivor
                 if (Nearest(origin, 4f) == null) return false;
                 shieldUntil = elapsed + 6f;
                 shieldCharge = 24f;
-                Ring(origin, 1.45f, Mint);
+                PlayEffect("shield", origin, 2.6f, () => Ring(origin, 1.45f, Mint));
                 break;
             case SkillId.MagnetPulse:
             {
@@ -216,14 +216,16 @@ public sealed partial class CrystalSurvivor
                 Vector3 center = target.Root.position;
                 Beam(origin, center, violet);
                 AreaHit(center, 3.45f, 50f, violet, showRing: false);
-                SpawnImpact(center, ImpactStyle.Rift, 3.45f);
+                PlayEffect("rift", center, 6.9f, () => SpawnImpact(center, ImpactStyle.Rift, 3.45f));
+                Shake(.12f, .12f);
                 break;
             }
             case SkillId.LastStand:
                 if (hp > maxHp * .38f) return false;
                 hp = Mathf.Min(maxHp, hp + maxHp * .32f);
                 AreaHit(origin, 4.8f, 53f, violet);
-                PixelBurst(origin, violet, 16, 1.3f);
+                PlayEffect("heal", origin, 2.6f, () => PixelBurst(origin, violet, 16, 1.3f));
+                Shake(.2f, .18f);
                 break;
             default:
                 return false;
