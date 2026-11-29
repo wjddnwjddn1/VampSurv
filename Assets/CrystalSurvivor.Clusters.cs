@@ -6,8 +6,9 @@ using Random = UnityEngine.Random;
 public sealed partial class CrystalSurvivor
 {
     private const int MaxClusters = 3;
-    private const float ClusterRadius = .55f;
-    private static readonly Color ClusterColor = new(.55f, .85f, 1f);
+    private const float ClusterRadius = .8f;
+    private const float ClusterScale = 1.7f;
+    private static readonly Color ClusterColor = new(1f, .8f, .4f);
 
     private sealed class Cluster { public Transform Root, Core; public float Age; }
     private readonly List<Cluster> clusters = new();
@@ -45,7 +46,10 @@ public sealed partial class CrystalSurvivor
         position.y = 0f;
         var root = new GameObject("Crystal cluster").transform;
         root.position = position;
-        Color dark = Color.Lerp(ClusterColor, Ink, .45f);
+        root.localScale = Vector3.one * ClusterScale;
+        Color dark = new(.12f, .22f, .52f);
+        Transform pad = Shape("Cluster base", PrimitiveType.Cylinder, new Vector3(0f, .01f, 0f), new Vector3(1.05f, .01f, 1.05f), new Color(.07f, .09f, .16f), root);
+        pad.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         for (int i = 0; i < 4; i++)
         {
             float angle = i * 90f + Random.Range(-20f, 20f);
@@ -55,10 +59,10 @@ public sealed partial class CrystalSurvivor
             shard.localRotation = Quaternion.Euler(Random.Range(-25f, 25f), angle, Random.Range(15f, 35f));
             shard.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
-        Transform core = Shape("Cluster core", PrimitiveType.Sphere, new Vector3(0f, .42f, 0f), new Vector3(.34f, .62f, .34f), ClusterColor, root);
+        Transform core = Shape("Cluster core", PrimitiveType.Sphere, new Vector3(0f, .42f, 0f), new Vector3(.34f, .62f, .34f), Gold, root);
         if (experienceCrystalMesh) core.GetComponent<MeshFilter>().sharedMesh = experienceCrystalMesh;
         core.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        SetShotGlow(core, ClusterColor * .6f);
+        SetShotGlow(core, Gold * .55f);
         clusters.Add(new Cluster { Root = root, Core = core });
     }
 
