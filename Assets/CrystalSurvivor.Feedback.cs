@@ -210,8 +210,28 @@ public sealed partial class CrystalSurvivor
         }
     }
 
+    private const string ShakeKey = "crystal-shake";
+    private int shakeSetting = -1;
+
+    private bool ShakeEnabled
+    {
+        get
+        {
+            if (shakeSetting < 0) shakeSetting = PlayerPrefs.GetInt(ShakeKey, 1);
+            return shakeSetting != 0;
+        }
+    }
+
+    private void ToggleShake()
+    {
+        shakeSetting = ShakeEnabled ? 0 : 1;
+        PlayerPrefs.SetInt(ShakeKey, shakeSetting);
+        PlayerPrefs.Save();
+    }
+
     private void Shake(float duration, float strength)
     {
+        if (!ShakeEnabled && !smokeTesting) return;
         if (strength < shakeStrength * (shakeTime / Mathf.Max(.001f, shakeDuration))) return;
         shakeDuration = shakeTime = duration;
         shakeStrength = strength;

@@ -1532,8 +1532,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (Button(new(444, 364, 192, 52), "계속하기", Mint, Ink)) phase = Phase.Playing;
             if (Button(new(644, 364, 192, 52), "캐릭터 선택", new(.19f,.24f,.33f), Text)) ShowMenu();
             if (view.TryGetComponent<CrystalBloom>(out var bloom) && bloom.Available &&
-                Button(new(444, 466, 392, 40), bloom.IsOn ? "빛 번짐 끄기" : "빛 번짐 켜기", new(.19f,.24f,.33f), Text))
+                Button(new(444, 466, 192, 40), bloom.IsOn ? "빛 번짐 끄기" : "빛 번짐 켜기", new(.19f,.24f,.33f), Text))
                 bloom.Toggle();
+            if (Button(new(644, 466, 192, 40), ShakeEnabled ? "화면 흔들림 끄기" : "화면 흔들림 켜기", new(.19f,.24f,.33f), Text))
+                ToggleShake();
             DrawPauseBuild();
         }
         if (phase == Phase.Victory) DrawVictory();
