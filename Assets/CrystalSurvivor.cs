@@ -1575,6 +1575,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (EndlessUnlocked)
         {
             if (Button(new(62, 638, 250, 44), "무한 생존   E", new(.19f,.24f,.33f), Text)) Begin(true);
+            if (bestSurvival < 0f) bestSurvival = PlayerPrefs.GetFloat(BestSurvivalKey, 0f);
+            if (bestSurvival > 0f) Label(new(62, 684, 250, 22), $"최고 생존 {Clock(bestSurvival)}", 13, Mint, true, TextAnchor.MiddleCenter);
         }
         else Label(new(62, 638, 265, 44), "5맵 클리어 후 무한 생존 해금", 16, Muted);
         if (Button(new(330, 638, 133, 44), "장비   R", new(.19f,.24f,.33f), Text))
