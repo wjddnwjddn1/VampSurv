@@ -111,6 +111,7 @@ public sealed partial class CrystalSurvivor
     private bool UpdateBossVolley(Enemy enemy, float dt)
     {
         if (!BossVolleys || enemy.Windup > 0f) return false;
+        if (!enemy.Enraged && enemy.Health < enemy.MaxHealth * .5f) Enrage(enemy);
         if (enemy.ShotCooldown == 0f) enemy.ShotCooldown = 4f;
         if (enemy.VolleyWindup > 0f)
         {
@@ -126,7 +127,7 @@ public sealed partial class CrystalSurvivor
         }
         enemy.ShotCooldown -= dt;
         if (enemy.ShotCooldown > 0f) return false;
-        enemy.ShotCooldown = VolleyInterval;
+        enemy.ShotCooldown = VolleyInterval * (enemy.Enraged ? .6f : 1f);
         enemy.VolleyWindup = VolleyWindup;
         if (FxReady)
         {
@@ -135,6 +136,20 @@ public sealed partial class CrystalSurvivor
         }
         PlayAction(enemy.Motion, "slash");
         return true;
+    }
+
+    // Below half health a boss gets angry: faster, and its volleys come more often.
+    private void Enrage(Enemy enemy)
+    {
+        enemy.Enraged = true;
+        enemy.Speed *= 1.3f;
+        enemy.ShotCooldown = Mathf.Min(enemy.ShotCooldown, 1.2f);
+        ShowBanner("보스 분노!", "더 빨라지고 탄막이 잦아집니다", Warning);
+        Shake(.2f, .18f);
+        if (!FxReady) return;
+        FxFlash(enemy.Root.position + Vector3.up * .8f, Warning, 3f, .14f);
+        FxShockwave(enemy.Root.position, 3.2f, Warning, .4f, .35f);
+        FxEmbers(enemy.Root.position + Vector3.up * .6f, 18, Warning, 4f);
     }
 
     private void ClearEnemyShots()
@@ -186,6 +201,11 @@ public sealed partial class CrystalSurvivor
         if (boss.VolleyWindup <= 0f) throw new System.Exception("Boss volley did not wind up");
         MoveEnemies(VolleyWindup + .05f);
         if (enemyShots.Count < 10) throw new System.Exception("Boss volley did not fire a ring");
+        ClearEnemyShots();
+        boss.Health = boss.MaxHealth * .4f;
+        boss.VolleyWindup = 0f;
+        MoveEnemies(.01f);
+        if (!boss.Enraged) throw new System.Exception("Boss did not enrage below half health");
         ClearEnemyShots();
         shooter = boss;
 

@@ -144,7 +144,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public float DashRemaining;
         public Vector3 Knock;
         public float Flash;
-        public bool Elite, Shooter;
+        public bool Elite, Shooter, Enraged;
         public float ShotCooldown, VolleyWindup, TraitTimer;
         public EliteTrait Trait;
         public Transform ShooterOrb;
