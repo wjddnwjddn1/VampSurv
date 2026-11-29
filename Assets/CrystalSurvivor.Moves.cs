@@ -25,8 +25,38 @@ public sealed partial class CrystalSurvivor
         if (!focused && phase == Phase.Playing && !smokeTesting && !capturingUi && !Application.isBatchMode) phase = Phase.Paused;
     }
 
+    // Kill combo: kills less than 2.5 s apart chain up; milestones get a little celebration.
+    private int combo;
+    private float comboUntil, comboPopAt = -10f;
+
+    private void CountCombo()
+    {
+        combo = elapsed < comboUntil ? combo + 1 : 1;
+        comboUntil = elapsed + 2.5f;
+        if (combo % 50 != 0) return;
+        comboPopAt = Time.unscaledTime;
+        PlaySfx(chimeSound, .5f, 0f);
+        if (actor) FxSparkle(actor.position, 12, Gold, 1f);
+    }
+
+    private void DrawCombo()
+    {
+        if (combo < 10 || elapsed >= comboUntil) return;
+        float left = Mathf.Clamp01((comboUntil - elapsed) / 2.5f);
+        float pop = 1f + .35f * Mathf.Exp(-(Time.unscaledTime - comboPopAt) * 6f);
+        Rect pill = new(1120, 82, 140, 30);
+        Matrix4x4 saved = GUI.matrix;
+        GUIUtility.ScaleAroundPivot(Vector2.one * pop, new Vector2(pill.center.x, pill.center.y) * guiScale + new Vector2(guiOffsetX, guiOffsetY));
+        Card(pill, Fade(combo >= 100 ? Coral : Gold, .95f), 15);
+        Label(pill, $"콤보 x{combo}", 15, Ink, true, TextAnchor.MiddleCenter);
+        RoundFill(new Rect(pill.x + 14, pill.yMax - 6, (pill.width - 28) * left, 3), Fade(Ink, .6f), 1.5f);
+        GUI.matrix = saved;
+    }
+
     private void ResetMoves()
     {
+        combo = 0;
+        comboUntil = 0f;
         dashReadyAt = 0f;
         dashUntil = -1f;
         dashDirection = lastMovement = lookAhead = Vector3.zero;

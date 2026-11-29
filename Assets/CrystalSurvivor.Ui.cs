@@ -108,6 +108,7 @@ public sealed partial class CrystalSurvivor
         // Kill counter and pause hint.
         Card(new Rect(1120, 42, 140, 34), PanelColor, 17);
         Label(new Rect(1120, 42, 140, 34), $"처치  {kills}", 15, Text, true, TextAnchor.MiddleCenter);
+        DrawCombo();
         Card(new Rect(1084, 686, 180, 26), PanelColor, 13);
         Label(new Rect(1084, 686, 180, 26), "ESC 일시정지  ·  M 소리", 12, Fade(Text, .85f), false, TextAnchor.MiddleCenter);
 

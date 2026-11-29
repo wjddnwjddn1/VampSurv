@@ -1084,6 +1084,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         ReactToHit(enemy, dealt, critical);
         if (enemy.Health > 0) return;
         kills++;
+        CountCombo();
         Vector3 origin = enemy.Root.position;
         Color burst = enemy.Kind == 2 ? Gold : Mint;
         PlayEffect(enemy.Kind == 2 ? "boss_kill" : "kill", origin, enemy.Kind == 2 ? 4f : .85f, () =>
