@@ -90,7 +90,7 @@ public sealed partial class CrystalSurvivor
                 break;
             case ShotStyle.Fireball:
                 if (FxReady && Random.value < dt * 30f) FxEmbers(shot.Root.position, 1, new Color(1f, .5f, .15f), 1.2f, .3f);
-                if (FxReady && Random.value < dt * 8f) FxSmoke(shot.Root.position, 1, new Color(.3f, .27f, .24f), .3f);
+                if (FxReady && Random.value < dt * 40f) FxSmoke(shot.Root.position - shot.Direction * .25f, 1, new Color(.32f, .29f, .27f), .34f);
                 break;
             case ShotStyle.Crystal:
                 if (shot.Evolved && FxReady && Random.value < dt * 14f) FxSparkle(shot.Root.position, 1, Gold, .15f);

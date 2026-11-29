@@ -156,7 +156,8 @@ public sealed partial class CrystalSurvivor
         var choices = new List<Offer>();
         foreach (Weapon weapon in weapons)
         {
-            if (weapon.Level >= MaxWeaponLevel && !weapon.Evolved && passiveRanks[(int)Evolutions[(int)weapon.Attack].Partner] > 0)
+            if (weapon.Level >= MaxWeaponLevel && !weapon.Evolved && passiveRanks[(int)Evolutions[(int)weapon.Attack].Partner] > 0
+                && (!endlessMode || elapsed >= EndlessEvolveTime))
                 choices.Insert(0, new Offer(OfferKind.Evolve, (int)weapon.Attack));
             else if (weapon.Level < MaxWeaponLevel) choices.Add(new Offer(OfferKind.WeaponLevel, (int)weapon.Attack));
         }

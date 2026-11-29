@@ -139,6 +139,7 @@ public sealed partial class CrystalSurvivor
     }
 
     private readonly HashSet<Enemy> chainVisited = new();
+    private const float EndlessEvolveTime = 360f;
 
     private void FireWeapon(Weapon weapon, Enemy target)
     {
@@ -267,7 +268,7 @@ public sealed partial class CrystalSurvivor
                 if (weaponRoom && IsWeaponUnlocked(attack)) pool.Add((new Offer(OfferKind.NewWeapon, (int)attack), 1f));
             }
             else if (owned.Level < MaxWeaponLevel) pool.Add((new Offer(OfferKind.WeaponLevel, (int)attack), 2.2f));
-            else if (!owned.Evolved && passiveRanks[(int)Evolutions[(int)attack].Partner] > 0)
+            else if (!owned.Evolved && passiveRanks[(int)Evolutions[(int)attack].Partner] > 0 && (!endlessMode || elapsed >= EndlessEvolveTime))
                 offers.Add(new Offer(OfferKind.Evolve, (int)attack));
         }
         bool passiveRoom = OwnedPassives < PassiveLimit;

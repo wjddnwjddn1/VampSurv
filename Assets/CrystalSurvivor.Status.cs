@@ -79,7 +79,7 @@ public sealed partial class CrystalSurvivor
         if (enemy.BurnTime > 0f)
         {
             if (Random.value < dt * 20f) FxEmbers(body, 1, BurnOrange, 2f, .45f);
-            if (Random.value < dt * 5f) FxSmoke(body + Vector3.up * .3f, 1, new Color(.25f, .22f, .2f), .4f * size + .25f);
+            if (Random.value < dt * 9f) FxSmoke(body + Vector3.up * .3f, 1, new Color(.22f, .2f, .19f), .45f * size + .3f);
             if (Random.value < dt * 3f) FxFlash(body, BurnOrange, size * 1.6f, .08f);
         }
         if (enemy.SlowTime > 0f)
@@ -101,7 +101,9 @@ public sealed partial class CrystalSurvivor
 
     private void UpdateStatusTint(Enemy enemy)
     {
-        int tint = enemy.ShockTime > 0f ? 3 : enemy.BurnTime > 0f ? 2 : enemy.SlowTime > 0f ? 1 : 0;
+        // Shock blinks so it reads by rhythm, not just colour; burn chars the body dark.
+        bool shockBlink = enemy.ShockTime > 0f && Mathf.Repeat(Time.time * 14f, 1f) < .5f;
+        int tint = shockBlink ? 3 : enemy.BurnTime > 0f ? 2 : enemy.SlowTime > 0f ? 1 : 0;
         if (tint == enemy.StatusTint) return;
         enemy.StatusTint = tint;
         EnsureRenderers(enemy);
@@ -109,7 +111,7 @@ public sealed partial class CrystalSurvivor
         {
             statusBlock ??= new MaterialPropertyBlock();
             statusBlock.Clear();
-            statusBlock.SetColor("_Color", tint == 3 ? new Color(1f, .95f, .55f) : tint == 2 ? new Color(1f, .58f, .38f) : new Color(.62f, .86f, 1f));
+            statusBlock.SetColor("_Color", tint == 3 ? new Color(1.6f, 1.6f, 1.2f) : tint == 2 ? new Color(.42f, .3f, .26f) : new Color(.62f, .86f, 1f));
         }
         foreach (Renderer renderer in enemy.Renderers)
             if (renderer) renderer.SetPropertyBlock(tint == 0 ? null : statusBlock);
