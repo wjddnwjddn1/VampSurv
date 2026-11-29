@@ -1534,6 +1534,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (view.TryGetComponent<CrystalBloom>(out var bloom) && bloom.Available &&
                 Button(new(444, 466, 392, 40), bloom.IsOn ? "빛 번짐 끄기" : "빛 번짐 켜기", new(.19f,.24f,.33f), Text))
                 bloom.Toggle();
+            DrawPauseBuild();
         }
         if (phase == Phase.Victory) DrawVictory();
         if (phase == Phase.Defeat)
