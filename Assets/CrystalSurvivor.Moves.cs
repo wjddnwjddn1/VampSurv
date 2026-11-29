@@ -263,8 +263,13 @@ public sealed partial class CrystalSurvivor
     {
         if (damageBySource.Count == 0) return;
         var rows = new List<KeyValuePair<string, float>>(damageBySource);
+        foreach (Weapon weapon in weapons)
+        {
+            string name = weapon.Evolved ? Evolutions[(int)weapon.Attack].Name : WeaponName(weapon.Attack);
+            if (!damageBySource.ContainsKey(name)) rows.Add(new KeyValuePair<string, float>(name, 0f));
+        }
         rows.Sort((a, b) => b.Value.CompareTo(a.Value));
-        int count = Mathf.Min(4, rows.Count);
+        int count = Mathf.Min(5, rows.Count);
         float sum = 0f;
         foreach (var row in rows) sum += row.Value;
         Rect card = new(414, 466, 452, 48 + count * 30);
@@ -277,7 +282,7 @@ public sealed partial class CrystalSurvivor
             Color bar = i == 0 ? Gold : Color.Lerp(Mint, Sky, i / 3f);
             Label(new Rect(card.x + 22, y, 130, 24), rows[i].Key, 14, Text, true);
             RoundFill(new Rect(card.x + 156, y + 7, 200, 10), new Color(0f, 0f, 0f, .35f), 5);
-            RoundFill(new Rect(card.x + 156, y + 7, Mathf.Max(10f, 200 * share), 10), bar, 5);
+            if (share > 0f) RoundFill(new Rect(card.x + 156, y + 7, Mathf.Max(10f, 200 * share), 10), bar, 5);
             Label(new Rect(card.x + 362, y, 70, 24), $"{Mathf.RoundToInt(share * 100)}%", 14, Muted, true, TextAnchor.MiddleRight);
         }
     }

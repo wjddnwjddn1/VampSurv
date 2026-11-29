@@ -1553,7 +1553,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase == Phase.Defeat)
         {
             Panel("탐험 종료", endlessMode
-                ? $"생존 {Clock(elapsed)}/15:00  ·  최고 {Clock(bestSurvival)}  ·  처치 {kills}"
+                ? $"생존 {Clock(elapsed)}/15:00  ·  {(elapsed >= bestSurvival && elapsed > 0f ? "신기록!" : $"최고 {Clock(bestSurvival)}")}  ·  처치 {kills}"
                 : $"생존 {Mathf.FloorToInt(elapsed)}초    처치 {kills}    골렘 {bossesDefeated}    레벨 {level}");
             if (Button(new(444, 364, 192, 52), "다시 도전", Mint, Ink)) Begin(endlessMode);
             DrawDamageReport();
