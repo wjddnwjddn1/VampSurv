@@ -306,6 +306,7 @@ public sealed partial class CrystalSurvivor
         RollOffers();
         phase = Phase.Upgrade;
         offerCursor = 1;
+        if (offers.Count == 3) offers[2] = new Offer(OfferKind.NewPassive, (int)Passive.Gears);
         yield return new WaitForSecondsRealtime(1f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-levelup.png");
         yield return new WaitForSecondsRealtime(.5f);
