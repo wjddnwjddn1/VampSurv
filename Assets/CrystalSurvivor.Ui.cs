@@ -131,7 +131,7 @@ public sealed partial class CrystalSurvivor
         Card(new Rect(390, 104, 500, 44), PanelColor, 22);
         string bossName = boss == finalBoss ? "최종 보스 · 수정 골렘" : "수정 골렘";
         if (boss.Enraged) bossName += "  ·  분노";
-        Label(new Rect(390, 97, 500, 22), bossName, 14, boss.Enraged ? Coral : Text, true, TextAnchor.MiddleCenter);
+        Label(new Rect(390, 101, 500, 22), bossName, 14, boss.Enraged ? Coral : Text, true, TextAnchor.MiddleCenter);
         RoundFill(new Rect(410, 128, 460, 10), new Color(0f, 0f, 0f, .5f), 5);
         float pulse = boss.Enraged ? .75f + Mathf.Sin(Time.unscaledTime * 8f) * .25f : 1f;
         RoundFill(new Rect(410, 128, 460 * Mathf.Clamp01(boss.Health / boss.MaxHealth), 10), Fade(Warning, pulse), 5);
