@@ -310,4 +310,20 @@ public sealed partial class CrystalSurvivor
         if (offerCursor < 0) offerCursor = 0;
         else ChooseUpgrade(offerCursor);
     }
+
+    // Master volume, cycled from the pause menu and remembered between runs.
+    private const string VolumeKey = "crystal-volume";
+    private static readonly float[] VolumeSteps = { 1f, .7f, .4f, .15f };
+    private static float MasterVolume => PlayerPrefs.GetFloat(VolumeKey, 1f);
+
+    private void CycleVolume()
+    {
+        int index = 0;
+        for (int i = 0; i < VolumeSteps.Length; i++)
+            if (Mathf.Abs(VolumeSteps[i] - MasterVolume) < .01f) index = i;
+        float next = VolumeSteps[(index + 1) % VolumeSteps.Length];
+        PlayerPrefs.SetFloat(VolumeKey, next);
+        PlayerPrefs.Save();
+        AudioListener.volume = next;
+    }
 }

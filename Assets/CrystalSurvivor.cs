@@ -233,6 +233,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         CreateParticleSystems();
         CreateFxKit();
         CreateEffectSounds();
+        AudioListener.volume = MasterVolume;
         collectSound = Tone("Crystal", 520, 920, .105f);
         upgradeSound = Tone("Upgrade", 340, 1050, .28f);
         hitSound = Tone("Hit", 150, 65, .21f);
@@ -1554,10 +1555,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (Button(new(444, 364, 192, 52), "계속하기", Mint, Ink)) phase = Phase.Playing;
             if (Button(new(644, 364, 192, 52), "캐릭터 선택", new(.19f,.24f,.33f), Text)) ShowMenu();
             if (view.TryGetComponent<CrystalBloom>(out var bloom) && bloom.Available &&
-                Button(new(444, 466, 192, 40), bloom.IsOn ? "빛 번짐 끄기" : "빛 번짐 켜기", new(.19f,.24f,.33f), Text))
+                Button(new(414, 466, 144, 40), bloom.IsOn ? "빛 번짐 ON" : "빛 번짐 OFF", new(.19f,.24f,.33f), Text))
                 bloom.Toggle();
-            if (Button(new(644, 466, 192, 40), ShakeEnabled ? "화면 흔들림 끄기" : "화면 흔들림 켜기", new(.19f,.24f,.33f), Text))
+            if (Button(new(568, 466, 144, 40), ShakeEnabled ? "흔들림 ON" : "흔들림 OFF", new(.19f,.24f,.33f), Text))
                 ToggleShake();
+            if (Button(new(722, 466, 144, 40), $"음량 {Mathf.RoundToInt(MasterVolume * 100)}%", new(.19f,.24f,.33f), Text))
+                CycleVolume();
             DrawPauseBuild();
         }
         if (phase == Phase.Victory) DrawVictory();
