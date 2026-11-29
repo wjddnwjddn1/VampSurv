@@ -408,7 +408,7 @@ public sealed partial class CrystalSurvivor
         FxFireball(center, radius, 7);
         FxShockwave(center, radius * 1.1f, color, .22f, .22f);
         FxEmbers(center, 12, color, 6f);
-        FxLater(.1f, () => FxSmoke(center, 8, new Color(.5f, .46f, .46f), radius * .8f));
+        FxLater(.18f, () => FxSmoke(center, 8, new Color(.4f, .4f, .43f), radius * .8f));
         if (hitSparks) EmitHitSparks(center + Vector3.up * .2f, Vector3.zero, true, color);
         Shake(.12f, .1f);
     }
@@ -426,8 +426,8 @@ public sealed partial class CrystalSurvivor
         FxLater(.18f, () =>
         {
             FxFlash(center, color * .7f, radius * .55f, .1f);
-            FxShockwave(center, radius, color, .3f, .3f);
-            FxLater(.08f, () => FxShockwave(center, radius * .6f, color, .24f, .2f));
+            FxShockwave(center, radius, color * .8f, .3f, .18f);
+            FxLater(.08f, () => FxShockwave(center, radius * .6f, color * .8f, .24f, .14f));
         });
     }
 
