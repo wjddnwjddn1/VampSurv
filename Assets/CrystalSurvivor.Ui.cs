@@ -257,8 +257,11 @@ public sealed partial class CrystalSurvivor
         for (int i = 0; i < 10; i++)
         {
             float angle = i * .63f;
+            smokeForceShooter = i is 1 or 5;
             SpawnEnemy(i % 2, actor.position + new Vector3(Mathf.Sin(angle) * 6f, 0f, Mathf.Cos(angle) * 5f));
+            if (smokeForceShooter) enemies[enemies.Count - 1].ShotCooldown = .75f;
         }
+        smokeForceShooter = false;
         SpawnEnemy(2, actor.position + new Vector3(0f, 0f, 7f));
         experience = 3;
         ShowToast("보물상자  ·  충격파 무기 Lv.2");
