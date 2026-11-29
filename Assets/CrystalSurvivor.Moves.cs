@@ -125,7 +125,7 @@ public sealed partial class CrystalSurvivor
         }
         if (choices.Count > 3) choices.RemoveRange(3, choices.Count - 3);
         while (choices.Count < 3) choices.Add(new Offer(OfferKind.Heal, choices.Count));
-        PlayEffect("chest", actor.position, 3f, () => PixelBurst(actor.position, Gold, 14, 1.2f));
+        PlayEffect("chest", actor.position, 3f, () => LevelUpPillar(actor.position));
         Sound(upgradeSound);
 
         if (Random.value < ChestTripleChance && choices.TrueForAll(c => c.Kind != OfferKind.Heal))

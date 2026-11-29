@@ -227,6 +227,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         sfxSource.playOnAwake = false;
         killSound = Tone("Kill", 300, 140, .09f);
         LoadEffectSheets();
+        CreateParticleSystems();
         collectSound = Tone("Crystal", 520, 920, .105f);
         upgradeSound = Tone("Upgrade", 340, 1050, .28f);
         hitSound = Tone("Hit", 150, 65, .21f);
@@ -264,6 +265,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     {
         var cameraObject = new GameObject("Cavern camera");
         view = cameraObject.AddComponent<Camera>();
+        view.allowHDR = true;
+        cameraObject.AddComponent<CrystalBloom>();
         cameraObject.AddComponent<AudioListener>();
         view.transform.SetPositionAndRotation(CameraOffset, Quaternion.Euler(50f, 0f, 0f));
         view.orthographic = true;
@@ -550,6 +553,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void ResetActors()
     {
+        ClearCombatParticles();
         ClearImpacts();
         Remove(actor);
         Remove(rescueLift);
@@ -562,7 +566,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Remove(e.Root);
         }
         foreach (var gem in pickups) Remove(gem.Root);
-        foreach (var shot in shots) Release("shot", shot.Root);
+        foreach (var shot in shots) ReleaseShot(shot.Root);
+        ClearWeaponTrails();
         foreach (var mine in mines) Remove(mine.Root);
         foreach (var effect in effects) ReleaseEffect(effect);
         ClearSpriteEffects();
@@ -950,8 +955,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 hits.Add((enemy, distance));
         }
         hits.Sort((left, right) => left.Distance.CompareTo(right.Distance));
-        Beam(origin, origin + direction * reach, color);
-        for (int i = 0; i < Mathf.Min(maxTargets, hits.Count); i++)
+        int hitCount = Mathf.Min(maxTargets, hits.Count);
+        float end = hitCount > 0 ? hits[hitCount - 1].Distance : reach;
+        ShowPierceTrail(origin, origin + direction * Mathf.Max(end, .1f), color);
+        for (int i = 0; i < hitCount; i++)
         {
             Enemy victim = hits[i].Enemy;
             PixelBurst(victim.Root.position, color, 4, .38f);
@@ -1001,6 +1008,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Color tint = color ?? Accent;
         var root = PooledShape("shot", "Projectile", PrimitiveType.Sphere, actor.position + direction * .35f + Vector3.up * .48f,
             Vector3.one * (burst ? .40f : .26f), tint);
+        SetupShotTrail(root, tint, burst);
+        SetShotGlow(root, tint);
         shots.Add(new Projectile { Root = root, Direction = direction, Life = .85f, Hit = damage, Explosive = burst, Radius = radius, Color = tint });
     }
 
@@ -1037,7 +1046,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 else Hurt(impact, shot.Hit);
             }
             if (shot.Life > 0 && impact == null) continue;
-            Release("shot", shot.Root);
+            ReleaseShot(shot.Root);
             shots.RemoveAt(i);
         }
     }
@@ -1061,7 +1070,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         kills++;
         Vector3 origin = enemy.Root.position;
         Color burst = enemy.Kind == 2 ? Gold : Mint;
-        PlayEffect(enemy.Kind == 2 ? "boss_kill" : "kill", origin, enemy.Kind == 2 ? 4f : 1.5f, () => Spark(origin, burst));
+        PlayEffect(enemy.Kind == 2 ? "boss_kill" : "kill", origin, enemy.Kind == 2 ? 4f : .85f, () =>
+        {
+            Spark(origin, burst, enemy.Kind == 2 ? 2f : .63f);
+            EmitKillShards(origin, enemy.Kind, enemy.Elite);
+        });
         PlayKillSound();
         DropExperience(origin, enemy.Kind == 2 ? 8 : enemy.Elite ? 5 : enemy.Kind >= RammerKind ? 3 : enemy.Kind == 1 ? 2 : 1);
         DropLoot(enemy, origin);
@@ -1231,8 +1244,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             gem.Pulling |= distance < collectionRange * MagnetScale;
             if (gem.Pulling)
                 gem.Root.position = Vector3.MoveTowards(gem.Root.position, destination, dt * 12f);
-            float settle = Mathf.Sin(Mathf.PI * Mathf.Clamp01(gem.Age / .42f)) * .49f;
-            gem.Crystal.localPosition = Vector3.up * (settle + Mathf.Sin(gem.Spin * .024f) * .045f);
+            float settle = Mathf.Sin(Mathf.PI * Mathf.Clamp01(gem.Age / .3f)) * .25f;
+            gem.Crystal.localPosition = Vector3.up * (settle + Mathf.Sin(gem.Spin * .024f) * .03f);
             gem.Crystal.localRotation = Quaternion.Euler(12f, gem.Spin, 16f);
             if (distance > .43f) continue;
             if (gem.Kind != PickupKind.Experience)
@@ -1296,7 +1309,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             side.localScale = new Vector3(.45f, .58f, .53f);
             side.localPosition = new Vector3(.58f, -.14f, 0);
         }
-        Vector2 scatter = Random.insideUnitCircle * 2.6f;
+        Vector2 scatter = Random.insideUnitCircle * 1.1f;
         var gem = new Pickup { Root = root, Crystal = crystal, Value = value, Spin = Random.Range(0f, 360f),
             Launch = new Vector3(scatter.x, 0f, scatter.y) };
         pickups.Add(gem);
@@ -1337,7 +1350,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         experience -= nextExperience;
         level++;
         nextExperience += 3 + level / 4;
-        PlayEffect("levelup", actor.position, 3f);
+        PlayEffect("levelup", actor.position, 3f, () => LevelUpPillar(actor.position));
         if (experience >= nextExperience)
         {
             RollOffers();
@@ -1367,7 +1380,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         return root;
     }
 
-    private void Spark(Vector3 position, Color color)
+    private void Spark(Vector3 position, Color color, float radius = 2f)
     {
         Transform root = Rent("shards", () =>
         {
@@ -1382,7 +1395,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         root.SetPositionAndRotation(position, Quaternion.identity);
         Material paint = Paint(color);
         foreach (Transform shard in root) shard.GetComponent<Renderer>().sharedMaterial = paint;
-        effects.Add(new Effect { Root = root, Life = .2f, MaxLife = .2f, Radius = 2f, Ring = true, Pool = "shards" });
+        root.localScale = new Vector3(.28f, 1f, .28f);
+        effects.Add(new Effect { Root = root, Life = .2f, MaxLife = .2f, Radius = radius, Ring = true, Pool = "shards" });
     }
 
     private void PixelBurst(Vector3 position, Color color, int count, float spread)
@@ -1416,6 +1430,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void MoveEffects(float dt)
     {
+        MoveLevelPillar(dt);
+        MoveWeaponTrails(dt);
         MoveImpacts(dt);
         MoveSpriteEffects(dt);
         for (int i = effects.Count - 1; i >= 0; i--)
@@ -1475,6 +1491,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Panel("일시 정지", "준비되면 다시 광산으로 돌아가세요.");
             if (Button(new(444, 364, 192, 52), "계속하기", Mint, Ink)) phase = Phase.Playing;
             if (Button(new(644, 364, 192, 52), "캐릭터 선택", new(.19f,.24f,.33f), Text)) ShowMenu();
+            if (view.TryGetComponent<CrystalBloom>(out var bloom) && bloom.Available &&
+                Button(new(444, 466, 392, 40), bloom.IsOn ? "빛 번짐 끄기" : "빛 번짐 켜기", new(.19f,.24f,.33f), Text))
+                bloom.Toggle();
         }
         if (phase == Phase.Victory) DrawVictory();
         if (phase == Phase.Defeat)
@@ -2051,6 +2070,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestFeedbackAndPixelFx();
             TestProgression();
             TestMoves();
+            TestParticles();
             TestSurvival();
             TestWorkshopAssets(capture);
             Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy warning removal, maps and unlocks");
