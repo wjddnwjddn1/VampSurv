@@ -165,6 +165,7 @@ public sealed partial class CrystalSurvivor
                 Vector3 center = actor.position;
                 float radius = 3.5f * reach;
                 AreaHit(center, radius, 38f * power, color, showRing: false);
+                PlaySfx(whooshSound, .5f, .2f);
                 if (evolved)
                     foreach (Enemy enemy in enemies)
                         if ((enemy.Root.position - center).sqrMagnitude < radius * radius * AreaScale * AreaScale)
@@ -185,6 +186,7 @@ public sealed partial class CrystalSurvivor
                 {
                     Vector3 point = target.Root.position;
                     FxLightning(origin, point, color, evolved ? .2f : .14f);
+                    if (i == 0) PlaySfx(zapSound, .45f);
                     PlayEffect("lightning", point, 1.3f, () => EmitHitSparks(point + Vector3.up * .4f, point - origin, false, color));
                     visited.Add(target);
                     Hurt(target, Mathf.Max(12f, 28f - i * 4f) * power);

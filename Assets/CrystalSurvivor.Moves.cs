@@ -41,6 +41,7 @@ public sealed partial class CrystalSurvivor
         dashDirection.y = 0f;
         dashUntil = elapsed + DashDuration;
         dashReadyAt = elapsed + DashCooldown;
+        PlaySfx(whooshSound, .55f, 0f);
         PlayEffect("dash", actor.position, 1.6f, () =>
         {
             if (FxReady) FxDash(actor.position, dashDirection, Sky);
@@ -143,6 +144,7 @@ public sealed partial class CrystalSurvivor
             else PixelBurst(actor.position, Gold, 14, 1.2f);
         });
         Sound(upgradeSound);
+        PlaySfx(chimeSound, .6f, 0f);
 
         if (Random.value < ChestTripleChance && choices.TrueForAll(c => c.Kind != OfferKind.Heal))
         {

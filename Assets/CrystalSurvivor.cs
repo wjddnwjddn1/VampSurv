@@ -229,6 +229,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         LoadEffectSheets();
         CreateParticleSystems();
         CreateFxKit();
+        CreateEffectSounds();
         collectSound = Tone("Crystal", 520, 920, .105f);
         upgradeSound = Tone("Upgrade", 340, 1050, .28f);
         hitSound = Tone("Hit", 150, 65, .21f);
@@ -995,6 +996,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             float blast = mine.Radius;
             Color color = mine.Color;
             AreaHit(center, blast, mine.Damage, color, showRing: false);
+            PlaySfx(boomSound, .7f);
             PlayEffect("explosion", center, blast * AreaScale * 2f, () =>
             {
                 if (FxReady) FxExplosion(center, blast * AreaScale, color);
@@ -1047,6 +1049,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                     Vector3 position = impact.Root.position;
                     float blast = shot.Radius;
                     AreaHit(position, blast, shot.Hit, shot.Color, showRing: false);
+                    PlaySfx(boomSound, .55f);
                     PlayEffect("explosion", position, blast * AreaScale * 2f, () =>
                     {
                         SpawnImpact(position, ImpactStyle.Ember, blast * AreaScale);

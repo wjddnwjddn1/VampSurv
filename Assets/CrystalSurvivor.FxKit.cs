@@ -524,4 +524,45 @@ public sealed partial class CrystalSurvivor
         Begin();
         if (shockwaves.Count != 0 || delayedFx.Count != 0) throw new Exception("Effect kit was not cleared between runs");
     }
+
+    // ---------- Effect sounds ----------
+    private AudioClip boomSound, zapSound, whooshSound, chimeSound;
+    private readonly Dictionary<AudioClip, float> lastSfx = new();
+
+    private void CreateEffectSounds()
+    {
+        boomSound = Noise("Boom", .32f, .08f, 1.2f);
+        whooshSound = Noise("Whoosh", .22f, .35f, .5f);
+        zapSound = Tone("Zap", 1500, 420, .07f);
+        chimeSound = Tone("Chime", 880, 1760, .22f);
+    }
+
+    // Filtered noise with a fast attack: low cut-off for booms, higher for whooshes.
+    private static AudioClip Noise(string label, float seconds, float smoothing, float gain)
+    {
+        const int sampleRate = 22050;
+        int samples = Mathf.RoundToInt(sampleRate * seconds);
+        var data = new float[samples];
+        var random = new System.Random(label.GetHashCode());
+        float value = 0f;
+        for (int i = 0; i < samples; i++)
+        {
+            float t = i / (float)samples;
+            float noise = (float)random.NextDouble() * 2f - 1f;
+            value += (noise - value) * Mathf.Lerp(smoothing, smoothing * .3f, t);
+            data[i] = Mathf.Clamp(value * gain * Mathf.Min(1f, t * 60f) * (1f - t) * (1f - t), -1f, 1f) * .6f;
+        }
+        var clip = AudioClip.Create(label, samples, 1, sampleRate, false);
+        clip.SetData(data, 0);
+        return clip;
+    }
+
+    private void PlaySfx(AudioClip clip, float volume = .6f, float minGap = .06f)
+    {
+        if (!audioEnabled || !clip || !sfxSource) return;
+        if (lastSfx.TryGetValue(clip, out float last) && Time.unscaledTime - last < minGap) return;
+        lastSfx[clip] = Time.unscaledTime;
+        sfxSource.pitch = Random.Range(.9f, 1.12f);
+        sfxSource.PlayOneShot(clip, volume);
+    }
 }
