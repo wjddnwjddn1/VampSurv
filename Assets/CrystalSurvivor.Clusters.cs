@@ -50,14 +50,15 @@ public sealed partial class CrystalSurvivor
         Color dark = new(.12f, .22f, .52f);
         Transform pad = Shape("Cluster base", PrimitiveType.Cylinder, new Vector3(0f, .01f, 0f), new Vector3(1.05f, .01f, 1.05f), new Color(.07f, .09f, .16f), root);
         pad.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < 5; i++)
         {
-            float angle = i * 90f + Random.Range(-20f, 20f);
+            float angle = i * 72f + Random.Range(-18f, 18f);
             Transform shard = Shape("Cluster shard", PrimitiveType.Cube,
                 Quaternion.Euler(0f, angle, 0f) * new Vector3(.24f, .22f, 0f),
-                new Vector3(.18f, .44f + Random.value * .2f, .18f), dark, root);
+                new Vector3(.22f, .5f + Random.value * .25f, .22f), dark, root);
             shard.localRotation = Quaternion.Euler(Random.Range(-25f, 25f), angle, Random.Range(15f, 35f));
             shard.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (experienceCrystalMesh) shard.GetComponent<MeshFilter>().sharedMesh = experienceCrystalMesh;
         }
         Transform core = Shape("Cluster core", PrimitiveType.Sphere, new Vector3(0f, .42f, 0f), new Vector3(.34f, .62f, .34f), Gold, root);
         if (experienceCrystalMesh) core.GetComponent<MeshFilter>().sharedMesh = experienceCrystalMesh;
