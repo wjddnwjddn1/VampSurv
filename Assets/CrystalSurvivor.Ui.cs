@@ -264,6 +264,18 @@ public sealed partial class CrystalSurvivor
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-hud.png");
         yield return new WaitForSecondsRealtime(.5f);
 
+        Vector3 at = actor.position;
+        FxExplosion(at + new Vector3(-4f, 0f, 1.5f), 2.2f, new Color(1f, .45f, .25f));
+        FxLightning(at, at + new Vector3(4.5f, 0f, 2f), new Color(.4f, .8f, 1f));
+        FxLightning(at + new Vector3(4.5f, 0f, 2f), at + new Vector3(6f, 0f, -1f), new Color(.4f, .8f, 1f));
+        FxPulse(at, 3.4f, Mint);
+        FxResonance(at + new Vector3(2f, 0f, -3f), 2.4f, new Color(.8f, .55f, 1f));
+        FxChest(at + new Vector3(-3f, 0f, -2.5f));
+        for (int i = 0; i < 6; i++) EmitKillShards(at + new Vector3(Mathf.Sin(i) * 5f, 0f, Mathf.Cos(i) * 3f), i % 2, false);
+        yield return new WaitForSecondsRealtime(.12f);
+        ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-fx.png");
+        yield return new WaitForSecondsRealtime(.5f);
+
         experience = nextExperience;
         RollOffers();
         phase = Phase.Upgrade;
