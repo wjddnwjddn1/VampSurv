@@ -272,7 +272,7 @@ public sealed partial class CrystalSurvivor
         SpawnElite(actor.position + new Vector3(4.5f, 0f, -3.5f));
         RollEliteTrait(enemies[^1], EliteTrait.Rush);
         experience = 3;
-        ShowToast("보물상자  ·  충격파 무기 Lv.2");
+        ShowToast("원거리 위습! Space 대시로 탄을 피하세요");
         yield return new WaitForSecondsRealtime(1.2f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-hud.png");
         yield return new WaitForSecondsRealtime(.5f);
