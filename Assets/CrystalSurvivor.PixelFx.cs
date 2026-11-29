@@ -11,7 +11,7 @@ using UnityEngine.Rendering;
 //   explosion_8x2.png   8 columns by 2 rows
 //   pickup_add.png      "_add" = additive (glowing) blending; can combine: rift_add_6x3.png
 // Effect names the game plays: hit, crit, kill, boss_kill, explosion, pulse, lightning, resonance,
-// frost, rift, slam, pickup, levelup, player_hurt, heal, shield.
+// frost, rift, slam, pickup, levelup, chest, dash, player_hurt, heal, shield.
 // A name without a sheet falls back to the built-in primitive effect, so sheets can be added one at a time.
 public sealed partial class CrystalSurvivor
 {

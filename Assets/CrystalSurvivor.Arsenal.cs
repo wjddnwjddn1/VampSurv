@@ -277,7 +277,7 @@ public sealed partial class CrystalSurvivor
 
     private void Reroll()
     {
-        if (phase != Phase.Upgrade || rerollsLeft <= 0) return;
+        if (phase != Phase.Upgrade || rerollsLeft <= 0 || chestChoice) return;
         rerollsLeft--;
         RollOffers();
     }
@@ -332,7 +332,7 @@ public sealed partial class CrystalSurvivor
                 Weapon weapon = weapons.Find(w => w.Attack == (Attack)offer.Index);
                 int next = (weapon?.Level ?? 0) + 1;
                 string extra = next == MaxWeaponLevel ? " · 최대 레벨" : "";
-                return ($"무기 Lv.{next}", WeaponName((Attack)offer.Index), $"피해와 범위 증가, 더 빠른 공격{extra}", Mint);
+                return ($"무기 Lv.{next - 1} → {next}", WeaponName((Attack)offer.Index), $"피해와 범위 증가, 더 빠른 공격{extra}", Mint);
             }
             case OfferKind.Evolve:
                 return ("진화", Evolutions[offer.Index].Name,
@@ -340,12 +340,12 @@ public sealed partial class CrystalSurvivor
             case OfferKind.NewPassive:
                 return ("새 장신구", PassiveCatalog[offer.Index].Name, PassiveCatalog[offer.Index].Effect, new Color(.55f, .8f, 1f));
             case OfferKind.PassiveLevel:
-                return ($"장신구 Lv.{passiveRanks[offer.Index] + 1}", PassiveCatalog[offer.Index].Name,
+                return ($"장신구 Lv.{passiveRanks[offer.Index]} → {passiveRanks[offer.Index] + 1}", PassiveCatalog[offer.Index].Name,
                     PassiveCatalog[offer.Index].Effect, new Color(.55f, .8f, 1f));
             case OfferKind.Skill:
             {
                 int rank = runSkillRanks[offer.Index];
-                return (rank == 0 ? "새 자동 스킬" : $"스킬 Lv.{rank + 1}", SkillCatalog[offer.Index].Name,
+                return (rank == 0 ? "새 자동 스킬" : $"스킬 Lv.{rank} → {rank + 1}", SkillCatalog[offer.Index].Name,
                     rank == 0 ? SkillCatalog[offer.Index].Effect : "재사용 대기시간을 줄입니다.", Gold);
             }
             default:
@@ -394,29 +394,6 @@ public sealed partial class CrystalSurvivor
                 break;
         }
         Sound(upgradeSound);
-    }
-
-    private void OpenChest()
-    {
-        var choices = new List<Offer>();
-        foreach (Weapon weapon in weapons)
-        {
-            if (weapon.Level >= MaxWeaponLevel && !weapon.Evolved && passiveRanks[(int)Evolutions[(int)weapon.Attack].Partner] > 0)
-            {
-                choices.Clear();
-                choices.Add(new Offer(OfferKind.Evolve, (int)weapon.Attack));
-                break;
-            }
-            if (weapon.Level < MaxWeaponLevel) choices.Add(new Offer(OfferKind.WeaponLevel, (int)weapon.Attack));
-        }
-        if (choices.Count == 0 || choices[0].Kind != OfferKind.Evolve)
-            for (int i = 0; i < passiveRanks.Length; i++)
-                if (passiveRanks[i] > 0 && passiveRanks[i] < MaxPassiveLevel) choices.Add(new Offer(OfferKind.PassiveLevel, i));
-        Offer reward = choices.Count > 0 ? choices[Random.Range(0, choices.Count)] : new Offer(OfferKind.Heal, 0);
-        var description = DescribeOffer(reward);
-        ApplyOffer(reward);
-        ShowToast($"보물상자  ·  {description.Name} {description.Tag}");
-        PlayEffect("levelup", actor.position, 3f, () => PixelBurst(actor.position, Gold, 14, 1.2f));
     }
 
     private void ShowToast(string text)
@@ -559,8 +536,14 @@ public sealed partial class CrystalSurvivor
         toastText = null;
         DropSpecial(PickupKind.Chest, actor.position);
         MovePickups(.01f);
-        if (pickups.Exists(p => p.Kind == PickupKind.Chest) || toastText == null)
-            throw new Exception("Chest was not opened");
+        if (pickups.Exists(p => p.Kind == PickupKind.Chest)) throw new Exception("Chest was not opened");
+        if (phase == Phase.Upgrade)
+        {
+            if (!chestChoice || offers.Count != 3) throw new Exception("Chest did not offer three cards");
+            ChooseUpgrade(0);
+            if (chestChoice || phase != Phase.Playing) throw new Exception("Chest choice did not close");
+        }
+        else if (toastText == null) throw new Exception("Chest jackpot gave no notice");
         if (ProgressScore() <= progressBefore) throw new Exception("Chest gave no reward");
 
         hp = 1f;

@@ -347,7 +347,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void FollowPlayer(float dt)
     {
-        Vector3 target = actor.position + CameraOffset;
+        Vector3 target = actor.position + CameraOffset + LookAhead(dt);
         cameraBase = Vector3.Lerp(cameraBase, target, 1f - Mathf.Exp(-10 * dt));
         view.transform.position = cameraBase + ShakeOffset(dt);
         RefreshTerrain(cameraBase - CameraOffset);
@@ -512,6 +512,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         poseLock = 0;
         maxHp = hp = Roster[selection].Health + (equippedGear == 1 ? 24f : equippedGear == 6 ? 12f : 0f);
         elapsed = hitFlash = stepClock = 0;
+        ResetMoves();
         weaponTimer = .15f;
         spawnTimer = .25f;
         damageMultiplier = equippedGear == 5 ? 1.2f : 1f;
@@ -638,6 +639,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) movement.z -= 1;
         if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) movement.x += 1;
         if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) movement.x -= 1;
+        if (Input.GetKeyDown(KeyCode.Space)) TryDash(movement.normalized);
         Tick(Time.deltaTime, movement.normalized);
     }
 
@@ -646,9 +648,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         elapsed += dt;
         hitFlash = Mathf.Max(0, hitFlash - dt);
         if (Regeneration > 0f && hp > 0f) hp = Mathf.Min(maxHp, hp + Regeneration * dt);
+        lastMovement = movement;
+        movement = DashMovement(movement, out float dash);
         if (movement.sqrMagnitude > .01f)
         {
-            float boost = elapsed < overdriveUntil ? 1.25f : 1f;
+            float boost = (elapsed < overdriveUntil ? 1.25f : 1f) * dash;
             actor.position = MoveAroundProps(actor.position, movement * (Roster[selection].Speed * MoveScale * boost * dt), .33f);
             actor.rotation = Quaternion.LookRotation(movement);
             stepClock += dt * 15f;
@@ -666,6 +670,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             actorVisual.localRotation = Quaternion.Euler(0, 90f, Mathf.Sin(stepClock) * (moving ? 4f : 0f));
         }
 
+        BlinkPlayer();
         FollowPlayer(dt);
         if (!endlessMode && AdvanceRescue(dt)) return;
         RemoveDistantEnemies();
@@ -883,6 +888,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             return;
         }
         bool boss = kind == 2;
+        if (boss) ShowBanner("보스 등장!", "수정 골렘이 다가옵니다");
         var root = new GameObject(boss ? "Crystal Golem" : kind == 1 ? "Wisp" : "Mite").transform;
         root.position = position;
         float health = boss
@@ -1157,7 +1163,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void DamagePlayer(float amount)
     {
-        if (hitFlash > .09f || phase != Phase.Playing) return;
+        if (hitFlash > .09f || phase != Phase.Playing || elapsed < dashUntil + .05f) return;
         if (elapsed < shieldUntil && shieldCharge > 0f)
         {
             float blocked = Mathf.Min(amount, shieldCharge);
@@ -1239,7 +1245,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             pickups.RemoveAt(i);
             PlayCollectSound();
             PlayEffect("pickup", actor.position, .9f);
-            if (experience < nextExperience) continue;
+            if (experience < nextExperience || phase == Phase.Upgrade) continue;
             RollOffers();
             phase = Phase.Upgrade;
             Sound(upgradeSound);
@@ -1316,6 +1322,13 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase != Phase.Upgrade) return;
         if (choice < 0 || choice >= offers.Count) return;
         ApplyOffer(offers[choice]);
+        if (chestChoice)
+        {
+            chestChoice = false;
+            if (experience >= nextExperience) RollOffers();
+            else phase = Phase.Playing;
+            return;
+        }
         experience -= nextExperience;
         level++;
         nextExperience += 3 + level / 4;
@@ -1450,6 +1463,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         DrawDamageNumbers(scale, offsetX, offsetY);
         DrawCasualHud();
         if (!endlessMode) DrawRescueObjective(scale, offsetX, offsetY);
+        if (phase == Phase.Playing) DrawBanner();
         if (phase == Phase.Upgrade) DrawCasualUpgrades();
         if (phase == Phase.Paused)
         {
@@ -2029,6 +2043,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestCombatImpacts(capture);
             TestFeedbackAndPixelFx();
             TestProgression();
+            TestMoves();
             TestWorkshopAssets(capture);
             Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy warning removal, maps and unlocks");
             Application.Quit(0);

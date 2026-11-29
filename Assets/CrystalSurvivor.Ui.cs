@@ -113,6 +113,7 @@ public sealed partial class CrystalSurvivor
         DrawOverheadHealth();
         DrawSkillHud();
         DrawArsenalHud();
+        DrawDashChip();
 
         if (endlessMode)
         {
@@ -205,9 +206,9 @@ public sealed partial class CrystalSurvivor
         float bounce = 1f + .18f * Mathf.Exp(-t * 5f) * Mathf.Sin(t * 16f);
         Matrix4x4 saved = GUI.matrix;
         GUIUtility.ScaleAroundPivot(Vector2.one * bounce, new Vector2(640, 196) * guiScale + new Vector2(guiOffsetX, guiOffsetY));
-        Label(new Rect(340, 160, 600, 72), "LEVEL UP!", 56, Gold, true, TextAnchor.MiddleCenter);
+        Label(new Rect(340, 160, 600, 72), chestChoice ? "보물상자!" : "LEVEL UP!", 56, Gold, true, TextAnchor.MiddleCenter);
         GUI.matrix = saved;
-        Label(new Rect(340, 228, 600, 30), $"레벨 {level + 1}  ·  하나를 골라주세요", 18, Text, false, TextAnchor.MiddleCenter);
+        Label(new Rect(340, 228, 600, 30), chestChoice ? "보상 하나를 골라주세요" : $"레벨 {level + 1}  ·  하나를 골라주세요", 18, Text, false, TextAnchor.MiddleCenter);
 
         const float width = 300f, gap = 22f, top = 282f, height = 250f;
         float left = (1280f - (offers.Count * width + (offers.Count - 1) * gap)) / 2f;
@@ -222,15 +223,15 @@ public sealed partial class CrystalSurvivor
 
             Card(box, Fade(hover ? PanelLightColor : PanelColor, ease), 22);
             RoundFill(new Rect(box.x + 22, box.y + 10, box.width - 44, 6), Fade(offer.Color, ease), 3);
-            RoundFill(new Rect(box.x + 20, box.y + 26, Mathf.Min(170, 22 + offer.Tag.Length * 15), 28), Fade(offer.Color, ease), 14);
-            Label(new Rect(box.x + 20, box.y + 26, Mathf.Min(170, 22 + offer.Tag.Length * 15), 28), offer.Tag, 14, Fade(Ink, ease), true, TextAnchor.MiddleCenter);
+            RoundFill(new Rect(box.x + 20, box.y + 26, Mathf.Min(240, 26 + offer.Tag.Length * 14), 28), Fade(offer.Color, ease), 14);
+            Label(new Rect(box.x + 20, box.y + 26, Mathf.Min(240, 26 + offer.Tag.Length * 14), 28), offer.Tag, 14, Fade(Ink, ease), true, TextAnchor.MiddleCenter);
             Label(new Rect(box.x + 20, box.y + 66, width - 40, 44), offer.Name, 27, Fade(Text, ease), true);
             Label(new Rect(box.x + 20, box.y + 112, width - 40, 74), offer.Detail, 16, Fade(Muted, ease), wrap: true);
             RoundFill(new Rect(box.x + 20, box.y + height - 52, width - 40, 34), Fade(hover ? offer.Color : new Color(1f, 1f, 1f, .08f), ease), 17);
             Label(new Rect(box.x + 20, box.y + height - 52, width - 40, 34), $"선택  [{i + 1}]", 15, Fade(hover ? Ink : Text, ease), true, TextAnchor.MiddleCenter);
             if (GUI.Button(hit, GUIContent.none, GUIStyle.none)) ChooseUpgrade(i);
         }
-        if (rerollsLeft > 0 && Button(new Rect(540, 560, 200, 44), $"다시 뽑기 R  ·  {rerollsLeft}", PanelLightColor, Text))
+        if (rerollsLeft > 0 && !chestChoice && Button(new Rect(540, 560, 200, 44), $"다시 뽑기 R  ·  {rerollsLeft}", PanelLightColor, Text))
             Reroll();
     }
 

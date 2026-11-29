@@ -1,0 +1,158 @@
+using System.Collections.Generic;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+// Dash, hurt blink, camera look-ahead, boss banner and chest card choices.
+public sealed partial class CrystalSurvivor
+{
+    private const float DashCooldown = 3f;
+    private const float DashDuration = .18f;
+    private const float DashSpeed = 3.4f;
+    private const float ChestTripleChance = .1f;
+
+    private float dashReadyAt, dashUntil;
+    private Vector3 dashDirection, lastMovement, lookAhead;
+    private Renderer[] actorRenderers;
+    private Transform actorRenderersFor;
+    private string bannerTitle, bannerSubtitle;
+    private float bannerShownAt = -10f;
+    private bool chestChoice;
+
+    private void ResetMoves()
+    {
+        dashReadyAt = dashUntil = 0f;
+        dashDirection = lastMovement = lookAhead = Vector3.zero;
+        bannerShownAt = -10f;
+        chestChoice = false;
+    }
+
+    private bool TryDash(Vector3 movement)
+    {
+        if (phase != Phase.Playing || elapsed < dashReadyAt) return false;
+        dashDirection = movement.sqrMagnitude > .01f ? movement.normalized : actor.forward;
+        dashDirection.y = 0f;
+        dashUntil = elapsed + DashDuration;
+        dashReadyAt = elapsed + DashCooldown;
+        PlayEffect("dash", actor.position, 1.6f, () => PixelBurst(actor.position, Sky, 6, .6f));
+        return true;
+    }
+
+    private bool Dashing => elapsed < dashUntil;
+
+    // Speed multiplier and direction for this frame; the dash overrides the player's input.
+    private Vector3 DashMovement(Vector3 movement, out float boost)
+    {
+        boost = 1f;
+        if (!Dashing) return movement;
+        boost = DashSpeed;
+        return dashDirection;
+    }
+
+    private void BlinkPlayer()
+    {
+        if (!actorVisual) return;
+        if (actorRenderersFor != actorVisual)
+        {
+            actorRenderers = actorVisual.GetComponentsInChildren<Renderer>(true);
+            actorRenderersFor = actorVisual;
+        }
+        bool visible = hitFlash <= .02f || Mathf.FloorToInt(elapsed * 24f) % 2 == 0;
+        if (Dashing) visible = true;
+        foreach (Renderer part in actorRenderers)
+            if (part) part.enabled = visible;
+    }
+
+    private Vector3 LookAhead(float dt)
+    {
+        lookAhead = Vector3.Lerp(lookAhead, lastMovement * 1.4f, 1f - Mathf.Exp(-3f * dt));
+        return lookAhead;
+    }
+
+    private void ShowBanner(string title, string subtitle)
+    {
+        bannerTitle = title;
+        bannerSubtitle = subtitle;
+        bannerShownAt = Time.unscaledTime;
+    }
+
+    private void DrawBanner()
+    {
+        float t = Time.unscaledTime - bannerShownAt;
+        if (bannerTitle == null || t > 2.4f) return;
+        float slide = Mathf.Clamp01(t / .25f);
+        float alpha = Mathf.Clamp01((2.4f - t) / .4f);
+        float ease = 1f - (1f - slide) * (1f - slide);
+        Rect band = new(-40 + (1f - ease) * -400f, 250, 1360, 96);
+        Fill(new Rect(0, band.y, 1280, band.height), new Color(.06f, .03f, .08f, .72f * alpha));
+        Fill(new Rect(0, band.y, 1280, 4), Fade(Warning, alpha));
+        Fill(new Rect(0, band.y + band.height - 4, 1280, 4), Fade(Warning, alpha));
+        Label(new Rect(band.x, band.y + 8, 1360, 56), bannerTitle, 44, Fade(Warning, alpha), true, TextAnchor.MiddleCenter);
+        Label(new Rect(band.x, band.y + 60, 1360, 26), bannerSubtitle, 17, Fade(Text, alpha), false, TextAnchor.MiddleCenter);
+    }
+
+    private void DrawDashChip()
+    {
+        float left = Mathf.Max(0f, dashReadyAt - elapsed);
+        float progress = 1f - left / DashCooldown;
+        Rect chip = new(560, 670, 160, 34);
+        Card(chip, PanelColor, 17);
+        RoundFill(new Rect(chip.x + 14, chip.y + chip.height - 6, chip.width - 28, 3), new Color(1f, 1f, 1f, .1f), 1.5f);
+        RoundFill(new Rect(chip.x + 14, chip.y + chip.height - 6, (chip.width - 28) * progress, 3), Sky, 1.5f);
+        Label(new Rect(chip.x, chip.y - 2, chip.width, chip.height), left > 0f ? $"대시  {left:0.0}초" : "SPACE 대시", 13,
+            left > 0f ? Muted : Sky, true, TextAnchor.MiddleCenter);
+    }
+
+    // A chest offers three cards; sometimes it is a jackpot and grants all three.
+    private void OpenChest()
+    {
+        var choices = new List<Offer>();
+        foreach (Weapon weapon in weapons)
+        {
+            if (weapon.Level >= MaxWeaponLevel && !weapon.Evolved && passiveRanks[(int)Evolutions[(int)weapon.Attack].Partner] > 0)
+                choices.Insert(0, new Offer(OfferKind.Evolve, (int)weapon.Attack));
+            else if (weapon.Level < MaxWeaponLevel) choices.Add(new Offer(OfferKind.WeaponLevel, (int)weapon.Attack));
+        }
+        for (int i = 0; i < passiveRanks.Length; i++)
+            if (passiveRanks[i] > 0 && passiveRanks[i] < MaxPassiveLevel) choices.Add(new Offer(OfferKind.PassiveLevel, i));
+        int evolutions = choices.FindAll(c => c.Kind == OfferKind.Evolve).Count;
+        for (int i = choices.Count - 1; i > evolutions; i--)
+        {
+            int swap = Random.Range(evolutions, i + 1);
+            (choices[i], choices[swap]) = (choices[swap], choices[i]);
+        }
+        if (choices.Count > 3) choices.RemoveRange(3, choices.Count - 3);
+        while (choices.Count < 3) choices.Add(new Offer(OfferKind.Heal, choices.Count));
+        PlayEffect("chest", actor.position, 3f, () => PixelBurst(actor.position, Gold, 14, 1.2f));
+        Sound(upgradeSound);
+
+        if (Random.value < ChestTripleChance && choices.TrueForAll(c => c.Kind != OfferKind.Heal))
+        {
+            // Applied one by one so a weapon can take two levels from one chest.
+            foreach (Offer choice in choices) ApplyOffer(choice);
+            ShowToast("대박!  보물상자 보상 3개를 모두 얻었어요");
+            return;
+        }
+        offers.Clear();
+        offers.AddRange(choices);
+        upgradeShownAt = Time.unscaledTime;
+        chestChoice = true;
+        phase = Phase.Upgrade;
+    }
+
+    private void TestMoves()
+    {
+        Begin();
+        Vector3 start = actor.position;
+        if (!TryDash(Vector3.right)) throw new System.Exception("Dash did not start");
+        if (TryDash(Vector3.right)) throw new System.Exception("Dash ignored its cooldown");
+        float before = hp;
+        hitFlash = 0f;
+        DamagePlayer(5f);
+        if (hp != before) throw new System.Exception("Dash did not avoid damage");
+        Tick(.1f, Vector3.zero);
+        if (actor.position.x - start.x < .5f) throw new System.Exception("Dash did not move the player");
+
+        SpawnEnemy(2, actor.position + Vector3.forward * 12f);
+        if (bannerTitle == null || Time.unscaledTime - bannerShownAt > .5f) throw new System.Exception("Boss banner did not show");
+    }
+}
