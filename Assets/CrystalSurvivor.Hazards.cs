@@ -12,8 +12,8 @@ public sealed partial class CrystalSurvivor
     private const float RockPlayerDamage = 14f;
     private const float RockEnemyDamage = 70f;
 
-    private sealed class Rock { public Transform Shadow, Body; public Vector3 At; public float Left; }
-    private readonly List<Rock> rocks = new();
+    private sealed class FallingRock { public Transform Shadow, Body; public Vector3 At; public float Left; }
+    private readonly List<FallingRock> rocks = new();
     private float nextRockfall;
     private bool rockHintShown;
 
@@ -21,7 +21,7 @@ public sealed partial class CrystalSurvivor
 
     private void ResetHazards()
     {
-        foreach (Rock rock in rocks) ReleaseRock(rock);
+        foreach (FallingRock rock in rocks) ReleaseRock(rock);
         rocks.Clear();
         nextRockfall = endlessMode ? 120f : 45f;
         rockHintShown = false;
@@ -54,7 +54,7 @@ public sealed partial class CrystalSurvivor
 
         for (int i = rocks.Count - 1; i >= 0; i--)
         {
-            Rock rock = rocks[i];
+            FallingRock rock = rocks[i];
             rock.Left -= dt;
             float t = 1f - Mathf.Clamp01(rock.Left / RockWarn);
             rock.Shadow.localScale = new Vector3(RockRadius * 2f * (.3f + .7f * t), .02f, RockRadius * 2f * (.3f + .7f * t));
@@ -70,7 +70,7 @@ public sealed partial class CrystalSurvivor
 
     private void DropRock(Vector3 at, float warn)
     {
-        var rock = new Rock { At = at, Left = warn };
+        var rock = new FallingRock { At = at, Left = warn };
         rock.Shadow = PooledShape("rock_shadow", "Rock shadow", PrimitiveType.Cylinder, at + Vector3.up * .03f,
             new Vector3(.8f, .02f, .8f), new Color(.08f, .03f, .04f));
         rock.Shadow.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -80,7 +80,7 @@ public sealed partial class CrystalSurvivor
         rocks.Add(rock);
     }
 
-    private void LandRock(Rock rock)
+    private void LandRock(FallingRock rock)
     {
         Vector3 at = rock.At;
         PlaySfx(boomSound, .45f, .08f);
@@ -109,7 +109,7 @@ public sealed partial class CrystalSurvivor
         if (toPlayer.sqrMagnitude < RockRadius * RockRadius) DamagePlayer(RockPlayerDamage);
     }
 
-    private void ReleaseRock(Rock rock)
+    private void ReleaseRock(FallingRock rock)
     {
         Release("rock_shadow", rock.Shadow);
         Release("rock", rock.Body);
@@ -124,7 +124,7 @@ public sealed partial class CrystalSurvivor
         nextRockfall = elapsed;
         UpdateHazards(.01f);
         if (rocks.Count < 2) throw new System.Exception("Rockfall did not start in endless");
-        foreach (Rock r in rocks) ReleaseRock(r);
+        foreach (FallingRock r in rocks) ReleaseRock(r);
         rocks.Clear();
 
         SpawnEnemy(0, actor.position + Vector3.forward * 4f);
