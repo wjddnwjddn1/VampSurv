@@ -44,7 +44,7 @@ public sealed partial class CrystalSurvivor
         if (combo < 10 || elapsed >= comboUntil) return;
         float left = Mathf.Clamp01((comboUntil - elapsed) / 2.5f);
         float pop = 1f + .35f * Mathf.Exp(-(Time.unscaledTime - comboPopAt) * 6f);
-        Rect pill = new(1120, 82, 140, 30);
+        Rect pill = new(406, 52, 140, 30);
         Matrix4x4 saved = GUI.matrix;
         GUIUtility.ScaleAroundPivot(Vector2.one * pop, new Vector2(pill.center.x, pill.center.y) * guiScale + new Vector2(guiOffsetX, guiOffsetY));
         Card(pill, Fade(combo >= 100 ? Coral : Gold, .95f), 15);
