@@ -285,6 +285,9 @@ public sealed partial class CrystalSurvivor
         FxPulse(at, 3.4f, Mint);
         FxResonance(at + new Vector3(2f, 0f, -3f), 2.4f, new Color(.8f, .55f, 1f));
         FxChest(at + new Vector3(-3f, 0f, -2.5f));
+        Enemy volleyBoss = enemies.Find(e => e.Kind == 2);
+        if (volleyBoss != null)
+            for (int i = 0; i < 12; i++) FireEnemyShot(volleyBoss, Quaternion.Euler(0f, i * 30f, 0f) * Vector3.forward);
         for (int i = 0; i < 6; i++) EmitKillShards(at + new Vector3(Mathf.Sin(i) * 5f, 0f, Mathf.Cos(i) * 3f), i % 2, false);
         yield return new WaitForSecondsRealtime(.17f);
         FxLightning(at, at + new Vector3(4.5f, 0f, 2f), new Color(.4f, .8f, 1f));
