@@ -238,6 +238,7 @@ public sealed partial class CrystalSurvivor
     private void RollOffers()
     {
         upgradeShownAt = Time.unscaledTime;
+        offerCursor = -1;
         offers.Clear();
         var pool = new List<(Offer Offer, float Weight)>();
         bool weaponRoom = weapons.Count < WeaponLimit;

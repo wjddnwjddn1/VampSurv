@@ -223,7 +223,9 @@ public sealed partial class CrystalSurvivor
             float appear = Mathf.Clamp01((t - i * .07f) / .28f);
             float ease = 1f - (1f - appear) * (1f - appear) * (1f - appear);
             Rect hit = new(left + i * (width + gap), top, width, height);
-            bool hover = hit.Contains(Event.current.mousePosition);
+            bool mouseOver = hit.Contains(Event.current.mousePosition);
+            if (mouseOver && Event.current.type == EventType.MouseMove) offerCursor = -1;
+            bool hover = mouseOver || i == offerCursor;
             Rect box = new(hit.x, hit.y + (1f - ease) * 70f - (hover ? 8f : 0f), width, height);
 
             Card(box, Fade(hover ? PanelLightColor : PanelColor, ease), 22);
@@ -234,7 +236,7 @@ public sealed partial class CrystalSurvivor
             Label(new Rect(box.x + 20, box.y + 66, width - 40, 44), offer.Name, 27, Fade(Text, ease), true);
             Label(new Rect(box.x + 20, box.y + 112, width - 40, 74), offer.Detail, 16, Fade(Muted, ease), wrap: true);
             RoundFill(new Rect(box.x + 20, box.y + height - 52, width - 40, 34), Fade(hover ? offer.Color : new Color(1f, 1f, 1f, .08f), ease), 17);
-            Label(new Rect(box.x + 20, box.y + height - 52, width - 40, 34), $"선택  [{i + 1}]", 15, Fade(hover ? Ink : Text, ease), true, TextAnchor.MiddleCenter);
+            Label(new Rect(box.x + 20, box.y + height - 52, width - 40, 34), i == offerCursor ? "Enter로 선택" : $"선택  [{i + 1}]", 15, Fade(hover ? Ink : Text, ease), true, TextAnchor.MiddleCenter);
             if (GUI.Button(hit, GUIContent.none, GUIStyle.none)) ChooseUpgrade(i);
         }
         if (rerollsLeft > 0 && !chestChoice && Button(new Rect(540, 560, 200, 44), $"다시 뽑기 R  ·  {rerollsLeft}", PanelLightColor, Text))

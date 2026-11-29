@@ -286,4 +286,28 @@ public sealed partial class CrystalSurvivor
             Label(new Rect(card.x + 362, y, 70, 24), $"{Mathf.RoundToInt(share * 100)}%", 14, Muted, true, TextAnchor.MiddleRight);
         }
     }
+
+    // Gamepad and keyboard cursor support (legacy input axes, so any XInput pad works).
+    private int offerCursor = -1;
+    private float lastCursorAxis;
+
+    private static Vector3 GamepadStick()
+    {
+        Vector3 stick = new(Input.GetAxisRaw("Horizontal"), 0f, Input.GetAxisRaw("Vertical"));
+        return stick.sqrMagnitude < .04f ? Vector3.zero : Vector3.ClampMagnitude(stick, 1f);
+    }
+
+    private void UpdateOfferCursor()
+    {
+        if (offers.Count == 0 || Time.unscaledTime - upgradeShownAt < .35f) return;
+        float axis = Input.GetAxisRaw("Horizontal");
+        int step = axis > .5f && lastCursorAxis <= .5f ? 1 : axis < -.5f && lastCursorAxis >= -.5f ? -1 : 0;
+        lastCursorAxis = axis;
+        if (step != 0)
+            offerCursor = offerCursor < 0 ? (step > 0 ? 0 : offers.Count - 1) : (offerCursor + step + offers.Count) % offers.Count;
+        bool confirm = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.JoystickButton0);
+        if (!confirm) return;
+        if (offerCursor < 0) offerCursor = 0;
+        else ChooseUpgrade(offerCursor);
+    }
 }

@@ -598,7 +598,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) Select(i);
             for (int i = 0; i < Chapters.Length; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.F1 + i))) SelectChapter(i);
-            if (Input.GetKeyDown(KeyCode.Return)) phase = Phase.Briefing;
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.JoystickButton7)) phase = Phase.Briefing;
             if (EndlessUnlocked && Input.GetKeyDown(KeyCode.E)) Begin(true);
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.R)) phase = Phase.Loadout;
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.T)) phase = Phase.Skills;
@@ -616,7 +616,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         if (phase == Phase.Briefing)
         {
-            if (Input.GetKeyDown(KeyCode.Return)) Begin();
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.JoystickButton7) || Input.GetKeyDown(KeyCode.JoystickButton0)) Begin();
             if (Input.GetKeyDown(KeyCode.Escape)) phase = Phase.Menu;
             return;
         }
@@ -624,18 +624,19 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         {
             for (int i = 0; i < 3; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) ChooseUpgrade(i);
-            if (Input.GetKeyDown(KeyCode.R)) Reroll();
+            if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.JoystickButton3)) Reroll();
+            else UpdateOfferCursor();
             return;
         }
         if (phase == Phase.Defeat)
         {
-            if (Input.GetKeyDown(KeyCode.Return)) Begin(endlessMode);
-            if (Input.GetKeyDown(KeyCode.Escape)) ShowMenu();
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.JoystickButton7)) Begin(endlessMode);
+            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) ShowMenu();
             return;
         }
         if (phase == Phase.Victory)
         {
-            if (Input.GetKeyDown(KeyCode.Return)) ContinueAfterVictory();
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.JoystickButton0)) ContinueAfterVictory();
             if (Input.GetKeyDown(KeyCode.Escape)) ShowMenu();
             return;
         }
@@ -645,7 +646,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (chapter == Chapters.Length - 1 && Input.GetKeyDown(KeyCode.E)) Begin(true);
             return;
         }
-        if (Input.GetKeyDown(KeyCode.Escape))
+        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7))
         {
             phase = phase == Phase.Playing ? Phase.Paused : Phase.Playing;
             return;
@@ -657,8 +658,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) movement.z -= 1;
         if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) movement.x += 1;
         if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) movement.x -= 1;
-        if (Input.GetKeyDown(KeyCode.Space)) TryDash(movement.normalized);
-        Tick(Time.deltaTime, movement.normalized);
+        movement = movement.sqrMagnitude > 0f ? movement.normalized : GamepadStick();
+        if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.JoystickButton0) || Input.GetKeyDown(KeyCode.JoystickButton5))
+            TryDash(movement.normalized);
+        Tick(Time.deltaTime, movement);
     }
 
     private void Tick(float dt, Vector3 movement)
