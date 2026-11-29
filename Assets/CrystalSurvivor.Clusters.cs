@@ -99,7 +99,7 @@ public sealed partial class CrystalSurvivor
         if (roll < .45f) DropSpecial(PickupKind.Heal, origin);
         else if (roll < .7f) DropSpecial(PickupKind.Magnet, origin);
         else for (int i = 0; i < 6; i++) DropExperience(origin, 2);
-        PlaySfx(chimeSound, .5f, .1f);
+        PlaySfx(shatterSound, .55f, .1f);
         PlayEffect("cluster", origin, 2.4f, () =>
         {
             if (!FxReady) return;

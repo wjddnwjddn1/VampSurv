@@ -79,6 +79,7 @@ public sealed partial class CrystalSurvivor
         SetupShotTrail(root, Coral, false);
         SetShotGlow(root, Coral);
         enemyShots.Add(new EnemyShot { Root = root, Direction = direction, Life = EnemyShotLife });
+        PlaySfx(enemyShotSound, .22f, .12f);
         if (FxReady) FxFlash(origin, Coral, .7f);
     }
 
@@ -139,6 +140,7 @@ public sealed partial class CrystalSurvivor
         if (enemy.ShotCooldown > 0f) return false;
         enemy.ShotCooldown = VolleyInterval * (enemy.Enraged ? .6f : 1f);
         enemy.VolleyWindup = VolleyWindup;
+        PlaySfx(volleyChargeSound, .4f, .5f);
         if (FxReady)
         {
             FxImplode(enemy.Root.position + Vector3.up * .8f, 2.2f, 14, Coral, VolleyWindup);
@@ -155,6 +157,7 @@ public sealed partial class CrystalSurvivor
         enemy.Speed *= 1.3f;
         enemy.ShotCooldown = Mathf.Min(enemy.ShotCooldown, 1.2f);
         ShowBanner("보스 분노!", "더 빨라지고 탄막이 잦아집니다", Warning);
+        PlaySfx(enrageSound, .65f, 0f);
         Shake(.2f, .18f);
         Vector3 at = enemy.Root.position;
         PlayEffect("enrage", at, 6.4f, () =>

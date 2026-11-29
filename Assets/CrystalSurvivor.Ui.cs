@@ -347,6 +347,7 @@ public sealed partial class CrystalSurvivor
 
         phase = Phase.Defeat;
         RecordSurvivalTime();
+        PayShards(false);
         yield return new WaitForSecondsRealtime(.6f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-result.png");
         yield return new WaitForSecondsRealtime(.5f);

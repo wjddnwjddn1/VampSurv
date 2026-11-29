@@ -1,0 +1,195 @@
+using UnityEngine;
+
+// Permanent progression: every run pays out crystal shards, spent on small lasting upgrades from the menu (U).
+public sealed partial class CrystalSurvivor
+{
+    private const string ShardKey = "crystal-meta-shards";
+    private const string MetaLevelPrefix = "crystal-meta-level-";
+
+    private readonly struct MetaUpgrade
+    {
+        public readonly string Name, Effect;
+        public readonly int MaxLevel, BaseCost;
+        public MetaUpgrade(string name, string effect, int maxLevel, int baseCost)
+        {
+            Name = name; Effect = effect; MaxLevel = maxLevel; BaseCost = baseCost;
+        }
+    }
+
+    private static readonly MetaUpgrade[] MetaUpgrades =
+    {
+        new("단단한 몸", "최대 체력 +8", 5, 30),
+        new("예리한 수정", "피해 +5%", 5, 40),
+        new("가벼운 발", "이동 속도 +3%", 5, 30),
+        new("자석 장갑", "수집 범위 +10%", 5, 25),
+        new("빠른 손", "공격 속도 +4%", 5, 40),
+        new("다시 뽑기", "레벨업 다시 뽑기 +1", 2, 80),
+        new("두 번째 숨", "런마다 1회 부활 (체력 50%)", 1, 200)
+    };
+
+    private int shardBank = -1;
+    private int runShards;
+    private bool runShardsPaid, clearBonus;
+    private int revivesLeft;
+    private float graceUntil = -1f;
+
+    private int ShardBank
+    {
+        get
+        {
+            if (shardBank < 0) shardBank = PlayerPrefs.GetInt(ShardKey, 0);
+            return shardBank;
+        }
+    }
+
+    // Smoke tests run with no upgrades so their numbers stay fixed.
+    private int MetaLevel(int index) => smokeTesting && !metaTesting ? 0 : PlayerPrefs.GetInt(MetaLevelPrefix + index, 0);
+    private bool metaTesting;
+
+    private int MetaCost(int index) => MetaUpgrades[index].BaseCost * (MetaLevel(index) + 1);
+
+    private bool BuyMeta(int index)
+    {
+        int level = MetaLevel(index);
+        if (level >= MetaUpgrades[index].MaxLevel || ShardBank < MetaCost(index)) return false;
+        shardBank = ShardBank - MetaCost(index);
+        PlayerPrefs.SetInt(ShardKey, shardBank);
+        PlayerPrefs.SetInt(MetaLevelPrefix + index, level + 1);
+        PlayerPrefs.Save();
+        PlaySfx(buySound, .6f, 0f);
+        return true;
+    }
+
+    // Called at the end of Begin, after gear and the arsenal reset.
+    private void ApplyMeta()
+    {
+        maxHp += 8f * MetaLevel(0);
+        hp = maxHp;
+        damageMultiplier *= 1f + .05f * MetaLevel(1);
+        movementMultiplier *= 1f + .03f * MetaLevel(2);
+        collectionRange *= 1f + .1f * MetaLevel(3);
+        attackSpeed *= 1f + .04f * MetaLevel(4);
+        rerollsLeft += MetaLevel(5);
+        revivesLeft = MetaLevel(6);
+        runShards = 0;
+        runShardsPaid = clearBonus = false;
+        graceUntil = -1f;
+    }
+
+    // Shards for this run: kills, time survived, bosses, and a bonus for clearing a story map.
+    private int ShardsEarned(bool cleared) =>
+        kills / 12 + Mathf.FloorToInt(elapsed / 60f) * 4 + bossesDefeated * 25 + (cleared ? 40 : 0);
+
+    // Pays only what is new since the last payout, so a run that continues after victory still earns.
+    private void PayShards(bool cleared)
+    {
+        clearBonus |= cleared;
+        runShardsPaid = true;
+        int total = ShardsEarned(clearBonus);
+        int delta = total - runShards;
+        if (delta <= 0) return;
+        runShards = total;
+        if (smokeTesting && !metaTesting) return;
+        shardBank = ShardBank + delta;
+        if (smokeTesting || capturingUi) return;
+        PlayerPrefs.SetInt(ShardKey, shardBank);
+        PlayerPrefs.Save();
+    }
+
+    private string ShardLine => runShardsPaid ? $"수정 조각 +{runShards}  (보유 {ShardBank})" : "";
+
+    // One revive per run if bought: back to half health and a blast that clears space.
+    private bool TryRevive()
+    {
+        if (revivesLeft <= 0) return false;
+        revivesLeft--;
+        hp = maxHp * .5f;
+        hitFlash = .32f;
+        graceUntil = elapsed + 1.5f; // short grace so the player is not killed again at once
+        Vector3 at = actor.position;
+        for (int i = enemies.Count - 1; i >= 0; i--)
+        {
+            if (i >= enemies.Count) continue;
+            Enemy enemy = enemies[i];
+            Vector3 away = enemy.Root.position - at;
+            away.y = 0f;
+            if (away.sqrMagnitude > 5f * 5f) continue;
+            if (away.sqrMagnitude > .0001f) enemy.Knock = away.normalized * 7f;
+        }
+        ClearEnemyShots();
+        ShowBanner("두 번째 숨!", "체력 50%로 다시 일어났습니다", Mint);
+        PlaySfx(reviveSound, .7f, 0f);
+        Shake(.25f, .2f);
+        PlayEffect("revive", at, 6f, () =>
+        {
+            if (!FxReady) return;
+            FxFlash(at + Vector3.up * .8f, Mint, 3.2f, .16f);
+            FxShockwave(at, 5f, Mint, .45f, .35f);
+            FxSparkle(at + Vector3.up * .6f, 20, Gold, 1.6f);
+        });
+        return true;
+    }
+
+    private void DrawMetaShop()
+    {
+        Fill(new(0, 0, 1280, 720), new(.018f, .027f, .049f, .86f));
+        RoundFill(new(213, 60, 854, 604), new(.06f, .104f, .15f), 22f);
+        Label(new(248, 82, 500, 52), "영구 강화", 38, Text, true);
+        Label(new(250, 136, 600, 29), "탐험마다 모은 수정 조각으로 능력을 영구히 올립니다.", 18, Muted);
+        RoundFill(new(842, 94, 190, 40), new(.13f, .2f, .27f), 20f);
+        Label(new(842, 94, 190, 40), $"수정 조각 {ShardBank}", 18, Gold, true, TextAnchor.MiddleCenter);
+        for (int i = 0; i < MetaUpgrades.Length; i++)
+        {
+            MetaUpgrade item = MetaUpgrades[i];
+            int level = MetaLevel(i);
+            bool maxed = level >= item.MaxLevel;
+            bool affordable = !maxed && ShardBank >= MetaCost(i);
+            Rect row = new(250, 180 + i * 56, 780, 48);
+            RoundFill(row, new(.10f, .15f, .23f), 14f);
+            Label(new(row.x + 16, row.y, 170, row.height), item.Name, 18, Text, true);
+            Label(new(row.x + 190, row.y, 290, row.height), item.Effect, 16, Muted);
+            for (int pip = 0; pip < item.MaxLevel; pip++)
+                RoundFill(new(row.x + 480 + pip * 20, row.y + 18, 14, 12), pip < level ? Gold : new Color(.2f, .26f, .34f), 6f);
+            Rect buy = new(row.x + 640, row.y + 6, 128, 36);
+            if (maxed) Label(buy, "최대", 16, Mint, true, TextAnchor.MiddleCenter);
+            else if (Button(buy, $"{MetaCost(i)}", affordable ? Gold : new Color(.19f, .24f, .33f), affordable ? Ink : Muted) && affordable)
+                BuyMeta(i);
+        }
+        if (Button(new(250, 584, 177, 44), "돌아가기   U", Mint, Ink)) phase = Phase.Menu;
+    }
+
+    private void TestMeta()
+    {
+        int savedBank = shardBank;
+        Begin(true);
+        metaTesting = true;
+        try
+        {
+            kills = 120;
+            elapsed = 300f;
+            bossesDefeated = 1;
+            shardBank = 0;
+            PayShards(false);
+            if (runShards != 10 + 20 + 25 || shardBank != runShards) throw new System.Exception("Shard payout was wrong");
+            PayShards(false);
+            if (shardBank != runShards) throw new System.Exception("Shards were paid twice");
+
+            revivesLeft = 1;
+            hp = 1f;
+            hitFlash = 0f;
+            graceUntil = -1f;
+            DamagePlayer(50f);
+            if (phase != Phase.Playing || hp < maxHp * .5f - .01f) throw new System.Exception("Revive did not save the player");
+            hitFlash = 0f;
+            graceUntil = -1f;
+            hp = 1f;
+            DamagePlayer(50f);
+            if (phase != Phase.Defeat) throw new System.Exception("Revive worked twice");
+        }
+        finally
+        {
+            metaTesting = false;
+            shardBank = savedBank;
+        }
+    }
+}

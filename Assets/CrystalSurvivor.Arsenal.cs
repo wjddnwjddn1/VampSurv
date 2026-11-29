@@ -144,6 +144,7 @@ public sealed partial class CrystalSurvivor
     private void FireWeapon(Weapon weapon, Enemy target)
     {
         Color color = WeaponColor(weapon);
+        PlayWeaponSound(weapon.Attack);
         damageSource = weapon.Evolved ? Evolutions[(int)weapon.Attack].Name : WeaponName(weapon.Attack);
         shotStyle = StyleFor(weapon.Attack);
         shotEvolved = weapon.Evolved;
@@ -318,6 +319,7 @@ public sealed partial class CrystalSurvivor
 
     private void ApplyOffer(Offer offer)
     {
+        if (offer.Kind == OfferKind.Evolve) PlayJingle(evolveJingle, .6f);
         switch (offer.Kind)
         {
             case OfferKind.NewWeapon:
@@ -476,6 +478,7 @@ public sealed partial class CrystalSurvivor
         elite.Root.name = "Elite " + elite.Root.name;
         RollEliteTrait(elite);
         Sound(bossWarningSound);
+        PlaySfx(eliteSound, .4f, .5f);
     }
 
     private void UpdateWaves(float dt)

@@ -176,8 +176,7 @@ public sealed partial class CrystalSurvivor
             if (FxReady) FxChest(actor.position);
             else PixelBurst(actor.position, Gold, 14, 1.2f);
         });
-        Sound(upgradeSound);
-        PlaySfx(chimeSound, .6f, 0f);
+        PlayJingle(chestJingle, .6f);
 
         if (Random.value < ChestTripleChance && choices.TrueForAll(c => c.Kind != OfferKind.Heal))
         {

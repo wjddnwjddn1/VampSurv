@@ -44,7 +44,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private static readonly Color Gold = new(1f, 0.74f, 0.3f);
     private static readonly Color Warning = new(1f, 0.39f, 0.32f);
 
-    private enum Phase { Menu, Loadout, Skills, Briefing, Playing, Upgrade, Paused, Defeat, RescueComplete, Victory }
+    private enum Phase { Menu, Loadout, Skills, Briefing, Playing, Upgrade, Paused, Defeat, RescueComplete, Victory, Meta }
     private enum RescueStep { Signal, Guardian, Lift }
     private sealed class Chapter
     {
@@ -235,6 +235,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         CreateParticleSystems();
         CreateFxKit();
         CreateEffectSounds();
+        CreateMoreSounds();
         AudioListener.volume = MasterVolume;
         collectSound = Tone("Crystal", 520, 920, .105f);
         upgradeSound = Tone("Upgrade", 340, 1050, .28f);
@@ -548,6 +549,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         experienceDisplayUntil = 0f;
         ResetRunSkills();
         ResetArsenal();
+        ApplyMeta();
+        ResetHazards();
         if (!endlessMode && (chapter == 1 || chapter == 4)) PlaceRelay();
         phase = Phase.Playing;
         SpawnEnemy(0, new(3.5f, 0, 2.3f));
@@ -580,6 +583,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         foreach (var shot in shots) ReleaseShot(shot.Root, ShotPool(shot.Style));
         ClearEnemyShots();
         ClearClusters();
+        ResetHazards();
         pendingSplits.Clear();
         ClearWeaponTrails();
         foreach (var mine in mines) Remove(mine.Root);
@@ -610,6 +614,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (EndlessUnlocked && Input.GetKeyDown(KeyCode.E)) Begin(true);
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.R)) phase = Phase.Loadout;
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.T)) phase = Phase.Skills;
+            if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.U)) phase = Phase.Meta;
             return;
         }
         if (phase == Phase.Skills)
@@ -620,6 +625,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase == Phase.Loadout)
         {
             if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.Escape)) phase = Phase.Menu;
+            return;
+        }
+        if (phase == Phase.Meta)
+        {
+            if (Input.GetKeyDown(KeyCode.U) || Input.GetKeyDown(KeyCode.Escape)) phase = Phase.Menu;
             return;
         }
         if (phase == Phase.Briefing)
@@ -712,6 +722,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (endlessMode) UpdateSurvival();
         UpdateWaves(dt);
         UpdateClusters(dt);
+        UpdateHazards(dt);
+        if (phase != Phase.Playing) return;
         UpdateEliteTraits(dt);
         UpdateWeapons(dt);
         UpdateSkills();
@@ -766,8 +778,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 PlayerPrefs.Save();
             }
         }
+        PayShards(true);
         PlayAction(actorMotion, "jump");
         Sound(bossSound);
+        PlaySfx(victorySound, .6f, 0f);
         phase = Phase.RescueComplete;
         return true;
     }
@@ -1259,7 +1273,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void DamagePlayer(float amount)
     {
-        if (hitFlash > .09f || phase != Phase.Playing || elapsed < dashUntil + .05f) return;
+        if (hitFlash > .09f || phase != Phase.Playing || elapsed < dashUntil + .05f || elapsed < graceUntil) return;
         if (elapsed < shieldUntil && shieldCharge > 0f)
         {
             float blocked = Mathf.Min(amount, shieldCharge);
@@ -1287,9 +1301,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (PlayAction(actorMotion, "hurt")) poseLock = .36f;
             return;
         }
+        if (TryRevive()) return;
         PlayAction(actorMotion, "fall");
         phase = Phase.Defeat;
         RecordSurvivalTime();
+        PayShards(false);
+        PlaySfx(defeatSound, .6f, 0f);
     }
 
     private static bool PlayAction(Animation animation, string name)
@@ -1349,7 +1366,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (experience < nextExperience || phase == Phase.Upgrade) continue;
             RollOffers();
             phase = Phase.Upgrade;
-            Sound(upgradeSound);
+            PlayJingle(levelUpJingle, .55f);
             return;
         }
     }
@@ -1570,6 +1587,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         guiOffsetY = offsetY;
         if (phase == Phase.Menu) { DrawMenu(); return; }
         if (phase == Phase.Loadout) { DrawLoadout(); return; }
+        if (phase == Phase.Meta) { DrawMetaShop(); return; }
         if (phase == Phase.Skills) { DrawSkillLoadout(); return; }
         if (phase == Phase.Briefing) { DrawBriefing(); return; }
         if (phase == Phase.RescueComplete) { DrawRescueEnding(); return; }
@@ -1602,6 +1620,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Panel("탐험 종료", endlessMode
                 ? $"생존 {Clock(elapsed)}/15:00  ·  {(elapsed >= bestSurvival && elapsed > 0f ? "신기록!" : $"최고 {Clock(bestSurvival)}")}  ·  처치 {kills}"
                 : $"생존 {Mathf.FloorToInt(elapsed)}초    처치 {kills}    골렘 {bossesDefeated}    레벨 {level}");
+            if (runShardsPaid) Label(new(426, 336, 428, 24), ShardLine, 16, Gold, true, TextAnchor.MiddleCenter);
             if (Button(new(444, 364, 192, 52), "다시 도전", Mint, Ink)) Begin(endlessMode);
             DrawDamageReport();
             if (Button(new(644, 364, 192, 52), "캐릭터 선택", new(.19f,.24f,.33f), Text)) ShowMenu();
@@ -1639,7 +1658,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             }
         }
         if (Button(new(62, 565, 250, 59), "스토리 시작   Enter", Mint, Ink)) phase = Phase.Briefing;
-        Label(new(331, 565, 296, 59), "WASD 이동 · Space 대시", 18, Muted);
+        if (Button(new(330, 565, 286, 59), $"영구 강화   U   ·   {ShardBank}", new(.24f, .22f, .14f), Gold)) phase = Phase.Meta;
         if (EndlessUnlocked)
         {
             if (Button(new(62, 638, 250, 44), "무한 생존   E", new(.19f,.24f,.33f), Text)) Begin(true);
@@ -1784,7 +1803,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             3 => $"{Gear[chapter + 1].Name} · 공방 공병",
             _ => final ? $"{Gear[chapter + 1].Name} · 심층 무한 생존" : Gear[chapter + 1].Name
         };
-        Label(new(332, 411, 616, 23), $"클리어 보상   {reward} · 공용 스킬 {(final ? 1 : 2)}종", 16, Mint, true);
+        Label(new(332, 411, 616, 23), $"클리어 보상   {reward} · 공용 스킬 {(final ? 1 : 2)}종   ·   {ShardLine}", 16, Mint, true);
         if (final)
         {
             if (Button(new(332, 435, 266, 54), "심층 무한 생존   E", Mint, Ink)) Begin(true);
@@ -1864,7 +1883,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         style.normal.textColor = foreground;
         style.hover.textColor = foreground;
         style.active.textColor = foreground;
-        return GUI.Button(face, label, style);
+        bool clicked = GUI.Button(face, label, style);
+        if (clicked) PlayClick();
+        return clicked;
     }
 
     private void SavePreview(string file)
@@ -2180,6 +2201,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestClusters();
             TestEliteTraits();
             TestStatuses();
+            TestMeta();
+            TestHazards();
             TestParticles();
             TestFxKit();
             TestSurvival();
