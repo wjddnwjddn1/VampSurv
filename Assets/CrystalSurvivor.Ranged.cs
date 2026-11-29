@@ -95,11 +95,13 @@ public sealed partial class CrystalSurvivor
             if (!hit && shot.Life > 0f) continue;
             if (hit)
             {
-                if (FxReady)
+                Vector3 at = shot.Root.position;
+                PlayEffect("enemy_hit", at, 1.2f, () =>
                 {
-                    FxFlash(shot.Root.position, Coral, 1f);
-                    FxEmbers(shot.Root.position, 6, Coral, 3f);
-                }
+                    if (!FxReady) return;
+                    FxFlash(at, Coral, 1f);
+                    FxEmbers(at, 6, Coral, 3f);
+                });
                 DamagePlayer(EnemyShotDamage);
             }
             else if (FxReady) FxSparkle(shot.Root.position, 3, Coral, .3f);
@@ -128,7 +130,8 @@ public sealed partial class CrystalSurvivor
             float offset = Random.Range(0f, 360f);
             for (int i = 0; i < count; i++)
                 FireEnemyShot(enemy, Quaternion.Euler(0f, offset + i * 360f / count, 0f) * Vector3.forward);
-            if (FxReady) FxShockwave(enemy.Root.position, 1.8f, Coral, .3f, .25f);
+            Vector3 center = enemy.Root.position;
+            PlayEffect("volley", center, 3.6f, () => { if (FxReady) FxShockwave(center, 1.8f, Coral, .3f, .25f); });
             PlaySfx(whooshSound, .55f, .2f);
             return true;
         }
@@ -153,10 +156,14 @@ public sealed partial class CrystalSurvivor
         enemy.ShotCooldown = Mathf.Min(enemy.ShotCooldown, 1.2f);
         ShowBanner("보스 분노!", "더 빨라지고 탄막이 잦아집니다", Warning);
         Shake(.2f, .18f);
-        if (!FxReady) return;
-        FxFlash(enemy.Root.position + Vector3.up * .8f, Warning, 3f, .14f);
-        FxShockwave(enemy.Root.position, 3.2f, Warning, .4f, .35f);
-        FxEmbers(enemy.Root.position + Vector3.up * .6f, 18, Warning, 4f);
+        Vector3 at = enemy.Root.position;
+        PlayEffect("enrage", at, 6.4f, () =>
+        {
+            if (!FxReady) return;
+            FxFlash(at + Vector3.up * .8f, Warning, 3f, .14f);
+            FxShockwave(at, 3.2f, Warning, .4f, .35f);
+            FxEmbers(at + Vector3.up * .6f, 18, Warning, 4f);
+        });
     }
 
     private void ClearEnemyShots()

@@ -100,11 +100,14 @@ public sealed partial class CrystalSurvivor
         else if (roll < .7f) DropSpecial(PickupKind.Magnet, origin);
         else for (int i = 0; i < 6; i++) DropExperience(origin, 2);
         PlaySfx(chimeSound, .5f, .1f);
-        if (!FxReady) return;
-        FxFlash(origin + Vector3.up * .4f, ClusterColor, 1.4f, .1f);
-        FxSparkle(origin + Vector3.up * .4f, 10, ClusterColor, .7f);
-        EmitKillShards(origin, 1, false);
-        FxShockwave(origin, 1.2f, ClusterColor, .25f, .2f);
+        PlayEffect("cluster", origin, 2.4f, () =>
+        {
+            if (!FxReady) return;
+            FxFlash(origin + Vector3.up * .4f, ClusterColor, 1.4f, .1f);
+            FxSparkle(origin + Vector3.up * .4f, 10, ClusterColor, .7f);
+            EmitKillShards(origin, 1, false);
+            FxShockwave(origin, 1.2f, ClusterColor, .25f, .2f);
+        });
     }
 
     private void ClearClusters()

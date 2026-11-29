@@ -32,7 +32,7 @@ PixelFX에서 스프라이트 시트(PNG)로 내보내 `Assets/Resources/Effects
 - 빛나는(가산) 이펙트는 `_add`를 붙입니다. 예: `rift_add_6x3.png`
 - 재생 속도는 초당 18프레임입니다.
 
-게임이 재생하는 이름: `hit`, `crit`, `kill`, `boss_kill`, `explosion`, `pulse`, `lightning`, `resonance`, `frost`, `rift`, `slam`, `pickup`, `levelup`, `chest`, `dash`, `arena`, `player_hurt`, `heal`, `shield`
+게임이 재생하는 이름: `hit`, `crit`, `kill`, `boss_kill`, `explosion`, `pulse`, `lightning`, `resonance`, `frost`, `rift`, `slam`, `pickup`, `levelup`, `chest`, `dash`, `arena`, `player_hurt`, `heal`, `shield`, `cluster`, `enemy_hit`, `volley`, `enrage`
 
 시트가 없는 이름은 기존 도형 이펙트로 대신 표시되므로 하나씩 추가해도 됩니다.
 
