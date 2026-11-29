@@ -140,6 +140,8 @@ public sealed partial class CrystalSurvivor
     // knockback, slows and the hit squash recover even while an enemy is winding up.
     private void UpdateEnemyFeedback(Enemy enemy, float dt)
     {
+        // Elites shed a slow trickle of gold motes so they stand out in a crowd.
+        if (enemy.Elite && Random.value < dt * 6f) FxSparkle(enemy.Root.position, 1, Gold, enemy.Size);
         if (enemy.Flash > 0f)
         {
             enemy.Flash -= dt;

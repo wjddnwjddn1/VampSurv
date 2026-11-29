@@ -1514,7 +1514,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase == Phase.Briefing) { DrawBriefing(); return; }
         if (phase == Phase.RescueComplete) { DrawRescueEnding(); return; }
 
-        DrawHurtVignette(hitFlash / .32f);
+        float lowHealth = phase == Phase.Playing && hp > 0f && hp < maxHp * .3f
+            ? (1f - hp / (maxHp * .3f)) * (.35f + .25f * Mathf.Sin(Time.unscaledTime * 7f)) : 0f;
+        DrawHurtVignette(Mathf.Max(hitFlash / .32f, lowHealth));
         DrawDamageNumbers(scale, offsetX, offsetY);
         DrawCasualHud();
         if (!endlessMode) DrawRescueObjective(scale, offsetX, offsetY);
