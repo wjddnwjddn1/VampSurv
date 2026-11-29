@@ -159,8 +159,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public Vector3 Launch;
         public PickupKind Kind;
     }
-    private sealed class Projectile { public Transform Root; public Vector3 Direction; public float Life, Hit, Radius; public bool Explosive; public Color Color; }
-    private sealed class Mine { public Transform Root, Light; public float Age, Damage, Radius; public Color Color; }
+    private sealed class Projectile { public Transform Root; public Vector3 Direction; public float Life, Hit, Radius; public bool Explosive; public Color Color; public string Source; }
+    private sealed class Mine { public Transform Root, Light; public float Age, Damage, Radius; public Color Color; public string Source; }
     private sealed class Effect { public Transform Root; public Vector3 Drift; public float Life, MaxLife, Radius; public bool Ring; public string Pool; }
     private readonly List<Enemy> enemies = new();
     private readonly List<Pickup> pickups = new();
@@ -986,7 +986,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             new(.70f, .085f, .70f), Ink, root);
         var lamp = Shape("Arming light", PrimitiveType.Cube, new(0, .19f, 0),
             Vector3.one * .19f, color, root);
-        mines.Add(new Mine { Root = root, Light = lamp, Damage = damage, Radius = radius, Color = color });
+        mines.Add(new Mine { Root = root, Light = lamp, Damage = damage, Radius = radius, Color = color, Source = damageSource });
     }
 
     private void MoveMines(float dt)
@@ -1001,7 +1001,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (mine.Age < 5f && Nearest(center, 1.55f) == null) continue;
             float blast = mine.Radius;
             Color color = mine.Color;
+            damageSource = mine.Source;
             AreaHit(center, blast, mine.Damage, color, showRing: false);
+            damageSource = null;
             PlaySfx(boomSound, .7f);
             PlayEffect("explosion", center, blast * AreaScale * 2f, () =>
             {
@@ -1025,7 +1027,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Vector3.one * (burst ? .40f : .26f), tint);
         SetupShotTrail(root, tint, burst);
         SetShotGlow(root, tint);
-        shots.Add(new Projectile { Root = root, Direction = direction, Life = .85f, Hit = damage, Explosive = burst, Radius = radius, Color = tint });
+        shots.Add(new Projectile { Root = root, Direction = direction, Life = .85f, Hit = damage, Explosive = burst, Radius = radius, Color = tint, Source = damageSource });
     }
 
     private void MoveShots(float dt)
@@ -1050,6 +1052,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             }
             if (impact != null)
             {
+                damageSource = shot.Source;
                 if (shot.Explosive)
                 {
                     Vector3 position = impact.Root.position;
@@ -1066,6 +1069,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                     Shake(.1f, .1f);
                 }
                 else Hurt(impact, shot.Hit);
+                damageSource = null;
             }
             if (shot.Life > 0 && impact == null) continue;
             ReleaseShot(shot.Root);
@@ -1085,6 +1089,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     {
         bool critical = Random.value < CritChance;
         float dealt = damage * DamageScale * (critical ? CriticalMultiplier : 1f);
+        CountDamage(Mathf.Min(dealt, Mathf.Max(0f, enemy.Health)));
         enemy.Health -= dealt;
         enemy.Visual.localScale = Vector3.one * .91f;
         ReactToHit(enemy, dealt, critical);
@@ -1551,6 +1556,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 ? $"생존 {Clock(elapsed)}/15:00  ·  최고 {Clock(bestSurvival)}  ·  처치 {kills}"
                 : $"생존 {Mathf.FloorToInt(elapsed)}초    처치 {kills}    골렘 {bossesDefeated}    레벨 {level}");
             if (Button(new(444, 364, 192, 52), "다시 도전", Mint, Ink)) Begin(endlessMode);
+            DrawDamageReport();
             if (Button(new(644, 364, 192, 52), "캐릭터 선택", new(.19f,.24f,.33f), Text)) ShowMenu();
         }
     }

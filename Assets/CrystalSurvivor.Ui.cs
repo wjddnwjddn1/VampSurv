@@ -313,6 +313,11 @@ public sealed partial class CrystalSurvivor
         yield return new WaitForSecondsRealtime(.6f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-pause.png");
         yield return new WaitForSecondsRealtime(.5f);
+
+        phase = Phase.Defeat;
+        yield return new WaitForSecondsRealtime(.6f);
+        ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-result.png");
+        yield return new WaitForSecondsRealtime(.5f);
         Application.Quit(0);
     }
 

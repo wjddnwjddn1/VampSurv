@@ -87,6 +87,7 @@ public sealed partial class CrystalSurvivor
         {
             int index = equippedSkills[i];
             if (index < 0 || elapsed < skillReadyAt[i]) continue;
+            damageSource = SkillCatalog[index].Name;
             if (TryCastSkill((SkillId)index))
                 skillReadyAt[i] = elapsed + SkillCatalog[index].Cooldown;
         }
@@ -94,9 +95,11 @@ public sealed partial class CrystalSurvivor
         {
             int rank = runSkillRanks[i];
             if (rank == 0 || elapsed < runSkillReadyAt[i]) continue;
+            damageSource = SkillCatalog[i].Name;
             if (TryCastSkill((SkillId)i))
                 runSkillReadyAt[i] = elapsed + RunSkillCooldown(i);
         }
+        damageSource = null;
     }
 
     private float RunSkillCooldown(int index) => SkillCatalog[index].Cooldown * (1f - (runSkillRanks[index] - 1) * .20f);

@@ -124,11 +124,13 @@ public sealed partial class CrystalSurvivor
             weapon.Timer = interval / (SpeedScale * boost);
             if (weapon.Primary) weaponTimer = weapon.Timer;
         }
+        damageSource = null;
     }
 
     private void FireWeapon(Weapon weapon, Enemy target)
     {
         Color color = WeaponColor(weapon);
+        damageSource = weapon.Evolved ? Evolutions[(int)weapon.Attack].Name : WeaponName(weapon.Attack);
         int level = weapon.Level;
         bool evolved = weapon.Evolved;
         float power = (1f + .22f * (level - 1)) * (evolved ? 1.6f : 1f);

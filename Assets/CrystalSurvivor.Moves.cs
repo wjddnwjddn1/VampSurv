@@ -55,6 +55,8 @@ public sealed partial class CrystalSurvivor
 
     private void ResetMoves()
     {
+        damageBySource.Clear();
+        damageSource = null;
         combo = 0;
         comboUntil = 0f;
         dashReadyAt = 0f;
@@ -243,5 +245,40 @@ public sealed partial class CrystalSurvivor
         Label(new Rect(pill.x + 4f, pill.y + 4f, 20f, 20f), arrow, 11, Ink, true, TextAnchor.MiddleCenter);
         Label(new Rect(pill.x + 28f, pill.y, 72f, 28f), $"{title} {meters}m", 13, Text, true, TextAnchor.MiddleCenter);
         return true;
+    }
+
+    // Damage report: who did the work this run, shown on the result screens.
+    private readonly Dictionary<string, float> damageBySource = new();
+    private string damageSource;
+
+    private void CountDamage(float amount)
+    {
+        if (amount <= 0f) return;
+        string key = damageSource ?? "기타";
+        damageBySource.TryGetValue(key, out float total);
+        damageBySource[key] = total + amount;
+    }
+
+    private void DrawDamageReport()
+    {
+        if (damageBySource.Count == 0) return;
+        var rows = new List<KeyValuePair<string, float>>(damageBySource);
+        rows.Sort((a, b) => b.Value.CompareTo(a.Value));
+        int count = Mathf.Min(4, rows.Count);
+        float sum = 0f;
+        foreach (var row in rows) sum += row.Value;
+        Rect card = new(414, 466, 452, 48 + count * 30);
+        Card(card, PanelColor, 20);
+        Label(new Rect(card.x + 22, card.y + 10, 300, 24), "피해 기여", 15, Fade(Text, .8f), true);
+        for (int i = 0; i < count; i++)
+        {
+            float y = card.y + 40 + i * 30;
+            float share = rows[i].Value / Mathf.Max(1f, sum);
+            Color bar = i == 0 ? Gold : Color.Lerp(Mint, Sky, i / 3f);
+            Label(new Rect(card.x + 22, y, 130, 24), rows[i].Key, 14, Text, true);
+            RoundFill(new Rect(card.x + 156, y + 7, 200, 10), new Color(0f, 0f, 0f, .35f), 5);
+            RoundFill(new Rect(card.x + 156, y + 7, Mathf.Max(10f, 200 * share), 10), bar, 5);
+            Label(new Rect(card.x + 362, y, 70, 24), $"{Mathf.RoundToInt(share * 100)}%", 14, Muted, true, TextAnchor.MiddleRight);
+        }
     }
 }

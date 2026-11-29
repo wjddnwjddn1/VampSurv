@@ -140,5 +140,12 @@ public sealed partial class CrystalSurvivor
         MoveEnemyShots(.01f);
         if (hp != health) throw new System.Exception("Dash did not dodge the enemy shot");
         ClearEnemyShots();
+
+        damageBySource.Clear();
+        damageSource = "시험";
+        Hurt(shooter, 3f);
+        damageSource = null;
+        if (!damageBySource.TryGetValue("시험", out float counted) || counted <= 0f)
+            throw new System.Exception("Damage report did not count a hit");
     }
 }
