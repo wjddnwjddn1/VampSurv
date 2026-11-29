@@ -145,7 +145,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public Vector3 Knock;
         public float Flash;
         public bool Elite, Shooter;
-        public float ShotCooldown;
+        public float ShotCooldown, VolleyWindup;
         public Transform ShooterOrb;
         public Renderer[] Renderers;
         public Material[][] Materials;
@@ -1152,7 +1152,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Enemy enemy = enemies[i];
             UpdateEnemyFeedback(enemy, dt);
             Vector3 pull = actor.position - enemy.Root.position;
-            if (enemy.Kind == 2 && UpdateBossSlam(enemy, pull, dt)) continue;
+            if (enemy.Kind == 2 && (UpdateBossVolley(enemy, dt) || UpdateBossSlam(enemy, pull, dt))) continue;
             if (enemy.Kind is RammerKind or SentinelKind && UpdateWorkshopEnemy(enemy, pull, dt))
             {
                 if (phase == Phase.Defeat) return;

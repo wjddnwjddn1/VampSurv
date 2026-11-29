@@ -67,7 +67,7 @@ public sealed partial class CrystalSurvivor
     private void FireEnemyShot(Enemy enemy, Vector3 direction)
     {
         if (enemyShots.Count >= MaxEnemyShots) return;
-        Vector3 origin = enemy.Root.position + direction * .4f + Vector3.up * .55f;
+        Vector3 origin = enemy.Root.position + direction * (enemy.Size + .1f) + Vector3.up * .55f;
         Transform root = PooledShape("shot", "Enemy Shot", PrimitiveType.Sphere, origin, Vector3.one * .3f, Coral);
         SetupShotTrail(root, Coral, false);
         SetShotGlow(root, Coral);
@@ -100,6 +100,41 @@ public sealed partial class CrystalSurvivor
             enemyShots.RemoveAt(i);
             if (phase != Phase.Playing) return;
         }
+    }
+
+    // Bosses also throw a ring of orbs now and then, so keeping your distance is not free.
+    private const float VolleyInterval = 6.5f;
+    private const float VolleyWindup = .7f;
+
+    private bool BossVolleys => endlessMode || chapter >= 2;
+
+    private bool UpdateBossVolley(Enemy enemy, float dt)
+    {
+        if (!BossVolleys || enemy.Windup > 0f) return false;
+        if (enemy.ShotCooldown == 0f) enemy.ShotCooldown = 4f;
+        if (enemy.VolleyWindup > 0f)
+        {
+            enemy.VolleyWindup -= dt;
+            if (enemy.VolleyWindup > 0f) return true;
+            int count = enemy == finalBoss ? 16 : 10 + Mathf.Min(4, bossesDefeated * 2);
+            float offset = Random.Range(0f, 360f);
+            for (int i = 0; i < count; i++)
+                FireEnemyShot(enemy, Quaternion.Euler(0f, offset + i * 360f / count, 0f) * Vector3.forward);
+            if (FxReady) FxShockwave(enemy.Root.position, 1.8f, Coral, .3f, .25f);
+            PlaySfx(whooshSound, .55f, .2f);
+            return true;
+        }
+        enemy.ShotCooldown -= dt;
+        if (enemy.ShotCooldown > 0f) return false;
+        enemy.ShotCooldown = VolleyInterval;
+        enemy.VolleyWindup = VolleyWindup;
+        if (FxReady)
+        {
+            FxImplode(enemy.Root.position + Vector3.up * .8f, 2.2f, 14, Coral, VolleyWindup);
+            FxFlash(enemy.Root.position + Vector3.up * .8f, Coral, 1.6f, .2f);
+        }
+        PlayAction(enemy.Motion, "slash");
+        return true;
     }
 
     private void ClearEnemyShots()
@@ -140,6 +175,19 @@ public sealed partial class CrystalSurvivor
         MoveEnemyShots(.01f);
         if (hp != health) throw new System.Exception("Dash did not dodge the enemy shot");
         ClearEnemyShots();
+
+        enemies.ForEach(e => Remove(e.Root));
+        enemies.Clear();
+        endlessMode = true;
+        SpawnEnemy(2, actor.position + Vector3.forward * 9f);
+        Enemy boss = enemies[enemies.Count - 1];
+        boss.ShotCooldown = .01f;
+        MoveEnemies(.05f);
+        if (boss.VolleyWindup <= 0f) throw new System.Exception("Boss volley did not wind up");
+        MoveEnemies(VolleyWindup + .05f);
+        if (enemyShots.Count < 10) throw new System.Exception("Boss volley did not fire a ring");
+        ClearEnemyShots();
+        shooter = boss;
 
         damageBySource.Clear();
         damageSource = "시험";
