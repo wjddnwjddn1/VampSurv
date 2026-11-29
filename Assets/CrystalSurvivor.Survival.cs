@@ -16,6 +16,25 @@ public sealed partial class CrystalSurvivor
     private Vector3 arenaCenter;
     private Enemy finalBoss;
     private float bossWarnedFor = -1f;
+    private const string BestSurvivalKey = "crystal-best-survival";
+    private float bestSurvival = -1f;
+
+    private static string Clock(float seconds)
+    {
+        int total = Mathf.Max(0, Mathf.FloorToInt(seconds));
+        return $"{total / 60:00}:{total % 60:00}";
+    }
+
+    // Keeps the longest endless run so the defeat and victory screens can show a record to beat.
+    private void RecordSurvivalTime()
+    {
+        if (bestSurvival < 0f) bestSurvival = PlayerPrefs.GetFloat(BestSurvivalKey, 0f);
+        if (!endlessMode || elapsed <= bestSurvival) return;
+        bestSurvival = elapsed;
+        if (smokeTesting) return;
+        PlayerPrefs.SetFloat(BestSurvivalKey, bestSurvival);
+        PlayerPrefs.Save();
+    }
 
     private void ResetSurvival()
     {
@@ -118,6 +137,7 @@ public sealed partial class CrystalSurvivor
         finalBoss = null;
         survivalWon = true;
         phase = Phase.Victory;
+        RecordSurvivalTime();
         Sound(upgradeSound);
     }
 

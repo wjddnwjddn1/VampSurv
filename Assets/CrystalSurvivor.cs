@@ -1229,6 +1229,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         PlayAction(actorMotion, "fall");
         phase = Phase.Defeat;
+        RecordSurvivalTime();
     }
 
     private static bool PlayAction(Animation animation, string name)
@@ -1531,7 +1532,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase == Phase.Victory) DrawVictory();
         if (phase == Phase.Defeat)
         {
-            Panel("탐험 종료", $"생존 {Mathf.FloorToInt(elapsed)}초    처치 {kills}    골렘 {bossesDefeated}    레벨 {level}");
+            Panel("탐험 종료", endlessMode
+                ? $"생존 {Clock(elapsed)} / 15:00    최고 {Clock(bestSurvival)}    처치 {kills}    레벨 {level}"
+                : $"생존 {Mathf.FloorToInt(elapsed)}초    처치 {kills}    골렘 {bossesDefeated}    레벨 {level}");
             if (Button(new(444, 364, 192, 52), "다시 도전", Mint, Ink)) Begin(endlessMode);
             if (Button(new(644, 364, 192, 52), "캐릭터 선택", new(.19f,.24f,.33f), Text)) ShowMenu();
         }

@@ -17,6 +17,7 @@ public sealed partial class CrystalSurvivor
     {
         public Vector3 Position;
         public string Value;
+        public float Amount;
         public float Born;
         public bool Critical;
     }
@@ -156,12 +157,24 @@ public sealed partial class CrystalSurvivor
 
     private void ShowDamage(Vector3 position, float amount, bool critical)
     {
+        // Rapid hits on the same spot add up into one number instead of stacking.
+        for (int i = damageTexts.Count - 1; i >= Mathf.Max(0, damageTexts.Count - 12); i--)
+        {
+            DamageText recent = damageTexts[i];
+            if (Time.unscaledTime - recent.Born > .18f || (recent.Position - position).sqrMagnitude > .6f) continue;
+            recent.Amount += amount;
+            recent.Value = Mathf.CeilToInt(recent.Amount).ToString();
+            recent.Critical |= critical;
+            recent.Born = Time.unscaledTime;
+            return;
+        }
         if (damageTexts.Count >= MaxDamageTexts) damageTexts.RemoveAt(0);
         Vector2 jitter = Random.insideUnitCircle * .25f;
         damageTexts.Add(new DamageText
         {
             Position = position + new Vector3(jitter.x, 0f, jitter.y),
             Value = Mathf.CeilToInt(amount).ToString(),
+            Amount = amount,
             Born = Time.unscaledTime,
             Critical = critical
         });
