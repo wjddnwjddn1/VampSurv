@@ -29,7 +29,6 @@ public sealed partial class CrystalSurvivor
     private readonly float[] skillReadyAt = new float[2];
     private readonly byte[] runSkillRanks = new byte[SkillCatalog.Length];
     private readonly float[] runSkillReadyAt = new float[SkillCatalog.Length];
-    private int skillUpgradeOffer = -1;
     private const int RunSkillLimit = 4;
     private float shieldUntil, shieldCharge, overdriveUntil;
     private string skillLoadoutMessage;
@@ -80,7 +79,6 @@ public sealed partial class CrystalSurvivor
         shieldUntil = shieldCharge = overdriveUntil = 0f;
         System.Array.Clear(runSkillRanks, 0, runSkillRanks.Length);
         System.Array.Clear(runSkillReadyAt, 0, runSkillReadyAt.Length);
-        skillUpgradeOffer = -1;
     }
 
     private void UpdateSkills()
@@ -103,27 +101,10 @@ public sealed partial class CrystalSurvivor
 
     private float RunSkillCooldown(int index) => SkillCatalog[index].Cooldown * (1f - (runSkillRanks[index] - 1) * .20f);
 
-    private void RollSkillUpgrade()
-    {
-        int count = 0;
-        foreach (byte rank in runSkillRanks) if (rank > 0) count++;
-        int eligible = 0;
-        skillUpgradeOffer = -1;
-        for (int i = 0; i < SkillCatalog.Length; i++)
-        {
-            if (System.Array.IndexOf(equippedSkills, i) >= 0) continue;
-            byte rank = runSkillRanks[i];
-            if (rank >= 3 || (rank == 0 && count >= RunSkillLimit)) continue;
-            if (i >= 4 && !IsSkillAvailable(i)) continue;
-            if (Random.Range(0, ++eligible) == 0) skillUpgradeOffer = i;
-        }
-    }
-
     private void ApplySkillUpgrade(int index)
     {
         runSkillRanks[index]++;
         runSkillReadyAt[index] = elapsed + .25f;
-        skillUpgradeOffer = -1;
     }
 
     private bool TryCastSkill(SkillId id)

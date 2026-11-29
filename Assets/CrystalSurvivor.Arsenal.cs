@@ -1,0 +1,617 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+// Run progression: several weapons at once, passive items, random level-up offers with rerolls,
+// weapon evolutions, chests, healing and magnet drops, elite enemies and wave events.
+public sealed partial class CrystalSurvivor
+{
+    private const int WeaponLimit = 4;
+    private const int PassiveLimit = 4;
+    private const int MaxWeaponLevel = 5;
+    private const int MaxPassiveLevel = 5;
+    private const int RerollsPerRun = 2;
+    private const int EnemyLimit = 110;
+
+    private enum OfferKind { NewWeapon, WeaponLevel, Evolve, NewPassive, PassiveLevel, Skill, Heal }
+    private enum PickupKind { Experience, Chest, Heal, Magnet }
+    private enum Passive { Might, Gears, Boots, Lantern, Armor, Moss, Lens, Luck }
+
+    private readonly struct Offer
+    {
+        public readonly OfferKind Kind;
+        public readonly int Index;
+        public Offer(OfferKind kind, int index) { Kind = kind; Index = index; }
+    }
+
+    private sealed class Weapon
+    {
+        public Attack Attack;
+        public int Level = 1;
+        public bool Evolved, Primary;
+        public float Timer;
+    }
+
+    private static readonly (string Name, string Effect)[] PassiveCatalog =
+    {
+        ("힘의 수정", "피해 +10%"),
+        ("가속 톱니", "공격 빈도 +8%"),
+        ("광부 장화", "이동 속도 +7%"),
+        ("자석 랜턴", "수정 흡수 범위 +20%"),
+        ("강화 갑주", "최대 체력 +15"),
+        ("재생 이끼", "초당 체력 0.3 회복"),
+        ("확산 렌즈", "공격 범위 +10%"),
+        ("행운 원석", "치명타 확률 +4%")
+    };
+
+    // Each weapon evolves at level 5 while its partner passive is owned.
+    private static readonly (string Name, Passive Partner)[] Evolutions =
+    {
+        ("수정 폭풍", Passive.Gears),     // Bolt
+        ("만개 파편", Passive.Lens),      // Fan
+        ("대지 진동", Passive.Armor),     // Pulse
+        ("폭풍 전류", Passive.Luck),      // Chain
+        ("용광로", Passive.Might),        // Burst
+        ("섬광 관통", Passive.Boots),     // Pierce
+        ("연쇄 지뢰", Passive.Lantern),   // Mine
+        ("공명 붕괴", Passive.Moss)       // Resonance
+    };
+
+    private readonly List<Weapon> weapons = new();
+    private readonly int[] passiveRanks = new int[PassiveCatalog.Length];
+    private readonly List<Offer> offers = new();
+    private int rerollsLeft;
+    private float nextEliteTime, nextRingEventTime, nextSwarmEventTime;
+    private string toastText;
+    private float toastUntil;
+
+    private float DamageScale => damageMultiplier * (1f + .10f * passiveRanks[(int)Passive.Might]);
+    private float SpeedScale => attackSpeed * (1f + .08f * passiveRanks[(int)Passive.Gears]);
+    private float MoveScale => movementMultiplier * (1f + .07f * passiveRanks[(int)Passive.Boots]);
+    private float MagnetScale => 1f + .20f * passiveRanks[(int)Passive.Lantern];
+    private float AreaScale => 1f + .10f * passiveRanks[(int)Passive.Lens];
+    private float CritChance => CriticalChance + .04f * passiveRanks[(int)Passive.Luck];
+    private float Regeneration => .3f * passiveRanks[(int)Passive.Moss];
+    private int OwnedPassives => Array.FindAll(passiveRanks, rank => rank > 0).Length;
+
+    private static string WeaponName(Attack attack) => Array.Find(Roster, hero => hero.Attack == attack).Power;
+    private static string WeaponDescription(Attack attack) => Array.Find(Roster, hero => hero.Attack == attack).Description;
+    private static float WeaponInterval(Attack attack) => Array.Find(Roster, hero => hero.Attack == attack).Interval;
+    private static float WeaponRange(Attack attack) => attack switch
+    {
+        Attack.Pulse => 3.4f, Attack.Pierce => 14f, Attack.Mine => 8f, _ => 12f
+    };
+
+    private Color WeaponColor(Weapon weapon) =>
+        weapon.Primary ? Accent : Array.Find(Roster, hero => hero.Attack == weapon.Attack).Color;
+
+    private bool IsWeaponUnlocked(Attack attack)
+    {
+        for (int i = 0; i < Roster.Length; i++)
+            if (Roster[i].Attack == attack && IsHeroAvailable(i)) return true;
+        return false;
+    }
+
+    private void ResetArsenal()
+    {
+        weapons.Clear();
+        weapons.Add(new Weapon { Attack = Roster[selection].Attack, Primary = true });
+        Array.Clear(passiveRanks, 0, passiveRanks.Length);
+        offers.Clear();
+        rerollsLeft = RerollsPerRun;
+        nextEliteTime = 42f;
+        nextRingEventTime = 75f;
+        nextSwarmEventTime = 120f;
+        toastText = null;
+    }
+
+    private void UpdateWeapons(float dt)
+    {
+        float boost = elapsed < overdriveUntil ? 1.4f : 1f;
+        weaponTimer -= dt;
+        for (int i = 0; i < weapons.Count; i++)
+        {
+            Weapon weapon = weapons[i];
+            if (weapon.Primary) weapon.Timer = weaponTimer;
+            else weapon.Timer -= dt;
+            if (weapon.Timer > 0f) continue;
+            Enemy target = Nearest(actor.position, WeaponRange(weapon.Attack));
+            if (target == null) continue;
+            FireWeapon(weapon, target);
+            float interval = (weapon.Primary ? Roster[selection].Interval : WeaponInterval(weapon.Attack))
+                * (1f - .06f * (weapon.Level - 1)) * (weapon.Evolved && weapon.Attack == Attack.Bolt ? .7f : 1f);
+            weapon.Timer = interval / (SpeedScale * boost);
+            if (weapon.Primary) weaponTimer = weapon.Timer;
+        }
+    }
+
+    private void FireWeapon(Weapon weapon, Enemy target)
+    {
+        Color color = WeaponColor(weapon);
+        int level = weapon.Level;
+        bool evolved = weapon.Evolved;
+        float power = (1f + .22f * (level - 1)) * (evolved ? 1.6f : 1f);
+        float reach = (1f + .08f * (level - 1)) * (evolved ? 1.3f : 1f);
+        if (weapon.Primary)
+        {
+            bool closeAttack = weapon.Attack is Attack.Pulse or Attack.Burst or Attack.Mine;
+            if (poseLock <= 0 && PlayAction(actorMotion, closeAttack ? "slash" : "shoot"))
+                poseLock = .19f;
+        }
+        Vector3 direction = target.Root.position - actor.position;
+        direction.y = 0f;
+        direction = direction.sqrMagnitude > .0001f ? direction.normalized : actor.forward;
+        switch (weapon.Attack)
+        {
+            case Attack.Bolt:
+            {
+                int count = 1 + (level >= 3 ? 1 : 0) + (level >= 5 ? 1 : 0) + (evolved ? 2 : 0);
+                for (int i = 0; i < count; i++)
+                    Shoot(Quaternion.Euler(0, (i - (count - 1) * .5f) * 6f, 0) * direction, 17f * power, color: color);
+                break;
+            }
+            case Attack.Fan:
+            {
+                int count = 3 + (level >= 3 ? 2 : 0) + (level >= 5 ? 2 : 0);
+                if (evolved) count *= 2;
+                float step = evolved ? 360f / count : 13f;
+                for (int i = 0; i < count; i++)
+                    Shoot(Quaternion.Euler(0, (i - (count - 1) * .5f) * step, 0) * direction, 13f * power, color: color);
+                break;
+            }
+            case Attack.Pulse:
+            {
+                Vector3 center = actor.position;
+                float radius = 3.5f * reach;
+                AreaHit(center, radius, 38f * power, color, showRing: false);
+                if (evolved)
+                    foreach (Enemy enemy in enemies)
+                        if ((enemy.Root.position - center).sqrMagnitude < radius * radius * AreaScale * AreaScale)
+                            enemy.SlowTime = Mathf.Max(enemy.SlowTime, 1.2f);
+                PlayEffect("pulse", center, radius * AreaScale * 2f, () => Ring(center, radius * AreaScale, color));
+                break;
+            }
+            case Attack.Chain:
+            {
+                var visited = new HashSet<Enemy>();
+                Vector3 origin = actor.position;
+                int jumps = 3 + (level - 1) + (evolved ? 4 : 0);
+                for (int i = 0; i < jumps && target != null; i++)
+                {
+                    Vector3 point = target.Root.position;
+                    Beam(origin, point, color);
+                    PlayEffect("lightning", point, 1.3f);
+                    visited.Add(target);
+                    Hurt(target, Mathf.Max(12f, 28f - i * 4f) * power);
+                    origin = point;
+                    target = Nearest(origin, 4.0f * reach, visited);
+                }
+                break;
+            }
+            case Attack.Burst:
+                Shoot(direction, 32f * power, true, 2.15f * reach * (evolved ? 1.5f : 1f), color);
+                break;
+            case Attack.Pierce:
+                Pierce(direction, 30f * power, evolved ? 99 : 4 + (level - 1), color);
+                break;
+            case Attack.Mine:
+            {
+                int count = (level >= 4 ? 2 : 1) + (evolved ? 1 : 0);
+                for (int i = 0; i < count; i++)
+                {
+                    Vector3 spot = target.Root.position;
+                    if (i > 0) spot += Quaternion.Euler(0, i * 120f, 0) * Vector3.forward * 1.6f;
+                    PlaceMine(spot, 45f * power, 2.65f * reach, color);
+                }
+                break;
+            }
+            case Attack.Resonance:
+            {
+                Vector3 center = target.Root.position;
+                float radius = 2.85f * reach * (evolved ? 1.5f : 1f);
+                Beam(actor.position, center, color);
+                for (int i = 0; i < enemies.Count; i++)
+                    if ((enemies[i].Root.position - center).sqrMagnitude < radius * radius)
+                        enemies[i].SlowTime = Mathf.Max(enemies[i].SlowTime, 1.1f);
+                AreaHit(center, radius, 26f * power, color);
+                PlayEffect("resonance", center, radius * 2f, () => PixelBurst(center, color, 8, .65f));
+                break;
+            }
+        }
+    }
+
+    // ---------- Level-up offers ----------
+
+    private void RollOffers()
+    {
+        offers.Clear();
+        var pool = new List<(Offer Offer, float Weight)>();
+        bool weaponRoom = weapons.Count < WeaponLimit;
+        foreach (Attack attack in Enum.GetValues(typeof(Attack)))
+        {
+            Weapon owned = weapons.Find(w => w.Attack == attack);
+            if (owned == null)
+            {
+                if (weaponRoom && IsWeaponUnlocked(attack)) pool.Add((new Offer(OfferKind.NewWeapon, (int)attack), 1f));
+            }
+            else if (owned.Level < MaxWeaponLevel) pool.Add((new Offer(OfferKind.WeaponLevel, (int)attack), 2.2f));
+            else if (!owned.Evolved && passiveRanks[(int)Evolutions[(int)attack].Partner] > 0)
+                offers.Add(new Offer(OfferKind.Evolve, (int)attack));
+        }
+        bool passiveRoom = OwnedPassives < PassiveLimit;
+        for (int i = 0; i < passiveRanks.Length; i++)
+        {
+            if (passiveRanks[i] == 0 && passiveRoom) pool.Add((new Offer(OfferKind.NewPassive, i), 1f));
+            else if (passiveRanks[i] > 0 && passiveRanks[i] < MaxPassiveLevel) pool.Add((new Offer(OfferKind.PassiveLevel, i), 1.6f));
+        }
+        int learned = 0;
+        foreach (byte rank in runSkillRanks) if (rank > 0) learned++;
+        for (int i = 0; i < SkillCatalog.Length; i++)
+        {
+            if (Array.IndexOf(equippedSkills, i) >= 0) continue;
+            byte rank = runSkillRanks[i];
+            if (rank >= 3 || (rank == 0 && learned >= RunSkillLimit)) continue;
+            if (i >= 4 && !IsSkillAvailable(i)) continue;
+            pool.Add((new Offer(OfferKind.Skill, i), .55f));
+        }
+
+        while (offers.Count < 3 && pool.Count > 0)
+        {
+            float total = 0f;
+            foreach (var entry in pool) total += entry.Weight;
+            float roll = Random.value * total;
+            int pick = 0;
+            for (; pick < pool.Count - 1; pick++)
+            {
+                roll -= pool[pick].Weight;
+                if (roll <= 0f) break;
+            }
+            offers.Add(pool[pick].Offer);
+            pool.RemoveAt(pick);
+        }
+        if (offers.Count > 3) offers.RemoveRange(3, offers.Count - 3);
+        while (offers.Count < 3) offers.Add(new Offer(OfferKind.Heal, offers.Count));
+    }
+
+    private void Reroll()
+    {
+        if (phase != Phase.Upgrade || rerollsLeft <= 0) return;
+        rerollsLeft--;
+        RollOffers();
+    }
+
+    private void ApplyOffer(Offer offer)
+    {
+        switch (offer.Kind)
+        {
+            case OfferKind.NewWeapon:
+                if (weapons.Count < WeaponLimit && weapons.Find(w => w.Attack == (Attack)offer.Index) == null)
+                    weapons.Add(new Weapon { Attack = (Attack)offer.Index, Timer = .2f });
+                break;
+            case OfferKind.WeaponLevel:
+            {
+                Weapon weapon = weapons.Find(w => w.Attack == (Attack)offer.Index);
+                if (weapon != null) weapon.Level = Mathf.Min(MaxWeaponLevel, weapon.Level + 1);
+                break;
+            }
+            case OfferKind.Evolve:
+            {
+                Weapon weapon = weapons.Find(w => w.Attack == (Attack)offer.Index);
+                if (weapon != null) weapon.Evolved = true;
+                Shake(.25f, .2f);
+                break;
+            }
+            case OfferKind.NewPassive:
+            case OfferKind.PassiveLevel:
+                passiveRanks[offer.Index] = Mathf.Min(MaxPassiveLevel, passiveRanks[offer.Index] + 1);
+                if (offer.Index == (int)Passive.Armor)
+                {
+                    maxHp += 15f;
+                    hp += 15f;
+                }
+                break;
+            case OfferKind.Skill:
+                ApplySkillUpgrade(offer.Index);
+                break;
+            case OfferKind.Heal:
+                hp = Mathf.Min(maxHp, hp + maxHp * .3f);
+                break;
+        }
+    }
+
+    private (string Tag, string Name, string Detail, Color Color) DescribeOffer(Offer offer)
+    {
+        switch (offer.Kind)
+        {
+            case OfferKind.NewWeapon:
+                return ("새 무기", WeaponName((Attack)offer.Index), WeaponDescription((Attack)offer.Index), Mint);
+            case OfferKind.WeaponLevel:
+            {
+                Weapon weapon = weapons.Find(w => w.Attack == (Attack)offer.Index);
+                int next = (weapon?.Level ?? 0) + 1;
+                string extra = next == MaxWeaponLevel ? " · 최대 레벨" : "";
+                return ($"무기 Lv.{next}", WeaponName((Attack)offer.Index), $"피해와 범위 증가, 더 빠른 공격{extra}", Mint);
+            }
+            case OfferKind.Evolve:
+                return ("진화", Evolutions[offer.Index].Name,
+                    $"{WeaponName((Attack)offer.Index)}이(가) 강력한 형태로 진화합니다.", new Color(1f, .45f, .75f));
+            case OfferKind.NewPassive:
+                return ("새 장신구", PassiveCatalog[offer.Index].Name, PassiveCatalog[offer.Index].Effect, new Color(.55f, .8f, 1f));
+            case OfferKind.PassiveLevel:
+                return ($"장신구 Lv.{passiveRanks[offer.Index] + 1}", PassiveCatalog[offer.Index].Name,
+                    PassiveCatalog[offer.Index].Effect, new Color(.55f, .8f, 1f));
+            case OfferKind.Skill:
+            {
+                int rank = runSkillRanks[offer.Index];
+                return (rank == 0 ? "새 자동 스킬" : $"스킬 Lv.{rank + 1}", SkillCatalog[offer.Index].Name,
+                    rank == 0 ? SkillCatalog[offer.Index].Effect : "재사용 대기시간을 줄입니다.", Gold);
+            }
+            default:
+                return ("회복", "수정 도시락", "체력 30% 회복", new Color(1f, .5f, .5f));
+        }
+    }
+
+    // ---------- Drops ----------
+
+    private void DropSpecial(PickupKind kind, Vector3 origin)
+    {
+        var root = new GameObject(kind + " drop").transform;
+        root.position = origin + Vector3.up * .21f;
+        Transform visual;
+        if (kind == PickupKind.Chest)
+        {
+            visual = SpawnModel(chestModel, Vector3.zero, .9f, root, Gold, false);
+            Ring(origin, 1.4f, Gold);
+        }
+        else
+        {
+            Color color = kind == PickupKind.Heal ? new Color(1f, .36f, .42f) : new Color(.35f, .62f, 1f);
+            visual = Shape(kind == PickupKind.Heal ? "Healing crystal" : "Magnet crystal", PrimitiveType.Sphere,
+                Vector3.zero, new Vector3(.32f, .5f, .32f), color, root);
+            visual.GetComponent<MeshFilter>().sharedMesh = experienceCrystalMesh;
+        }
+        pickups.Add(new Pickup { Root = root, Crystal = visual, Kind = kind, Spin = Random.Range(0f, 360f) });
+    }
+
+    private void CollectSpecial(Pickup pickup)
+    {
+        switch (pickup.Kind)
+        {
+            case PickupKind.Chest:
+                OpenChest();
+                break;
+            case PickupKind.Heal:
+                hp = Mathf.Min(maxHp, hp + maxHp * .25f);
+                PlayEffect("heal", actor.position, 2.2f, () => PixelBurst(actor.position, new Color(1f, .36f, .42f), 10, .7f));
+                ShowToast("체력 25% 회복");
+                break;
+            case PickupKind.Magnet:
+                foreach (Pickup gem in pickups) if (gem.Kind == PickupKind.Experience) gem.Pulling = true;
+                Ring(actor.position, 4f, new Color(.35f, .62f, 1f));
+                ShowToast("모든 수정을 끌어당깁니다");
+                break;
+        }
+        Sound(upgradeSound);
+    }
+
+    private void OpenChest()
+    {
+        var choices = new List<Offer>();
+        foreach (Weapon weapon in weapons)
+        {
+            if (weapon.Level >= MaxWeaponLevel && !weapon.Evolved && passiveRanks[(int)Evolutions[(int)weapon.Attack].Partner] > 0)
+            {
+                choices.Clear();
+                choices.Add(new Offer(OfferKind.Evolve, (int)weapon.Attack));
+                break;
+            }
+            if (weapon.Level < MaxWeaponLevel) choices.Add(new Offer(OfferKind.WeaponLevel, (int)weapon.Attack));
+        }
+        if (choices.Count == 0 || choices[0].Kind != OfferKind.Evolve)
+            for (int i = 0; i < passiveRanks.Length; i++)
+                if (passiveRanks[i] > 0 && passiveRanks[i] < MaxPassiveLevel) choices.Add(new Offer(OfferKind.PassiveLevel, i));
+        Offer reward = choices.Count > 0 ? choices[Random.Range(0, choices.Count)] : new Offer(OfferKind.Heal, 0);
+        var description = DescribeOffer(reward);
+        ApplyOffer(reward);
+        ShowToast($"보물상자  ·  {description.Name} {description.Tag}");
+        PlayEffect("levelup", actor.position, 3f, () => PixelBurst(actor.position, Gold, 14, 1.2f));
+    }
+
+    private void ShowToast(string text)
+    {
+        toastText = text;
+        toastUntil = Time.unscaledTime + 2.2f;
+    }
+
+    private void DropLoot(Enemy enemy, Vector3 origin)
+    {
+        if (enemy.Elite || (enemy.Kind == 2 && endlessMode))
+        {
+            DropSpecial(PickupKind.Chest, origin + Vector3.right * .6f);
+            return;
+        }
+        float roll = Random.value;
+        if (roll < .012f) DropSpecial(PickupKind.Heal, origin);
+        else if (roll < .016f) DropSpecial(PickupKind.Magnet, origin);
+    }
+
+    // ---------- Elites and wave events ----------
+
+    private void SpawnElite(Vector3 position)
+    {
+        int kind = Random.value < .5f ? 0 : 1;
+        SpawnEnemy(kind, position);
+        Enemy elite = enemies[^1];
+        elite.Elite = true;
+        elite.MaxHealth = elite.Health = elite.Health * 9f;
+        elite.Size *= 1.6f;
+        elite.Speed *= .85f;
+        elite.Root.localScale = Vector3.one * 1.75f;
+        elite.Root.name = "Elite " + elite.Root.name;
+        Sound(bossWarningSound);
+    }
+
+    private void UpdateWaves(float dt)
+    {
+        if (elapsed >= nextEliteTime)
+        {
+            nextEliteTime = elapsed + (endlessMode ? 45f : 55f);
+            SpawnElite(OffscreenEntry());
+        }
+        if (elapsed >= nextRingEventTime)
+        {
+            nextRingEventTime = elapsed + 80f;
+            int count = Mathf.Min(EnemyLimit - enemies.Count, 16 + Mathf.FloorToInt(elapsed / 60f) * 2);
+            for (int i = 0; i < count; i++)
+            {
+                float angle = i * Mathf.PI * 2f / count;
+                SpawnEnemy(0, actor.position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 11.5f);
+            }
+            ShowToast("포위당했습니다!");
+        }
+        if (elapsed >= nextSwarmEventTime)
+        {
+            nextSwarmEventTime = elapsed + 95f;
+            Vector3 start = OffscreenEntry();
+            Vector3 side = Vector3.Cross(Vector3.up, (actor.position - start).normalized);
+            int count = Mathf.Min(EnemyLimit - enemies.Count, 12);
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 jitter = Random.insideUnitCircle * .3f;
+                SpawnEnemy(1, start + side * ((i - count * .5f) * .9f) + new Vector3(jitter.x, 0f, jitter.y));
+            }
+            ShowToast("떼거리가 몰려옵니다!");
+        }
+
+        spawnTimer -= dt;
+        if (spawnTimer > 0 || enemies.Count >= EnemyLimit) return;
+        int difficulty = endlessMode ? 3 : chapter;
+        spawnTimer = .30f + (.95f - difficulty * .13f) / (1f + elapsed / 75f);
+        float wispChance = Mathf.Min(.6f, .24f + difficulty * .105f + elapsed / 650f);
+        int group = Mathf.Min(5, 1 + Mathf.FloorToInt(elapsed / 60f));
+        Vector3 entry = OffscreenEntry();
+        for (int i = 0; i < group && enemies.Count < EnemyLimit; i++)
+        {
+            Vector2 spread = Random.insideUnitCircle * 1.2f;
+            SpawnEnemy(ChooseEnemyKind(difficulty, wispChance), entry + new Vector3(spread.x, 0f, spread.y));
+        }
+    }
+
+    // ---------- HUD bits (temporary until the UI pass) ----------
+
+    private void DrawArsenalHud()
+    {
+        var line = new System.Text.StringBuilder();
+        foreach (Weapon weapon in weapons)
+        {
+            if (line.Length > 0) line.Append("  ");
+            line.Append(weapon.Evolved ? Evolutions[(int)weapon.Attack].Name : WeaponName(weapon.Attack));
+            line.Append(weapon.Evolved ? " ★" : $" {weapon.Level}");
+        }
+        Fill(new(26, 122, 304, 24), new(.029f, .045f, .073f, .85f));
+        Label(new(38, 122, 290, 24), line.ToString(), 12, Text);
+        line.Clear();
+        for (int i = 0; i < passiveRanks.Length; i++)
+        {
+            if (passiveRanks[i] == 0) continue;
+            if (line.Length > 0) line.Append("  ");
+            line.Append(PassiveCatalog[i].Name).Append(' ').Append(passiveRanks[i]);
+        }
+        if (line.Length > 0)
+        {
+            Fill(new(26, 148, 304, 24), new(.029f, .045f, .073f, .85f));
+            Label(new(38, 148, 290, 24), line.ToString(), 12, Muted);
+        }
+        if (toastText != null && Time.unscaledTime < toastUntil)
+        {
+            float alpha = Mathf.Clamp01((toastUntil - Time.unscaledTime) / .4f);
+            Fill(new(440, 104, 400, 40), new(.029f, .045f, .073f, .9f * alpha));
+            Label(new(440, 104, 400, 40), toastText, 18, new Color(Gold.r, Gold.g, Gold.b, alpha), true, TextAnchor.MiddleCenter);
+        }
+    }
+
+    // ---------- Smoke test ----------
+
+    private int ProgressScore()
+    {
+        int score = 0;
+        foreach (Weapon weapon in weapons) score += weapon.Level + (weapon.Evolved ? 10 : 0);
+        foreach (int rank in passiveRanks) score += rank;
+        return score;
+    }
+
+    private void TestProgression()
+    {
+        Select(0);
+        Begin();
+        if (weapons.Count != 1 || weapons[0].Attack != Roster[selection].Attack || !weapons[0].Primary)
+            throw new Exception("The run did not start with the character's own weapon");
+
+        ApplyOffer(new Offer(OfferKind.NewWeapon, (int)Attack.Pulse));
+        if (weapons.Count != 2) throw new Exception("A second weapon could not be added");
+        SpawnEnemy(0, actor.position + Vector3.right * 1.5f);
+        Enemy target = enemies[^1];
+        target.Health = target.MaxHealth = 10000f;
+        weaponTimer = 100f;
+        weapons[1].Timer = 0f;
+        UpdateWeapons(.01f);
+        if (target.Health >= target.MaxHealth || weapons[1].Timer <= 0f)
+            throw new Exception("The second weapon did not fire on its own timer");
+
+        float damageBefore = DamageScale;
+        ApplyOffer(new Offer(OfferKind.NewPassive, (int)Passive.Might));
+        if (passiveRanks[(int)Passive.Might] != 1 || DamageScale <= damageBefore)
+            throw new Exception("Passive item did not apply");
+        float maxBefore = maxHp;
+        ApplyOffer(new Offer(OfferKind.NewPassive, (int)Passive.Armor));
+        if (maxHp != maxBefore + 15f) throw new Exception("Armor passive did not raise max health");
+
+        for (int i = 0; i < 4; i++) ApplyOffer(new Offer(OfferKind.WeaponLevel, (int)Attack.Pulse));
+        if (weapons[1].Level != MaxWeaponLevel) throw new Exception("Weapon levels failed");
+        experience = nextExperience;
+        phase = Phase.Upgrade;
+        RollOffers();
+        if (offers.Count != 3 || !offers.Exists(o => o.Kind == OfferKind.Evolve && o.Index == (int)Attack.Pulse))
+            throw new Exception("Evolution was not offered when its passive was owned");
+        int evolveSlot = offers.FindIndex(o => o.Kind == OfferKind.Evolve);
+        ChooseUpgrade(evolveSlot);
+        if (!weapons[1].Evolved || phase != Phase.Playing) throw new Exception("Evolution failed");
+
+        experience = nextExperience;
+        phase = Phase.Upgrade;
+        RollOffers();
+        Reroll();
+        if (rerollsLeft != RerollsPerRun - 1 || offers.Count != 3) throw new Exception("Reroll failed");
+        ChooseUpgrade(0);
+
+        int progressBefore = ProgressScore();
+        toastText = null;
+        DropSpecial(PickupKind.Chest, actor.position);
+        MovePickups(.01f);
+        if (pickups.Exists(p => p.Kind == PickupKind.Chest) || toastText == null)
+            throw new Exception("Chest was not opened");
+        if (ProgressScore() <= progressBefore) throw new Exception("Chest gave no reward");
+
+        hp = 1f;
+        DropSpecial(PickupKind.Heal, actor.position);
+        MovePickups(.01f);
+        if (hp <= 1f) throw new Exception("Healing drop failed");
+
+        DropExperience(actor.position + Vector3.right * 20f, 1);
+        DropSpecial(PickupKind.Magnet, actor.position);
+        MovePickups(.01f);
+        if (!pickups.Exists(p => p.Kind == PickupKind.Experience && p.Pulling)) throw new Exception("Magnet drop failed");
+
+        SpawnElite(actor.position + Vector3.forward * 3f);
+        Enemy elite = enemies[^1];
+        if (!elite.Elite || elite.MaxHealth < 100f) throw new Exception("Elite enemy failed");
+        Hurt(elite, 100000f);
+        if (!pickups.Exists(p => p.Kind == PickupKind.Chest)) throw new Exception("Elite did not drop a chest");
+
+        int enemiesBefore = enemies.Count;
+        nextRingEventTime = elapsed;
+        UpdateWaves(0f);
+        if (enemies.Count <= enemiesBefore) throw new Exception("Ring wave event failed");
+    }
+}
