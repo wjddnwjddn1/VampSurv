@@ -242,6 +242,7 @@ public sealed partial class CrystalSurvivor
     // Run the player with --crystal-ui-capture to save screenshots of the main screens (UI included).
     private System.Collections.IEnumerator CaptureUi()
     {
+        capturingUi = true;
         audioEnabled = false;
         yield return new WaitForSecondsRealtime(1f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-menu.png");

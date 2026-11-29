@@ -16,7 +16,13 @@ public sealed partial class CrystalSurvivor
     private Transform actorRenderersFor;
     private string bannerTitle, bannerSubtitle;
     private float bannerShownAt = -10f;
-    private bool chestChoice;
+    private bool chestChoice, capturingUi;
+
+    // Alt-tabbing out of a run pauses it instead of letting enemies keep hitting.
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!focused && phase == Phase.Playing && !smokeTesting && !capturingUi && !Application.isBatchMode) phase = Phase.Paused;
+    }
 
     private void ResetMoves()
     {

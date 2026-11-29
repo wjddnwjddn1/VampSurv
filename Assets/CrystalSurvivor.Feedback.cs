@@ -9,7 +9,7 @@ public sealed partial class CrystalSurvivor
 {
     private const float CriticalChance = .08f;
     private const float CriticalMultiplier = 1.8f;
-    private const int MaxDamageTexts = 80;
+    private const int MaxDamageTexts = 48;
     private const int MaxPooledPerTag = 400;
     private static readonly string[] TintProperties = { "_BaseColor", "_Color", "baseColorFactor" };
 
