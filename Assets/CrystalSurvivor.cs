@@ -147,6 +147,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public bool Elite, Shooter, Enraged;
         public float ShotCooldown, VolleyWindup, TraitTimer;
         public EliteTrait Trait;
+        public float BurnTime, BurnDps, BurnClock, ShockTime;
         public Transform ShooterOrb;
         public Renderer[] Renderers;
         public Material[][] Materials;
@@ -717,6 +718,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         MoveEnemyShots(dt);
         if (phase != Phase.Playing) return;
         MoveMines(dt);
+        UpdateStatuses(dt);
         MoveEnemies(dt);
         if (phase != Phase.Playing) return;
         MovePickups(dt);
@@ -926,7 +928,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         root.position = position;
         float health = boss
             ? (endlessMode ? 225 + bossesDefeated * 72 : 165 + chapter * 25 + bossesDefeated * 30)
-            : (kind == 1 ? 29 : 22) + Mathf.Floor(elapsed / 24f) * 3;
+            : ((kind == 1 ? 29 : 22) + Mathf.Floor(elapsed / 24f) * 3) * (endlessMode ? 1f + elapsed / 450f : 1f);
         float size = boss ? 1.1f : .41f;
         GameObject[] variants = kind == 0 ? miteVariants : wispVariants;
         GameObject prefab = !boss && variants.Length > 0 && Random.value < .62f
@@ -1022,6 +1024,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Color color = mine.Color;
             damageSource = mine.Source;
             AreaHit(center, blast, mine.Damage, color, showRing: false);
+            AreaBurn(center, blast, mine.Damage * .25f);
             damageSource = null;
             PlaySfx(boomSound, .7f);
             PlayEffect("explosion", center, blast * AreaScale * 2f, () =>
@@ -1077,6 +1080,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                     Vector3 position = impact.Root.position;
                     float blast = shot.Radius;
                     AreaHit(position, blast, shot.Hit, shot.Color, showRing: false);
+                    AreaBurn(position, blast, shot.Hit * .25f);
                     PlaySfx(boomSound, .55f);
                     PlayEffect("explosion", position, blast * AreaScale * 2f, () =>
                     {
@@ -1183,11 +1187,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 if (d > .0001f && d < limit * limit) direction += away.normalized * .55f * (1f - Mathf.Sqrt(d) / limit);
             }
 
-            float speed = enemy.Speed * (enemy.SlowTime > 0f ? .58f : 1f) * EliteSpeedFactor(enemy, dt);
+            float speed = enemy.Speed * StatusSpeedFactor(enemy) * EliteSpeedFactor(enemy, dt);
             enemy.Root.position = MoveAroundProps(enemy.Root.position,
                 Vector3.ClampMagnitude(direction, 1.1f) * speed * dt, enemy.Size * .68f);
             if (pull.sqrMagnitude > .005f) enemy.Root.rotation = Quaternion.LookRotation(pull);
-            enemy.Step += dt * (enemy.Kind == 2 ? 8 : 13);
+            enemy.Step += dt * (enemy.Kind == 2 ? 8 : 13) * StatusSpeedFactor(enemy);
             if (enemy.Motion) PlayLoop(enemy.Motion, "walk");
             else
             {
@@ -1198,7 +1202,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             float contact = enemy.Size + .45f;
             if (pull.sqrMagnitude > contact * contact || enemy.AttackCooldown > 0 || hitFlash > .09f) continue;
             enemy.AttackCooldown = .72f;
-            DamagePlayer(enemy.Kind == 2 ? 23 : enemy.Kind == 1 ? 13 : 10);
+            DamagePlayer((enemy.Kind == 2 ? 23 : enemy.Kind == 1 ? 13 : 10) + (endlessMode ? elapsed / 90f : 0f));
             if (phase == Phase.Defeat) return;
         }
     }
@@ -1409,7 +1413,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         experience -= nextExperience;
         level++;
-        nextExperience += 3 + level / 4;
+        nextExperience += endlessMode ? 3 + level / 3 + level * level / 80 : 3 + level / 4;
         PlayEffect("levelup", actor.position, 3f, () =>
         {
             LevelUpPillar(actor.position);
@@ -2156,6 +2160,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestRanged();
             TestClusters();
             TestEliteTraits();
+            TestStatuses();
             TestParticles();
             TestFxKit();
             TestSurvival();

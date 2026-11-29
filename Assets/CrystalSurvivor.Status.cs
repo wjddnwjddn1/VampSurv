@@ -1,0 +1,119 @@
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+// Status effects on enemies: frost (slow), burn (damage over time) and shock (short stun).
+// Each has its own look so the player can read what their build is doing.
+public sealed partial class CrystalSurvivor
+{
+    private static readonly Color FrostBlue = new(.62f, .9f, 1f);
+    private static readonly Color BurnOrange = new(1f, .52f, .18f);
+    private static readonly Color ShockYellow = new(1f, .95f, .45f);
+    private const float BurnTick = .5f;
+
+    private void ApplyBurn(Enemy enemy, float dps, float duration = 2.5f)
+    {
+        enemy.BurnDps = Mathf.Max(enemy.BurnDps, dps);
+        enemy.BurnTime = Mathf.Max(enemy.BurnTime, duration);
+    }
+
+    private void AreaBurn(Vector3 center, float range, float dps)
+    {
+        range *= AreaScale;
+        foreach (Enemy enemy in enemies)
+            if ((enemy.Root.position - center).sqrMagnitude < range * range) ApplyBurn(enemy, dps);
+    }
+
+    private void ApplyShock(Enemy enemy, float duration)
+    {
+        bool fresh = enemy.ShockTime <= 0f;
+        enemy.ShockTime = Mathf.Max(enemy.ShockTime, enemy.Kind == 2 ? duration * .3f : duration);
+        if (fresh && FxReady) FxFlash(enemy.Root.position + Vector3.up * .5f, ShockYellow, enemy.Size * 2.2f, .07f);
+    }
+
+    // Speed multiplier from statuses: shocked enemies stop briefly, frozen ones crawl.
+    private static float StatusSpeedFactor(Enemy enemy) =>
+        enemy.ShockTime > 0f ? (enemy.Kind == 2 ? .5f : 0f) : enemy.SlowTime > 0f ? .58f : 1f;
+
+    // Burn ticks run here, outside the movement loop, so a burning enemy can die safely.
+    private void UpdateStatuses(float dt)
+    {
+        for (int i = enemies.Count - 1; i >= 0; i--)
+        {
+            if (i >= enemies.Count) continue;
+            Enemy enemy = enemies[i];
+            enemy.ShockTime = Mathf.Max(0f, enemy.ShockTime - dt);
+            StatusVisuals(enemy, dt);
+            if (enemy.BurnTime <= 0f) continue;
+            enemy.BurnTime -= dt;
+            enemy.BurnClock += dt;
+            if (enemy.BurnClock < BurnTick && enemy.BurnTime > 0f) continue;
+            float damage = enemy.BurnDps * Mathf.Min(enemy.BurnClock, BurnTick);
+            enemy.BurnClock = 0f;
+            if (enemy.BurnTime <= 0f) enemy.BurnDps = 0f;
+            BurnDamage(enemy, damage);
+        }
+    }
+
+    private void BurnDamage(Enemy enemy, float damage)
+    {
+        float dealt = damage * DamageScale;
+        if (dealt <= 0f) return;
+        string saved = damageSource;
+        damageSource = "화상";
+        if (enemy.Health - dealt > 0f)
+        {
+            CountDamage(dealt);
+            enemy.Health -= dealt;
+            ShowDamage(enemy.Root.position, dealt, false);
+        }
+        else Hurt(enemy, damage);
+        damageSource = saved;
+    }
+
+    private void StatusVisuals(Enemy enemy, float dt)
+    {
+        if (!FxReady) return;
+        Vector3 body = enemy.Root.position + Vector3.up * (enemy.Size * .9f);
+        float size = enemy.Size * (enemy.Elite ? 1.6f : 1f);
+        if (enemy.BurnTime > 0f)
+        {
+            if (Random.value < dt * 9f) FxEmbers(body, 1, BurnOrange, 1.8f, .4f);
+            if (Random.value < dt * 2.2f) FxSmoke(body + Vector3.up * .3f, 1, new Color(.25f, .22f, .2f), .35f * size + .2f);
+        }
+        if (enemy.SlowTime > 0f)
+        {
+            if (Random.value < dt * 6f) FxSparkle(body, 1, FrostBlue, size * 1.1f);
+            if (Random.value < dt * 1.5f) FxDust(enemy.Root.position, size * 1.2f, 2, new Color(.75f, .92f, 1f, .7f));
+        }
+        if (enemy.ShockTime > 0f && Random.value < dt * 7f)
+        {
+            Vector3 a = body + Random.insideUnitSphere * size * .9f;
+            Vector3 b = body + Random.insideUnitSphere * size * .9f;
+            FxLightning(a, b, ShockYellow, .05f);
+        }
+    }
+
+    private void TestStatuses()
+    {
+        Begin(true);
+        enemies.ForEach(e => Remove(e.Root));
+        enemies.Clear();
+        SpawnEnemy(0, actor.position + Vector3.forward * 6f);
+        Enemy target = enemies[^1];
+        target.Health = target.MaxHealth = 1000f;
+        ApplyBurn(target, 20f);
+        UpdateStatuses(.6f);
+        if (target.Health >= 1000f) throw new System.Exception("Burn did not damage over time");
+
+        ApplyShock(target, .5f);
+        Vector3 before = target.Root.position;
+        MoveEnemies(.1f);
+        if ((target.Root.position - before).sqrMagnitude > .01f) throw new System.Exception("Shock did not stop the enemy");
+
+        target.Health = 1f;
+        target.BurnClock = BurnTick;
+        ApplyBurn(target, 50f);
+        UpdateStatuses(.01f);
+        if (enemies.Contains(target)) throw new System.Exception("Burn did not finish off the enemy");
+    }
+}

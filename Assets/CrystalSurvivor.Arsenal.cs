@@ -204,6 +204,7 @@ public sealed partial class CrystalSurvivor
                     PlayEffect("lightning", point, 1.3f, () => EmitHitSparks(point + Vector3.up * .4f, point - origin, false, color));
                     visited.Add(target);
                     Hurt(target, Mathf.Max(12f, 28f - i * 4f) * power);
+                    ApplyShock(target, evolved ? .8f : .45f);
                     origin = point;
                     target = Nearest(origin, 4.0f * reach, visited);
                 }
@@ -511,7 +512,7 @@ public sealed partial class CrystalSurvivor
         }
 
         spawnTimer -= dt;
-        int minimumAlive = Mathf.Min(70, 6 + Mathf.FloorToInt(elapsed / 6f));
+        int minimumAlive = Mathf.Min(endlessMode ? 100 : 70, 6 + Mathf.FloorToInt(elapsed / 6f));
         if (enemies.Count < minimumAlive) spawnTimer = Mathf.Min(spawnTimer, 0f);
         if (spawnTimer > 0 || enemies.Count >= EnemyLimit) return;
         int difficulty = endlessMode ? 3 : chapter;

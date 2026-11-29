@@ -151,6 +151,7 @@ public sealed partial class CrystalSurvivor
                     else PixelBurst(position, ice, 6, .6f);
                 });
                 Hurt(target, 39f);
+                ApplyShock(target, .9f);
                 break;
             }
             case SkillId.FrostCloud:
