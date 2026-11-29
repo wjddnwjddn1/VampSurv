@@ -1,5 +1,11 @@
 # 코드 기반 이펙트 강화 작업 지침 (Codex 담당)
 
+> **상태 (2026-11-29): FX-0~FX-5 완료.** Codex가 로컬 브랜치 `codex/combat-fx`에 만든 작업을 `claude/project-thread-3985ld`로 옮겼습니다.
+> - 벤치마크 코루틴만 빼고 모두 반영했습니다.
+> - 그 위에 이펙트 조합 키트(`Assets/CrystalSurvivor.FxKit.cs`)를 더했습니다. 섬광, 불덩이, 연기, 먼지, 얇은 충격파, 글로우 번개, 내파, 동전, 반짝이가 들어 있습니다.
+> - `codex/combat-fx` 브랜치는 더 쓰지 말고, 새 작업은 최신 `claude/project-thread-3985ld`(머지 후에는 `main`)에서 시작하세요.
+> - 아래 목록은 기록용으로 남겨 둡니다. 이펙트를 더 손볼 때는 FxKit의 `Fx*` 함수를 조합하세요.
+
 이 문서는 Codex가 그대로 따라 구현할 수 있도록 작성한 작업 지시서입니다. 그림 파일(PNG) 작업은 [ART_REQUESTS.md](ART_REQUESTS.md)를 따르고, 이 문서는 **Unity 코드로 만드는 이펙트**만 다룹니다.
 
 ## 0. 먼저 알아야 할 프로젝트 구조
