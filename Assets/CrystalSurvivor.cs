@@ -23,7 +23,6 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private const float ChunkSide = 24f;
     private const float FirstBossTime = 70f;
-    private const float BossInterval = 60f;
     private const int RescueShardGoal = 12;
     private const float RescueCallTime = 4f;
     private static readonly Vector3[] RescuePowerLocation = { new(6.5f, 0f, -7.5f) };
@@ -45,7 +44,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private static readonly Color Gold = new(1f, 0.74f, 0.3f);
     private static readonly Color Warning = new(1f, 0.39f, 0.32f);
 
-    private enum Phase { Menu, Loadout, Skills, Briefing, Playing, Upgrade, Paused, Defeat, RescueComplete }
+    private enum Phase { Menu, Loadout, Skills, Briefing, Playing, Upgrade, Paused, Defeat, RescueComplete, Victory }
     private enum RescueStep { Signal, Guardian, Lift }
     private sealed class Chapter
     {
@@ -475,6 +474,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void ShowMenu()
     {
+        EndArena();
         ResetActors();
         view.transform.position = cameraBase = CameraOffset;
         SetTerrainTheme(chapter);
@@ -525,6 +525,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         nextBossTime = FirstBossTime;
         bossesDefeated = 0;
         endlessMode = endless;
+        ResetSurvival();
         rescueStep = RescueStep.Signal;
         rescuedShards = 0;
         relaysRestored = 0;
@@ -575,7 +576,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void Update()
     {
-        Time.timeScale = phase is Phase.Paused or Phase.Upgrade ? 0f : Time.unscaledTime < hitStopUntil ? .06f : 1f;
+        Time.timeScale = phase is Phase.Paused or Phase.Upgrade or Phase.Victory ? 0f : Time.unscaledTime < hitStopUntil ? .06f : 1f;
         view.orthographicSize = Mathf.Max(9.9f, 14.6f / view.aspect);
         if (Input.GetKeyDown(KeyCode.M)) audioEnabled = !audioEnabled;
         if (phase == Phase.Menu)
@@ -618,6 +619,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase == Phase.Defeat)
         {
             if (Input.GetKeyDown(KeyCode.Return)) Begin(endlessMode);
+            if (Input.GetKeyDown(KeyCode.Escape)) ShowMenu();
+            return;
+        }
+        if (phase == Phase.Victory)
+        {
+            if (Input.GetKeyDown(KeyCode.Return)) ContinueAfterVictory();
             if (Input.GetKeyDown(KeyCode.Escape)) ShowMenu();
             return;
         }
@@ -670,15 +677,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             actorVisual.localRotation = Quaternion.Euler(0, 90f, Mathf.Sin(stepClock) * (moving ? 4f : 0f));
         }
 
+        KeepInsideArena();
         BlinkPlayer();
         FollowPlayer(dt);
         if (!endlessMode && AdvanceRescue(dt)) return;
         RemoveDistantEnemies();
-        if (endlessMode && elapsed >= nextBossTime && enemies.Find(e => e.Kind == 2) == null)
-        {
-            nextBossTime = elapsed + BossInterval;
-            SpawnEnemy(2, OffscreenEntry());
-        }
+        if (endlessMode) UpdateSurvival();
         UpdateWaves(dt);
         UpdateWeapons(dt);
         UpdateSkills();
@@ -1075,6 +1079,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         else Remove(enemy.Root);
         enemies.Remove(enemy);
         if (enemy.Kind != 2) return;
+        OnBossDefeated(enemy);
         if (endlessMode && bossesDefeated >= DeepBossGoal && !deepGearUnlocked)
         {
             deepGearUnlocked = true;
@@ -1471,6 +1476,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (Button(new(444, 364, 192, 52), "계속하기", Mint, Ink)) phase = Phase.Playing;
             if (Button(new(644, 364, 192, 52), "캐릭터 선택", new(.19f,.24f,.33f), Text)) ShowMenu();
         }
+        if (phase == Phase.Victory) DrawVictory();
         if (phase == Phase.Defeat)
         {
             Panel("탐험 종료", $"생존 {Mathf.FloorToInt(elapsed)}초    처치 {kills}    골렘 {bossesDefeated}    레벨 {level}");
@@ -2007,7 +2013,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Begin(true);
             if (!endlessMode || rescueLift || relay || terrainTheme != Chapters.Length || damageMultiplier != 1.2f)
                 throw new Exception("Endless run did not reset the campaign state");
-            elapsed = FirstBossTime;
+            elapsed = nextBossTime;
             Tick(.01f, Vector3.zero);
             var boss = enemies.Find(e => e.Kind == 2);
             if (boss == null) throw new Exception("Boss spawn failed");
@@ -2045,6 +2051,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestFeedbackAndPixelFx();
             TestProgression();
             TestMoves();
+            TestSurvival();
             TestWorkshopAssets(capture);
             Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy warning removal, maps and unlocks");
             Application.Quit(0);

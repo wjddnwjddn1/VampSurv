@@ -432,6 +432,15 @@ public sealed partial class CrystalSurvivor
 
     private void UpdateWaves(float dt)
     {
+        if (BossFight)
+        {
+            // Only a light trickle of regular enemies while a boss fight is on.
+            spawnTimer -= dt;
+            if (spawnTimer > 0 || enemies.Count >= ArenaEnemyLimit) return;
+            spawnTimer = 1.1f;
+            SpawnEnemy(ChooseEnemyKind(3, .4f), OffscreenEntry());
+            return;
+        }
         if (elapsed >= nextEliteTime)
         {
             nextEliteTime = elapsed + (endlessMode ? 45f : 55f);

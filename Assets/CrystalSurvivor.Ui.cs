@@ -93,12 +93,13 @@ public sealed partial class CrystalSurvivor
         int seconds = Mathf.FloorToInt(elapsed);
         Card(new Rect(560, 40, 160, 56), PanelColor, 24);
         Label(new Rect(560, 41, 160, 34), $"{seconds / 60:00}:{seconds % 60:00}", 28, Text, true, TextAnchor.MiddleCenter);
-        Label(new Rect(560, 72, 160, 18), endlessMode ? $"웨이브 {seconds / 30 + 1}" : CurrentChapter.Map, 12, Fade(Text, .75f), true, TextAnchor.MiddleCenter);
+        Label(new Rect(560, 72, 160, 18), endlessMode ? SurvivalLabel() : CurrentChapter.Map, 12, Fade(Text, .75f), true, TextAnchor.MiddleCenter);
 
         // Character card with health.
         Card(new Rect(16, 48, 250, 54), PanelColor, 16);
         RoundFill(new Rect(26, 58, 34, 34), Accent, 17);
-        Label(new Rect(26, 58, 34, 34), Roster[selection].Name.Substring(0, 1), 17, Ink, true, TextAnchor.MiddleCenter);
+        if (!DrawIcon($"portrait_{selection}", new Rect(26, 58, 34, 34), 1f))
+            Label(new Rect(26, 58, 34, 34), Roster[selection].Name.Substring(0, 1), 17, Ink, true, TextAnchor.MiddleCenter);
         Label(new Rect(68, 52, 190, 22), Roster[selection].Name, 15, Text, true);
         RoundFill(new Rect(68, 78, 186, 12), new Color(0f, 0f, 0f, .45f), 6);
         RoundFill(new Rect(68, 78, 186 * Mathf.Clamp01(hp / maxHp), 12), Coral, 6);
@@ -140,12 +141,13 @@ public sealed partial class CrystalSurvivor
         RoundFill(new Rect(track.x + 1, track.y + 1, 58f * Mathf.Clamp01(hp / maxHp), 6f), hitFlash > 0f ? Color.white : Coral, 3);
     }
 
-    private void DrawSlot(Rect rect, string label, Color color, int level, int maxLevel, bool evolved)
+    private void DrawSlot(Rect rect, string label, Color color, int level, int maxLevel, bool evolved, string iconId = null)
     {
         if (evolved) RoundFill(new Rect(rect.x - 3, rect.y - 3, rect.width + 6, rect.height + 6), Gold, 13);
         Card(rect, PanelLightColor, 11);
         RoundFill(new Rect(rect.x + 4, rect.y + 4, rect.width - 8, rect.height - 14), Fade(color, .9f), 8);
-        Label(new Rect(rect.x, rect.y + 2, rect.width, rect.height - 12), label, 13, Ink, true, TextAnchor.MiddleCenter);
+        if (!DrawIcon(iconId, new Rect(rect.x + 6, rect.y + 5, rect.width - 12, rect.height - 16), 1f))
+            Label(new Rect(rect.x, rect.y + 2, rect.width, rect.height - 12), label, 13, Ink, true, TextAnchor.MiddleCenter);
         float pip = (rect.width - 10f) / maxLevel;
         for (int i = 0; i < maxLevel; i++)
             RoundFill(new Rect(rect.x + 5 + i * pip + 1, rect.y + rect.height - 8, pip - 2, 4), i < level ? Gold : new Color(1f, 1f, 1f, .15f), 2);
@@ -160,7 +162,8 @@ public sealed partial class CrystalSurvivor
             {
                 Weapon weapon = weapons[i];
                 string name = weapon.Evolved ? Evolutions[(int)weapon.Attack].Name : WeaponName(weapon.Attack);
-                DrawSlot(slot, name.Substring(0, Mathf.Min(2, name.Length)), WeaponColor(weapon), weapon.Level, MaxWeaponLevel, weapon.Evolved);
+                DrawSlot(slot, name.Substring(0, Mathf.Min(2, name.Length)), WeaponColor(weapon), weapon.Level, MaxWeaponLevel, weapon.Evolved,
+                    weapon.Evolved ? EvolvedIconId(weapon.Attack) : WeaponIconId(weapon.Attack));
             }
             else RoundFill(slot, new Color(1f, 1f, 1f, .07f), 11);
         }
@@ -169,7 +172,7 @@ public sealed partial class CrystalSurvivor
         {
             if (passiveRanks[i] == 0) continue;
             Rect slot = new(16 + column++ * 52, 164, 46, 40);
-            DrawSlot(slot, PassiveShortNames[i], Sky, passiveRanks[i], MaxPassiveLevel, false);
+            DrawSlot(slot, PassiveShortNames[i], Sky, passiveRanks[i], MaxPassiveLevel, false, PassiveIconId(i));
         }
         for (; column < PassiveLimit; column++)
             RoundFill(new Rect(16 + column * 52, 164, 46, 40), new Color(1f, 1f, 1f, .05f), 11);
@@ -225,6 +228,7 @@ public sealed partial class CrystalSurvivor
             RoundFill(new Rect(box.x + 22, box.y + 10, box.width - 44, 6), Fade(offer.Color, ease), 3);
             RoundFill(new Rect(box.x + 20, box.y + 26, Mathf.Min(240, 26 + offer.Tag.Length * 14), 28), Fade(offer.Color, ease), 14);
             Label(new Rect(box.x + 20, box.y + 26, Mathf.Min(240, 26 + offer.Tag.Length * 14), 28), offer.Tag, 14, Fade(Ink, ease), true, TextAnchor.MiddleCenter);
+            DrawIcon(OfferIconId(offers[i]), new Rect(box.x + width - 78, box.y + 20, 58, 58), ease);
             Label(new Rect(box.x + 20, box.y + 66, width - 40, 44), offer.Name, 27, Fade(Text, ease), true);
             Label(new Rect(box.x + 20, box.y + 112, width - 40, 74), offer.Detail, 16, Fade(Muted, ease), wrap: true);
             RoundFill(new Rect(box.x + 20, box.y + height - 52, width - 40, 34), Fade(hover ? offer.Color : new Color(1f, 1f, 1f, .08f), ease), 17);
@@ -330,4 +334,41 @@ public sealed partial class CrystalSurvivor
         if (wrappedText.Count > 512) wrappedText.Clear();
         return wrappedText[key] = result.ToString();
     }
+
+    // ---------- Optional icon art ----------
+    // PNGs in Assets/Resources/UI/Icons/ replace the text in slots and cards (see docs/ART_REQUESTS.md).
+    private readonly Dictionary<string, Texture2D> icons = new();
+
+    private Texture2D Icon(string id)
+    {
+        if (id == null) return null;
+        if (!icons.TryGetValue(id, out Texture2D texture))
+            icons[id] = texture = Resources.Load<Texture2D>("UI/Icons/" + id);
+        return texture;
+    }
+
+    private bool DrawIcon(string id, Rect rect, float alpha)
+    {
+        Texture2D texture = Icon(id);
+        if (!texture) return false;
+        Color saved = GUI.color;
+        GUI.color = new Color(1f, 1f, 1f, alpha);
+        GUI.DrawTexture(rect, texture, ScaleMode.ScaleToFit, true);
+        GUI.color = saved;
+        return true;
+    }
+
+    private static string WeaponIconId(Attack attack) => "weapon_" + attack.ToString().ToLowerInvariant();
+    private static string EvolvedIconId(Attack attack) => "evolved_" + attack.ToString().ToLowerInvariant();
+    private static string PassiveIconId(int passive) => "passive_" + ((Passive)passive).ToString().ToLowerInvariant();
+    private static string SkillIconId(int skill) => $"skill_{skill:00}";
+
+    private static string OfferIconId(Offer offer) => offer.Kind switch
+    {
+        OfferKind.NewWeapon or OfferKind.WeaponLevel => WeaponIconId((Attack)offer.Index),
+        OfferKind.Evolve => EvolvedIconId((Attack)offer.Index),
+        OfferKind.NewPassive or OfferKind.PassiveLevel => PassiveIconId(offer.Index),
+        OfferKind.Skill => SkillIconId(offer.Index),
+        _ => "heal"
+    };
 }

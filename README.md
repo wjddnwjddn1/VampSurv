@@ -29,7 +29,7 @@ PixelFX에서 스프라이트 시트(PNG)로 내보내 `Assets/Resources/Effects
 - 빛나는(가산) 이펙트는 `_add`를 붙입니다. 예: `rift_add_6x3.png`
 - 재생 속도는 초당 18프레임입니다.
 
-게임이 재생하는 이름: `hit`, `crit`, `kill`, `boss_kill`, `explosion`, `pulse`, `lightning`, `resonance`, `frost`, `rift`, `slam`, `pickup`, `levelup`, `chest`, `dash`, `player_hurt`, `heal`, `shield`
+게임이 재생하는 이름: `hit`, `crit`, `kill`, `boss_kill`, `explosion`, `pulse`, `lightning`, `resonance`, `frost`, `rift`, `slam`, `pickup`, `levelup`, `chest`, `dash`, `arena`, `player_hurt`, `heal`, `shield`
 
 시트가 없는 이름은 기존 도형 이펙트로 대신 표시되므로 하나씩 추가해도 됩니다.
 
@@ -41,3 +41,13 @@ PixelFX에서 스프라이트 시트(PNG)로 내보내 `Assets/Resources/Effects
 - 엘리트 몬스터와 무한 모드의 골렘은 보물상자를 떨어뜨립니다. 상자를 열면 보상 카드 3장 중 하나를 고르고, 10% 확률로 3장을 모두 얻습니다. 가끔 회복 수정과 자석 수정도 나옵니다.
 - 바닥의 경험치 수정이 200개를 넘으면 새 경험치는 큰 금색 수정 하나에 모입니다.
 - 시간이 지나면 적이 무리 지어 나오고, 포위와 떼거리 이벤트가 일어납니다.
+
+## 무한 모드: 15분 생존
+
+- 5분, 10분, 15분에 보스가 나옵니다. 6초 전에 예고 배너가 뜹니다.
+- 보스가 나오면 주변의 일반 적이 경험치를 남기고 사라지고, 수정 기둥으로 둘러싼 원형 결투장이 열립니다. 보스를 쓰러뜨릴 때까지 결투장 밖으로 나갈 수 없습니다.
+- 15분 보스는 최종 보스로, 체력이 두 배입니다. 쓰러뜨리면 생존 성공 화면이 나오고, `Enter`로 계속 싸우면 5분마다 보스가 옵니다.
+
+## 아트 에셋
+
+아이콘, 캐릭터 얼굴, 이펙트 시트 목록과 파일 이름 규칙은 [docs/ART_REQUESTS.md](docs/ART_REQUESTS.md)에 있습니다. 파일이 없으면 기본 도형과 글자로 대신 그립니다.
