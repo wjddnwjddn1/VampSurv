@@ -174,6 +174,19 @@ public sealed partial class CrystalSurvivor
         }
     }
 
+    // Smoke that hangs where it was emitted, for trails behind fast shots.
+    private void FxTrailSmoke(Vector3 position, Color color, float size)
+    {
+        if (!FxReady) return;
+        smoke.Emit(new ParticleSystem.EmitParams
+        {
+            position = position + Random.insideUnitSphere * size * .15f,
+            velocity = Vector3.up * Random.Range(.15f, .4f),
+            startLifetime = Random.Range(.5f, .75f), startSize = size * Random.Range(.9f, 1.3f),
+            startColor = new Color(color.r, color.g, color.b, .9f)
+        }, 1);
+    }
+
     private void FxSmoke(Vector3 position, int count, Color color, float size = .7f)
     {
         if (!FxReady) return;
