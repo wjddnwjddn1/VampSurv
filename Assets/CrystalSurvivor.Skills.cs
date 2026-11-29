@@ -1,0 +1,353 @@
+using UnityEngine;
+
+public sealed partial class CrystalSurvivor
+{
+    private enum SkillId
+    {
+        CrystalVolley, RepairKit, ShockRing, SparkLance, FrostCloud, TwinEmber,
+        GuardField, MagnetPulse, MineDrop, Overdrive, RiftBurst, LastStand
+    }
+
+    private static readonly (string Name, string Effect, float Cooldown, int Maps)[] SkillCatalog =
+    {
+        ("수정 연사", "가까이에 적이 오면 여섯 방향으로 수정 발사", 7f, 0),
+        ("응급 수리", "체력이 75% 이하일 때 최대 체력의 18% 회복", 20f, 0),
+        ("채굴 충격파", "자신 주변의 적에게 범위 피해", 8f, 1),
+        ("전류 창", "멀리 있는 적 하나에게 강한 전격", 6f, 1),
+        ("한기 장막", "근처 적에게 피해를 주고 2.8초간 둔화", 11f, 2),
+        ("쌍성 탄환", "적을 향해 폭발 탄환을 두 발 발사", 9f, 2),
+        ("비상 보호막", "적이 접근하면 6초 동안 최대 피해 24 흡수", 18f, 3),
+        ("수정 흡인", "반경 12m의 경험치 수정을 끌어당김", 13f, 3),
+        ("공방 지뢰", "가까운 적 쪽에 접근 감지 지뢰 설치", 7f, 4),
+        ("과열 가속", "교전 시 잠시 이동 속도와 공격 빈도 증가", 14f, 4),
+        ("균열 붕괴", "멀리 있는 표적 주변에 강한 범위 피해", 13f, 5),
+        ("심층 역전", "빈사 상태에서 회복하고 주변 적에게 피해", 30f, -1)
+    };
+
+    private const string SkillPreferencePrefix = "equipped-common-skill-";
+    private readonly int[] equippedSkills = { -1, -1 };
+    private readonly float[] skillReadyAt = new float[2];
+    private readonly byte[] runSkillRanks = new byte[SkillCatalog.Length];
+    private readonly float[] runSkillReadyAt = new float[SkillCatalog.Length];
+    private int skillUpgradeOffer = -1;
+    private const int RunSkillLimit = 4;
+    private float shieldUntil, shieldCharge, overdriveUntil;
+    private string skillLoadoutMessage;
+
+    private bool IsSkillAvailable(int index)
+    {
+        if (index < 0 || index >= SkillCatalog.Length) return false;
+        int maps = SkillCatalog[index].Maps;
+        return maps < 0 ? deepGearUnlocked : clearedChapters >= maps;
+    }
+
+    private void LoadSkills()
+    {
+        for (int slot = 0; slot < equippedSkills.Length; slot++)
+        {
+            int requested = PlayerPrefs.GetInt(SkillPreferencePrefix + slot, slot == 0 ? 0 : -1);
+            if (IsSkillAvailable(requested) && System.Array.IndexOf(equippedSkills, requested) < 0)
+                equippedSkills[slot] = requested;
+        }
+    }
+
+    private void ToggleSkill(int index)
+    {
+        if (!IsSkillAvailable(index)) return;
+        int slot = System.Array.IndexOf(equippedSkills, index);
+        if (slot >= 0)
+            equippedSkills[slot] = -1;
+        else
+        {
+            slot = System.Array.IndexOf(equippedSkills, -1);
+            if (slot < 0)
+            {
+                skillLoadoutMessage = "장착 중인 스킬을 먼저 하나 해제하세요.";
+                return;
+            }
+            equippedSkills[slot] = index;
+        }
+        skillLoadoutMessage = null;
+        if (smokeTesting) return;
+        for (int i = 0; i < equippedSkills.Length; i++)
+            PlayerPrefs.SetInt(SkillPreferencePrefix + i, equippedSkills[i]);
+        PlayerPrefs.Save();
+    }
+
+    private void ResetRunSkills()
+    {
+        for (int i = 0; i < skillReadyAt.Length; i++) skillReadyAt[i] = 1f + i * .7f;
+        shieldUntil = shieldCharge = overdriveUntil = 0f;
+        System.Array.Clear(runSkillRanks, 0, runSkillRanks.Length);
+        System.Array.Clear(runSkillReadyAt, 0, runSkillReadyAt.Length);
+        skillUpgradeOffer = -1;
+    }
+
+    private void UpdateSkills()
+    {
+        for (int i = 0; i < equippedSkills.Length; i++)
+        {
+            int index = equippedSkills[i];
+            if (index < 0 || elapsed < skillReadyAt[i]) continue;
+            if (TryCastSkill((SkillId)index))
+                skillReadyAt[i] = elapsed + SkillCatalog[index].Cooldown;
+        }
+        for (int i = 0; i < runSkillRanks.Length; i++)
+        {
+            int rank = runSkillRanks[i];
+            if (rank == 0 || elapsed < runSkillReadyAt[i]) continue;
+            if (TryCastSkill((SkillId)i))
+                runSkillReadyAt[i] = elapsed + RunSkillCooldown(i);
+        }
+    }
+
+    private float RunSkillCooldown(int index) => SkillCatalog[index].Cooldown * (1f - (runSkillRanks[index] - 1) * .20f);
+
+    private void RollSkillUpgrade()
+    {
+        int count = 0;
+        foreach (byte rank in runSkillRanks) if (rank > 0) count++;
+        int eligible = 0;
+        skillUpgradeOffer = -1;
+        for (int i = 0; i < SkillCatalog.Length; i++)
+        {
+            if (System.Array.IndexOf(equippedSkills, i) >= 0) continue;
+            byte rank = runSkillRanks[i];
+            if (rank >= 3 || (rank == 0 && count >= RunSkillLimit)) continue;
+            if (i >= 4 && !IsSkillAvailable(i)) continue;
+            if (Random.Range(0, ++eligible) == 0) skillUpgradeOffer = i;
+        }
+    }
+
+    private void ApplySkillUpgrade(int index)
+    {
+        runSkillRanks[index]++;
+        runSkillReadyAt[index] = elapsed + .25f;
+        skillUpgradeOffer = -1;
+    }
+
+    private bool TryCastSkill(SkillId id)
+    {
+        Vector3 origin = actor.position;
+        Color ice = new(.55f, .89f, 1f);
+        Color violet = new(.79f, .52f, 1f);
+        switch (id)
+        {
+            case SkillId.CrystalVolley:
+                if (Nearest(origin, 8f) == null) return false;
+                for (int i = 0; i < 6; i++)
+                    Shoot(Quaternion.Euler(0f, i * 60f, 0f) * actor.forward, 13f);
+                Ring(origin, 1.7f, Mint);
+                break;
+            case SkillId.RepairKit:
+                if (hp > maxHp * .75f) return false;
+                hp = Mathf.Min(maxHp, hp + maxHp * .18f);
+                PixelBurst(origin, Mint, 10, .7f);
+                Sound(collectSound);
+                break;
+            case SkillId.ShockRing:
+                if (Nearest(origin, 3.75f) == null) return false;
+                AreaHit(origin, 3.8f, 27f, Gold);
+                break;
+            case SkillId.SparkLance:
+            {
+                Enemy target = Nearest(origin, 13f);
+                if (target == null) return false;
+                Vector3 position = target.Root.position;
+                Beam(origin, position, ice);
+                PixelBurst(position, ice, 6, .6f);
+                Hurt(target, 39f);
+                break;
+            }
+            case SkillId.FrostCloud:
+                if (Nearest(origin, 4.5f) == null) return false;
+                foreach (Enemy enemy in enemies)
+                    if ((enemy.Root.position - origin).sqrMagnitude <= 4.5f * 4.5f)
+                        enemy.SlowTime = Mathf.Max(enemy.SlowTime, 2.8f);
+                AreaHit(origin, 4.5f, 12f, ice);
+                break;
+            case SkillId.TwinEmber:
+            {
+                Enemy target = Nearest(origin, 11f);
+                if (target == null) return false;
+                Vector3 delta = target.Root.position - origin;
+                Vector3 direction = delta.sqrMagnitude > .01f ? delta.normalized : actor.forward;
+                Shoot(Quaternion.Euler(0, -7f, 0) * direction, 19f, true);
+                Shoot(Quaternion.Euler(0, 7f, 0) * direction, 19f, true);
+                Ring(origin, 1.45f, Gold);
+                break;
+            }
+            case SkillId.GuardField:
+                if (Nearest(origin, 4f) == null) return false;
+                shieldUntil = elapsed + 6f;
+                shieldCharge = 24f;
+                Ring(origin, 1.45f, Mint);
+                break;
+            case SkillId.MagnetPulse:
+            {
+                bool pulled = false;
+                foreach (Pickup pickup in pickups)
+                {
+                    if ((pickup.Root.position - origin).sqrMagnitude > 12f * 12f) continue;
+                    pickup.Root.position = Vector3.MoveTowards(pickup.Root.position, origin + Vector3.up * .3f, 13f);
+                    pulled = true;
+                }
+                if (!pulled) return false;
+                Ring(origin, 4.2f, Mint);
+                break;
+            }
+            case SkillId.MineDrop:
+            {
+                Enemy target = Nearest(origin, 7.5f);
+                if (target == null) return false;
+                PlaceMine(target.Root.position);
+                break;
+            }
+            case SkillId.Overdrive:
+                if (Nearest(origin, 7f) == null) return false;
+                overdriveUntil = elapsed + 3f;
+                PixelBurst(origin, Gold, 10, 1.05f);
+                break;
+            case SkillId.RiftBurst:
+            {
+                Enemy target = Nearest(origin, 13f);
+                if (target == null) return false;
+                Vector3 center = target.Root.position;
+                Beam(origin, center, violet);
+                AreaHit(center, 3.45f, 50f, violet);
+                PixelBurst(center, violet, 13, 1.35f);
+                break;
+            }
+            case SkillId.LastStand:
+                if (hp > maxHp * .38f) return false;
+                hp = Mathf.Min(maxHp, hp + maxHp * .32f);
+                AreaHit(origin, 4.8f, 53f, violet);
+                PixelBurst(origin, violet, 16, 1.3f);
+                break;
+            default:
+                return false;
+        }
+        return true;
+    }
+
+    private void DrawSkillLoadout()
+    {
+        Fill(new(0, 0, 1280, 720), new(.018f, .027f, .049f, .88f));
+        Fill(new(118, 50, 1044, 620), new(.06f, .104f, .15f));
+        Label(new(149, 73, 650, 53), "공용 스킬", 40, Text, true);
+        int equippedCount = (equippedSkills[0] >= 0 ? 1 : 0) + (equippedSkills[1] >= 0 ? 1 : 0);
+        Label(new(814, 83, 312, 34), $"장착 {equippedCount}/2", 20, Mint, true, TextAnchor.MiddleRight);
+        Label(new(151, 128, 975, 30), "전투 중 자동 발동합니다. 장착한 스킬을 다시 누르면 해제됩니다.", 18, Muted);
+
+        for (int i = 0; i < SkillCatalog.Length; i++)
+        {
+            var skill = SkillCatalog[i];
+            Rect row = new(150 + (i % 2) * 493, 174 + (i / 2) * 70, 479, 62);
+            bool available = IsSkillAvailable(i);
+            bool equipped = System.Array.IndexOf(equippedSkills, i) >= 0;
+            Color background = equipped ? new(.19f, .33f, .36f) : new(.10f, .15f, .23f);
+            if (available)
+            {
+                if (Button(row, "", background, Text)) ToggleSkill(i);
+            }
+            else Fill(row, background);
+            Label(new(row.x + 13, row.y + 4, 241, 28), skill.Name, 20, available ? Text : Muted, true);
+            string status = equipped ? "장착 중" : available ? $"{skill.Cooldown:0}초" :
+                skill.Maps < 0 ? "무한 모드 골렘 3마리" : $"{skill.Maps}맵 클리어";
+            Label(new(row.x + 259, row.y + 4, 206, 28), status, 15, available ? Mint : Muted,
+                false, TextAnchor.MiddleRight);
+            Label(new(row.x + 13, row.y + 31, 452, 25), skill.Effect, 15, Muted);
+        }
+
+        if (Button(new(151, 608, 178, 40), "돌아가기   T", Mint, Ink)) phase = Phase.Menu;
+        if (skillLoadoutMessage != null)
+            Label(new(349, 608, 756, 40), skillLoadoutMessage, 17, Gold);
+    }
+
+    private void DrawSkillHud()
+    {
+        int row = 0;
+        for (int i = 0; i < equippedSkills.Length; i++)
+        {
+            int index = equippedSkills[i];
+            if (index < 0) continue;
+            DrawSkillChip(row++, SkillCatalog[index].Name, skillReadyAt[i], SkillCatalog[index].Cooldown, Mint);
+        }
+        for (int i = 0; i < runSkillRanks.Length; i++)
+            if (runSkillRanks[i] > 0)
+                DrawSkillChip(row++, $"{SkillCatalog[i].Name} {runSkillRanks[i]}", runSkillReadyAt[i], RunSkillCooldown(i), Gold);
+    }
+
+    private void DrawSkillChip(int row, string name, float ready, float cooldown, Color accent)
+    {
+        float seconds = Mathf.Max(0f, ready - elapsed);
+        float y = 84 + row * 32;
+        Fill(new(1022, y, 232, 28), Ink);
+        Fill(new(1022, y, 3, 28), accent);
+        Label(new(1031, y, 158, 24), name, 14, Text);
+        Label(new(1182, y, 62, 24), seconds > 0f ? $"{Mathf.CeilToInt(seconds)}초" : "준비", 13,
+            seconds > 0f ? Muted : accent, false, TextAnchor.MiddleRight);
+        Bar(new(1031, y + 24, 213, 2), 1f - seconds / cooldown, accent);
+    }
+
+    private void TestCommonSkills()
+    {
+        for (int i = 0; i < SkillCatalog.Length; i++)
+            if (!IsSkillAvailable(i)) throw new System.Exception($"Skill {i} did not unlock");
+
+        Select(0);
+        ToggleSkill((int)SkillId.CrystalVolley);
+        ToggleSkill((int)SkillId.RepairKit);
+        ToggleSkill((int)SkillId.ShockRing);
+        if (equippedSkills[0] != 0 || equippedSkills[1] != 1)
+            throw new System.Exception("The common skill loadout did not enforce its two-slot limit");
+        Begin();
+        elapsed = 2f;
+        UpdateSkills();
+        if (shots.Count != 6 || skillReadyAt[0] <= elapsed)
+            throw new System.Exception("Crystal Volley did not fire or start its cooldown");
+        hp = maxHp * .5f;
+        UpdateSkills();
+        if (shots.Count != 6 || !Mathf.Approximately(hp, maxHp * .68f) || skillReadyAt[1] <= elapsed)
+            throw new System.Exception("The cooldown or conditional healing failed");
+        ToggleSkill(0);
+        ToggleSkill(1);
+        if (equippedSkills[0] != -1 || equippedSkills[1] != -1)
+            throw new System.Exception("Skill removal failed");
+
+        Begin();
+        Vector3 origin = actor.position;
+        SpawnEnemy(0, origin + Vector3.right * 1.65f);
+        Enemy target = enemies[^1];
+        if (!TryCastSkill(SkillId.ShockRing) || target.Health > 0f)
+            throw new System.Exception("Shock Ring did not hit a nearby enemy");
+        SpawnEnemy(0, origin + Vector3.right * 1.85f);
+        target = enemies[^1];
+        if (!TryCastSkill(SkillId.SparkLance) || target.Health > 0f)
+            throw new System.Exception("Spark Lance did not hit the target");
+        SpawnEnemy(1, origin + Vector3.right * 1.8f);
+        target = enemies[^1];
+        if (!TryCastSkill(SkillId.FrostCloud) || target.SlowTime <= 0f || target.Health >= target.MaxHealth)
+            throw new System.Exception("Frost Cloud did not damage and slow the target");
+        if (!TryCastSkill(SkillId.TwinEmber) || shots.Count != 2 || !shots[0].Explosive || !shots[1].Explosive)
+            throw new System.Exception("Twin Ember did not fire two explosive projectiles");
+        if (!TryCastSkill(SkillId.GuardField)) throw new System.Exception("Guard Field did not activate");
+        float healthBefore = hp;
+        DamagePlayer(16f);
+        if (hp != healthBefore || shieldCharge != 8f) throw new System.Exception("Guard Field did not absorb damage");
+        SpawnEnemy(0, origin + Vector3.right * 8f);
+        Hurt(enemies[^1], 1000f);
+        Pickup shard = pickups[^1];
+        if (!TryCastSkill(SkillId.MagnetPulse) || Vector3.Distance(shard.Root.position, origin) > .4f)
+            throw new System.Exception("Magnet Pulse did not pull an experience shard");
+        if (!TryCastSkill(SkillId.MineDrop) || mines.Count != 1)
+            throw new System.Exception("Mine Drop did not place a mine");
+        if (!TryCastSkill(SkillId.Overdrive) || overdriveUntil <= elapsed)
+            throw new System.Exception("Overdrive did not start");
+        if (!TryCastSkill(SkillId.RiftBurst) || target.Health > 0f)
+            throw new System.Exception("Rift Burst did not hit the target");
+        hp = maxHp * .25f;
+        if (!TryCastSkill(SkillId.LastStand) || !Mathf.Approximately(hp, maxHp * .57f))
+            throw new System.Exception("Last Stand did not restore health");
+    }
+}

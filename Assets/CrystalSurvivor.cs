@@ -1,0 +1,2092 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+public sealed partial class CrystalSurvivor : MonoBehaviour
+{
+    [SerializeField] private Shader propShader;
+    [SerializeField] private GameObject[] heroes = new GameObject[5];
+    [SerializeField] private GameObject[] enemyModels = new GameObject[3];
+    [SerializeField] private GameObject[] miteVariants = Array.Empty<GameObject>();
+    [SerializeField] private GameObject[] wispVariants = Array.Empty<GameObject>();
+    [SerializeField] private ActionClips[] actionClips = new ActionClips[5];
+
+    [Serializable] private sealed class ActionClips
+    {
+        public AnimationClip[] clips;
+    }
+    [SerializeField] private GameObject depositModel;
+    [SerializeField] private GameObject lanternModel;
+    [SerializeField] private GameObject chestModel;
+    [SerializeField] private GameObject[] sceneryModels = Array.Empty<GameObject>();
+
+    private const float ChunkSide = 24f;
+    private const float FirstBossTime = 70f;
+    private const float BossInterval = 60f;
+    private const int RescueShardGoal = 12;
+    private const float RescueCallTime = 4f;
+    private static readonly Vector3[] RescuePowerLocation = { new(6.5f, 0f, -7.5f) };
+    private const string OriginalCampaignKey = "campaign-cleared-maps";
+    private const string CampaignKey = "expanded-campaign-cleared-maps";
+    private const string EquippedGearKey = "equipped-gear";
+    private const string DeepGearKey = "deep-guardian-reward";
+    private const float SealHoldTime = 45f;
+    private const int WorkshopKillGoal = 14;
+    private const int DeepBossGoal = 3;
+    private const float RelayHoldTime = 2.5f;
+    private static readonly Vector3[] RelayLocations = { new(-7.5f, 0f, 6.5f), new(8f, 0f, 8f) };
+    private static readonly Vector3[] RiftLocations = { new(-8f, 0f, 7f), new(7f, 0f, 9f), new(8f, 0f, -6.5f) };
+    private static readonly Vector3 CameraOffset = new(0f, 21f, -17.62f);
+    private static readonly Color Ink = new(0.035f, 0.053f, 0.083f);
+    private static readonly Color Mint = new(0.39f, 0.95f, 0.77f);
+    private static readonly Color Text = new(0.96f, 0.98f, 1f);
+    private static readonly Color Muted = new(0.69f, 0.77f, 0.86f);
+    private static readonly Color Gold = new(1f, 0.74f, 0.3f);
+    private static readonly Color Warning = new(1f, 0.39f, 0.32f);
+
+    private enum Phase { Menu, Loadout, Skills, Briefing, Playing, Upgrade, Paused, Defeat, RescueComplete }
+    private enum RescueStep { Signal, Guardian, Lift }
+    private sealed class Chapter
+    {
+        public readonly string Map, Title, Opening, Reply, Ending, Closing;
+        public readonly Color Floor;
+
+        public Chapter(string map, string title, string opening, string reply, string ending, string closing, Color floor)
+        {
+            Map = map; Title = title; Opening = opening; Reply = reply; Ending = ending; Closing = closing; Floor = floor;
+        }
+    }
+
+    private static readonly Chapter[] Chapters =
+    {
+        new("입구 갱도", "꺼진 승강기",
+            "갱도가 무너져 야간 근무 중이던 광부 세 명이 갇혔습니다.",
+            "수정 12개를 모아 비상 발전기를 켜고, 구조 승강기를 호출하세요.",
+            "광부 세 사람이 모두 지상으로 돌아왔습니다.",
+            "구조된 광부가 말합니다. «침수 갱도 아래에서 펌프가 멈췄어요.»", new(.17f, .21f, .27f)),
+        new("침수 갱도", "멈춰 버린 펌프",
+            "펌프가 멈춘 뒤 수위가 오르고, 아래층의 신호도 끊겼습니다.",
+            "두 중계기 안에 잠시 머물러 차례로 전원을 복구하세요.",
+            "물이 빠지고 아래층으로 내려가는 통로가 열렸습니다.",
+            "펌프 기록에 반복해서 같은 신호가 찍혀 있습니다. 발신지는 수정 심장입니다.", new(.115f, .235f, .255f)),
+        new("수정 심장", "임시 봉쇄",
+            "광산 깊은 곳에서 울리는 수정이 골렘들을 계속 깨우고 있습니다.",
+            "봉쇄 장치가 충전되는 45초를 버티고, 깨어난 골렘을 쓰러뜨리세요.",
+            "수정 심장이 잠잠해졌고, 지상 관제소와의 교신도 돌아왔습니다.",
+            "되살아난 무전에서 작업 기록이 들립니다. 폐기 공방의 채굴기가 아직 돌아갑니다.", new(.24f, .16f, .263f)),
+        new("폐기 공방", "멈추지 않는 채굴기",
+            "버려진 채굴기가 움직일 때마다 철로를 따라서 새로운 괴물이 몰려옵니다.",
+            "공방의 적 14마리를 처치해 통제 구역을 확보하세요.",
+            "채굴기의 전력선이 끊기고 마지막 방의 격벽이 열렸습니다.",
+            "격벽 너머의 세 균열이 광산 전체에 수정 에너지를 보내고 있습니다.", new(.273f, .198f, .15f)),
+        new("균열 제어실", "광산의 마지막 신호",
+            "세 균열의 진동이 겹치고 있습니다. 하나씩 안정화하면 근원을 봉쇄할 수 있습니다.",
+            "세 표시 안에서 잠시 버티고, 깨어나는 수호 골렘 두 마리를 차례로 쓰러뜨리세요.",
+            "세 균열이 모두 닫혔습니다. 지상에선 이제 누구나 구조 무전을 들을 수 있습니다.",
+            "관제소가 심층 탐사를 승인했습니다. 더 깊은 구역은 장기 생존 임무로 남았습니다.", new(.145f, .255f, .185f))
+    };
+    private static readonly int[][] ThemeProps =
+    {
+        new[] { 0, 1, 2, 3, 4, 5, 7, 14, 15, 20, 21, 28 },
+        new[] { 6, 8, 9, 12, 16, 17, 18, 19, 22, 26, 27 },
+        new[] { 10, 11, 12, 13, 17, 18, 23, 24, 25, 29 },
+        new[] { 1, 4, 5, 6, 7, 14, 15, 21, 22, 25, 28, 29 },
+        new[] { 8, 11, 12, 13, 18, 22, 23, 24, 25, 27, 29 },
+        new[] { 8, 10, 11, 12, 13, 19, 23, 24, 25, 29 }
+    };
+    private static readonly (string Name, string Bonus, string Requirement)[] Gear =
+    {
+        ("기본 장비", "추가 효과 없음", "기본 제공"),
+        ("구조대 보호대", "최대 체력 +24", "1맵 클리어"),
+        ("회수용 자석", "수정 흡수 범위 +1.5m", "2맵 클리어"),
+        ("진동 완충화", "이동 속도 +12%", "3맵 클리어"),
+        ("공방 점화 코일", "공격 빈도 +18%", "4맵 클리어"),
+        ("균열 조율기", "공격력 +20%", "5맵 클리어"),
+        ("심층 탐사 훈장", "최대 체력 +12 · 공격 빈도 +10%", "무한 모드 한 판에서 골렘 3마리 처치")
+    };
+    private enum Attack { Bolt, Fan, Pulse, Chain, Burst, Pierce, Mine, Resonance }
+    private sealed class Hero
+    {
+        public readonly string Name, Power, Description;
+        public readonly Color Color;
+        public readonly float Health, Speed, Interval;
+        public readonly Attack Attack;
+        public readonly int SourceModel, MapsRequired;
+        public readonly bool NeedsDeepMedal;
+        public Hero(string name, string power, string description, Color color, float health, float speed, float interval,
+            Attack attack, int sourceModel, int mapsRequired = 0, bool needsDeepMedal = false)
+        {
+            Name = name; Power = power; Description = description; Color = color;
+            Health = health; Speed = speed; Interval = interval; Attack = attack;
+            SourceModel = sourceModel; MapsRequired = mapsRequired; NeedsDeepMedal = needsDeepMedal;
+        }
+    }
+    private static readonly Hero[] Roster =
+    {
+        new("정찰 광부", "수정 탄환", "가장 가까운 적에게 빠르게 발사", new Color(1f, .68f, .22f), 100, 5.5f, .41f, Attack.Bolt, 0),
+        new("수정술사", "부채꼴 파편", "수정 세 발을 넓게 흩뿌림", new Color(.76f, .57f, 1f), 84, 5.1f, .69f, Attack.Fan, 1),
+        new("동굴 수호자", "충격파", "가까이 다가온 적 모두를 타격", new Color(.43f, .9f, .61f), 142, 4.7f, .87f, Attack.Pulse, 2),
+        new("전류 기술자", "연쇄 번개", "최대 세 마리에게 전류 전달", new Color(.36f, .77f, 1f), 91, 5.5f, .72f, Attack.Chain, 3),
+        new("화로 대장장이", "화염 폭발", "탄환이 닿은 곳에서 범위 폭발", new Color(1f, .45f, .35f), 112, 5.15f, .75f, Attack.Burst, 4),
+        new("수정 사수", "관통 사격", "일직선에 있는 적을 최대 네 마리까지 타격", new Color(.40f, .93f, 1f), 94, 5.6f, .79f, Attack.Pierce, 0, 2),
+        new("공방 공병", "설치 지뢰", "적이 밟으면 주변까지 폭발", new Color(.98f, .82f, .30f), 126, 5.05f, 1.12f, Attack.Mine, 4, 4),
+        new("균열 감시자", "공명 파동", "표적 주변의 적에게 피해를 주고 둔화", new Color(.85f, .62f, 1f), 118, 5.25f, .94f, Attack.Resonance, 2, 0, true)
+    };
+
+    private sealed class Enemy
+    {
+        public Transform Root, Visual;
+        public int Kind;
+        public float Health, MaxHealth, Speed, Size, AttackCooldown, Step, Windup, SlamCooldown, SlowTime;
+        public Animation Motion;
+        public Transform WarningRing;
+        public Vector3 SlamTarget, DashDirection;
+        public float DashRemaining;
+    }
+    private sealed class Pickup
+    {
+        public Transform Root, Crystal;
+        public int Value;
+        public float Age, Spin;
+        public bool Pulling;
+    }
+    private sealed class Projectile { public Transform Root; public Vector3 Direction; public float Life, Hit; public bool Explosive; }
+    private sealed class Mine { public Transform Root, Light; public float Age; }
+    private sealed class Effect { public Transform Root; public Vector3 Drift; public float Life, MaxLife, Radius; public bool Ring; }
+    private readonly List<Enemy> enemies = new();
+    private readonly List<Pickup> pickups = new();
+    private readonly List<Projectile> shots = new();
+    private readonly List<Mine> mines = new();
+    private readonly List<Effect> effects = new();
+    private readonly Dictionary<Color, Material> materials = new();
+    private readonly Dictionary<Vector2Int, Transform> terrain = new();
+    private readonly List<Vector2Int> retiredChunks = new();
+    private Vector2Int terrainCenter;
+    private int terrainRadius;
+    private Material[] floorMaterials;
+
+    private Phase phase;
+    private int selection, experience, level, kills, nextExperience;
+    private float hp, maxHp, elapsed, weaponTimer, spawnTimer, hitFlash, damageMultiplier, attackSpeed, collectionRange, stepClock;
+    private float nextBossTime;
+    private int bossesDefeated;
+    private bool endlessMode, smokeTesting, legacyEndless, deepGearUnlocked;
+    private int chapter, clearedChapters, equippedGear, terrainTheme = -1;
+    private RescueStep rescueStep;
+    private int rescuedShards;
+    private Transform rescueLift, relay;
+    private int relaysRestored;
+    private float relayProgress;
+    private float liftProgress;
+    private Transform relayCore;
+    private int recentExperience;
+    private float experienceDisplayUntil;
+    private Mesh experienceCrystalMesh;
+    private float movementMultiplier;
+    private Transform actor, actorVisual, world;
+    private Animation actorMotion;
+    private float poseLock;
+    private Camera view;
+    private AudioSource audioSource;
+    private AudioClip collectSound, upgradeSound, hitSound, bossSound;
+    private Font uiFont;
+    private bool audioEnabled = true;
+    private Color Accent => Roster[selection].Color;
+    private bool EndlessUnlocked => legacyEndless || clearedChapters == Chapters.Length;
+    private Chapter CurrentChapter => Chapters[chapter];
+    private Vector3[] SignalLocations => chapter == 0 ? RescuePowerLocation : chapter == 1 ? RelayLocations : RiftLocations;
+    private float SignalHoldTime => chapter == 0 ? 3.5f : RelayHoldTime;
+    private int GuardianGoal => chapter == Chapters.Length - 1 ? 2 : 1;
+
+    private void Awake()
+    {
+        Application.targetFrameRate = 60;
+        Random.InitState(62167);
+        int priorClears = PlayerPrefs.GetInt(OriginalCampaignKey, PlayerPrefs.GetInt("rescue-cleared"));
+        legacyEndless = priorClears >= 3;
+        clearedChapters = Mathf.Clamp(PlayerPrefs.GetInt(CampaignKey, priorClears), 0, Chapters.Length);
+        deepGearUnlocked = PlayerPrefs.GetInt(DeepGearKey) == 1;
+        int savedGear = PlayerPrefs.GetInt(EquippedGearKey);
+        equippedGear = IsGearAvailable(savedGear) ? savedGear : 0;
+        chapter = Mathf.Min(clearedChapters, Chapters.Length - 1);
+        smokeTesting = Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-smoke-test") >= 0;
+        LoadSkills();
+        world = new GameObject("Crystal Cavern").transform;
+        MakeArena();
+        uiFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Arial" }, 22);
+        audioSource = gameObject.AddComponent<AudioSource>();
+        audioSource.playOnAwake = false;
+        collectSound = Tone("Crystal", 520, 920, .105f);
+        upgradeSound = Tone("Upgrade", 340, 1050, .28f);
+        hitSound = Tone("Hit", 150, 65, .21f);
+        bossSound = Tone("Boss defeated", 400, 1200, .45f);
+        MakeWorkshopAudio();
+        experienceCrystalMesh = CreateExperienceCrystal();
+        ShowMenu();
+        if (smokeTesting) StartCoroutine(SmokeTest());
+    }
+
+    private static AudioClip Tone(string label, float low, float high, float seconds)
+    {
+        const int sampleRate = 22050;
+        int samples = Mathf.RoundToInt(sampleRate * seconds);
+        var data = new float[samples];
+        float angle = 0f;
+        for (int i = 0; i < data.Length; i++)
+        {
+            float t = i / (float)samples;
+            angle += Mathf.Lerp(low, high, t) * Mathf.PI * 2 / sampleRate;
+            data[i] = Mathf.Sin(angle) * Mathf.Min(1f, t * 25f) * (1f - t) * (1f - t) * .45f;
+        }
+        var clip = AudioClip.Create(label, samples, 1, sampleRate, false);
+        clip.SetData(data, 0);
+        return clip;
+    }
+
+    private void Sound(AudioClip clip)
+    {
+        if (audioEnabled) audioSource.PlayOneShot(clip);
+    }
+
+    private void MakeArena()
+    {
+        var cameraObject = new GameObject("Cavern camera");
+        view = cameraObject.AddComponent<Camera>();
+        cameraObject.AddComponent<AudioListener>();
+        view.transform.SetPositionAndRotation(CameraOffset, Quaternion.Euler(50f, 0f, 0f));
+        view.orthographic = true;
+        view.clearFlags = CameraClearFlags.SolidColor;
+        view.backgroundColor = Ink;
+        view.farClipPlane = 95;
+        RenderSettings.ambientLight = new Color(.49f, .59f, .73f);
+
+        var light = new GameObject("Mine lights").AddComponent<Light>();
+        light.type = LightType.Directional;
+        light.color = new Color(.84f, .9f, 1f);
+        light.intensity = 1.3f;
+        light.shadows = LightShadows.Soft;
+        light.shadowStrength = .52f;
+        QualitySettings.shadows = ShadowQuality.All;
+        QualitySettings.shadowDistance = 52f;
+        light.transform.rotation = Quaternion.Euler(53, -35, 0);
+        var rim = new GameObject("Warm bounce").AddComponent<Light>();
+        rim.type = LightType.Directional;
+        rim.color = new Color(1f, .62f, .38f);
+        rim.intensity = .53f;
+        rim.transform.rotation = Quaternion.Euler(44, 140, 0);
+
+        view.orthographicSize = 9.9f;
+        SetTerrainTheme(chapter);
+    }
+
+    private void SetTerrainTheme(int theme)
+    {
+        if (terrainTheme == theme) return;
+        terrainTheme = theme;
+        Color floor = theme < Chapters.Length ? Chapters[theme].Floor : new Color(.14f, .20f, .29f);
+        floorMaterials = new[] { Paint(floor * .77f), Paint(floor * .86f), Paint(floor * .94f), Paint(floor), Paint(floor * 1.07f), Paint(floor * 1.14f) };
+        foreach (Transform chunk in terrain.Values) RetireMineChunk(chunk);
+        terrain.Clear();
+        terrainRadius = 0;
+        RefreshTerrain(Vector3.zero);
+    }
+
+    private Vector2Int ChunkAt(Vector3 position)
+    {
+        return new Vector2Int(Mathf.FloorToInt(position.x / ChunkSide + .5f),
+            Mathf.FloorToInt(position.z / ChunkSide + .5f));
+    }
+
+    private void RefreshTerrain(Vector3 position)
+    {
+        Vector2Int center = ChunkAt(position);
+        int radius = Mathf.Max(1, Mathf.CeilToInt(view.orthographicSize * view.aspect / ChunkSide));
+        if (center == terrainCenter && radius == terrainRadius) return;
+        terrainCenter = center;
+        terrainRadius = radius;
+
+        foreach (var pair in terrain)
+            if (Mathf.Abs(pair.Key.x - center.x) > radius || Mathf.Abs(pair.Key.y - center.y) > radius)
+                retiredChunks.Add(pair.Key);
+        foreach (Vector2Int key in retiredChunks)
+        {
+            RetireMineChunk(terrain[key]);
+            terrain.Remove(key);
+        }
+        retiredChunks.Clear();
+
+        for (int z = center.y - radius; z <= center.y + radius; z++)
+        for (int x = center.x - radius; x <= center.x + radius; x++)
+        {
+            Vector2Int key = new(x, z);
+            if (!terrain.ContainsKey(key)) terrain.Add(key, CreateChunk(key));
+        }
+    }
+
+    private Transform CreateChunk(Vector2Int key)
+    {
+        var chunk = new GameObject($"Mine section {key.x}, {key.y}").transform;
+        chunk.SetParent(world, false);
+        chunk.position = new Vector3(key.x * ChunkSide, 0, key.y * ChunkSide);
+        BuildMineTerrain(chunk, key);
+        return chunk;
+    }
+
+    private void FollowPlayer(float dt)
+    {
+        Vector3 target = actor.position + CameraOffset;
+        view.transform.position = Vector3.Lerp(view.transform.position, target, 1f - Mathf.Exp(-10 * dt));
+        RefreshTerrain(view.transform.position - CameraOffset);
+    }
+
+    private Material Paint(Color color)
+    {
+        if (materials.TryGetValue(color, out Material cached)) return cached;
+        var material = new Material(propShader ? propShader : Shader.Find("Standard")) { color = color };
+        if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", .21f);
+        materials.Add(color, material);
+        return material;
+    }
+
+    private Transform Shape(string name, PrimitiveType type, Vector3 pos, Vector3 scale, Color color, Transform parent)
+    {
+        var obj = GameObject.CreatePrimitive(type);
+        obj.name = name;
+        obj.transform.SetParent(parent, false);
+        obj.transform.localPosition = pos;
+        obj.transform.localScale = scale;
+        obj.GetComponent<Renderer>().sharedMaterial = Paint(color);
+        if (obj.TryGetComponent<Collider>(out var collider)) Destroy(collider);
+        return obj.transform;
+    }
+
+    private Transform Rock(Vector3 pos, float size, Transform parent, Color color)
+    {
+        var rock = Shape("Facet", PrimitiveType.Cube, pos + Vector3.up * size * .27f,
+            new(size * .72f, size * .68f, size * .64f), color, parent);
+        rock.localRotation = Quaternion.Euler(25, Random.Range(0, 180), 31);
+        return rock;
+    }
+
+    private Transform SpawnModel(GameObject prefab, Vector3 position, float height, Transform parent, Color fallback, bool human)
+    {
+        Transform root = new GameObject(prefab ? prefab.name : human ? "Miner" : "Crystal").transform;
+        root.SetParent(parent, false);
+        root.localPosition = position;
+        if (!prefab)
+        {
+            if (human)
+            {
+                Shape("Suit", PrimitiveType.Cube, new(0, height * .38f, 0), new(height * .47f, height * .45f, height * .34f), fallback, root);
+                Shape("Helmet", PrimitiveType.Sphere, new(0, height * .73f, 0), Vector3.one * height * .56f, fallback, root);
+                Shape("Visor", PrimitiveType.Cube, new(0, height * .72f, height * .22f), new(height * .35f, height * .15f, height * .12f), Ink, root);
+            }
+            else Rock(Vector3.zero, height, root, fallback);
+            return root;
+        }
+
+        GameObject model = Instantiate(prefab, root);
+        var renderers = model.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0) return root;
+        Bounds bounds = renderers[0].bounds;
+        foreach (var renderer in renderers) bounds.Encapsulate(renderer.bounds);
+        float scale = height / Mathf.Max(.01f, bounds.size.y);
+        Vector3 offset = bounds.center - root.position;
+        model.transform.localScale *= scale;
+        model.transform.localPosition -= new Vector3(offset.x, bounds.min.y - root.position.y, offset.z) * scale;
+        return root;
+    }
+
+    private Transform SpawnHero(Vector3 position, float height)
+    {
+        Hero hero = Roster[selection];
+        Transform visual = SpawnModel(heroes[hero.SourceModel], position, height, actor, Accent, true);
+        if (hero.MapsRequired == 0 && !hero.NeedsDeepMedal) return visual;
+
+        var properties = new MaterialPropertyBlock();
+        Color tint = Color.Lerp(Color.white, Accent, .52f);
+        foreach (Renderer renderer in visual.GetComponentsInChildren<Renderer>(true))
+        {
+            Material[] slots = renderer.sharedMaterials;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                Material material = slots[i];
+                if (!material) continue;
+                string property = material.HasProperty("_BaseColor") ? "_BaseColor" : "_Color";
+                if (!material.HasProperty(property)) continue;
+                properties.Clear();
+                properties.SetColor(property, material.GetColor(property) * tint);
+                renderer.SetPropertyBlock(properties, i);
+            }
+        }
+
+        Transform mount = new GameObject("Specialist equipment").transform;
+        mount.SetParent(visual, false);
+        mount.localScale = Vector3.one * height;
+        string jointName = hero.Attack == Attack.Resonance ? "Head" : "Spine2";
+        Transform joint = Array.Find(visual.GetComponentsInChildren<Transform>(), t => t.name == jointName);
+        if (joint) mount.SetParent(joint, true);
+
+        switch (hero.Attack)
+        {
+            case Attack.Pierce:
+                Shape("Sight housing", PrimitiveType.Cube, new(0, .79f, .22f),
+                    new(.43f, .16f, .14f), Ink, mount);
+                Shape("Crystal sights", PrimitiveType.Cube, new(0, .805f, .30f),
+                    new(.36f, .07f, .075f), Accent, mount);
+                break;
+            case Attack.Mine:
+                Shape("Tool belt", PrimitiveType.Cube, new(0, .38f, 0),
+                    new(.55f, .10f, .45f), Ink, mount);
+                for (int i = -1; i <= 1; i += 2)
+                {
+                    Shape("Charge pack", PrimitiveType.Cylinder, new(i * .28f, .46f, .02f),
+                        new(.16f, .15f, .16f), Accent, mount);
+                    Shape("Charge cap", PrimitiveType.Cube, new(i * .28f, .61f, .02f),
+                        new(.13f, .06f, .12f), Ink, mount);
+                }
+                break;
+            case Attack.Resonance:
+                for (int i = -1; i <= 1; i++)
+                {
+                    var shard = Shape("Crown shard", PrimitiveType.Cube,
+                        new(i * .13f, .98f + (i == 0 ? .11f : 0f), .08f),
+                        new(.10f, .18f, .10f), Accent, mount);
+                    shard.localRotation = Quaternion.Euler(0, 45, i * -24);
+                }
+                break;
+        }
+        return visual;
+    }
+
+    private void ShowMenu()
+    {
+        ResetActors();
+        view.transform.position = CameraOffset;
+        SetTerrainTheme(chapter);
+        RefreshTerrain(Vector3.zero);
+        actor = new GameObject("Miner pivot").transform;
+        actorVisual = SpawnHero(new Vector3(5.75f, 0, .75f), 4.1f);
+        actorVisual.rotation = Quaternion.Euler(0, 65, 0);
+        actorMotion = actorVisual.GetComponentInChildren<Animation>();
+        PlayLoop(actorMotion, "idle");
+        phase = Phase.Menu;
+    }
+
+    private void Begin(bool endless = false)
+    {
+        ResetActors();
+        view.transform.position = CameraOffset;
+        SetTerrainTheme(endless ? Chapters.Length : chapter);
+        RefreshTerrain(Vector3.zero);
+        actor = new GameObject("Player").transform;
+        actorVisual = SpawnHero(Vector3.zero, 1.78f);
+        actorVisual.localRotation = Quaternion.Euler(0f, 90f, 0f);
+        Transform marker = MakeCircle(Vector3.zero, Accent);
+        marker.name = "Player marker";
+        marker.SetParent(actor, false);
+        marker.localScale = new Vector3(.56f, 1f, .56f);
+        actorMotion = actorVisual.GetComponentInChildren<Animation>();
+        int source = Roster[selection].SourceModel;
+        if (actorMotion && source < actionClips.Length && actionClips[source]?.clips is AnimationClip[] clips)
+        {
+            foreach (AnimationClip clip in clips)
+                if (clip && !actorMotion.GetClip(clip.name))
+                    actorMotion.AddClip(clip, clip.name);
+        }
+        PlayLoop(actorMotion, "idle");
+        poseLock = 0;
+        maxHp = hp = Roster[selection].Health + (equippedGear == 1 ? 24f : equippedGear == 6 ? 12f : 0f);
+        elapsed = hitFlash = stepClock = 0;
+        weaponTimer = .15f;
+        spawnTimer = .25f;
+        damageMultiplier = equippedGear == 5 ? 1.2f : 1f;
+        attackSpeed = equippedGear == 4 ? 1.18f : equippedGear == 6 ? 1.1f : 1f;
+        collectionRange = equippedGear == 2 ? 4.15f : 2.65f;
+        movementMultiplier = equippedGear == 3 ? 1.12f : 1f;
+        kills = experience = 0;
+        level = 1;
+        nextExperience = 4;
+        nextBossTime = FirstBossTime;
+        bossesDefeated = 0;
+        endlessMode = endless;
+        rescueStep = RescueStep.Signal;
+        rescuedShards = 0;
+        relaysRestored = 0;
+        relayProgress = 0;
+        liftProgress = 0f;
+        recentExperience = 0;
+        experienceDisplayUntil = 0f;
+        ResetRunSkills();
+        if (!endlessMode && (chapter == 1 || chapter == 4)) PlaceRelay();
+        phase = Phase.Playing;
+        SpawnEnemy(0, new(3.5f, 0, 2.3f));
+        SpawnEnemy(0, new(-4.5f, 0, 3f));
+    }
+
+    private static void Remove(Transform root)
+    {
+        if (!root) return;
+        root.gameObject.SetActive(false);
+        Destroy(root.gameObject);
+    }
+
+    private void ResetActors()
+    {
+        Remove(actor);
+        Remove(rescueLift);
+        rescueLift = null;
+        Remove(relay);
+        relay = null;
+        foreach (var e in enemies)
+        {
+            Remove(e.WarningRing);
+            Remove(e.Root);
+        }
+        foreach (var gem in pickups) Remove(gem.Root);
+        foreach (var shot in shots) Remove(shot.Root);
+        foreach (var mine in mines) Remove(mine.Root);
+        foreach (var effect in effects) Remove(effect.Root);
+        enemies.Clear();
+        pickups.Clear();
+        shots.Clear();
+        mines.Clear();
+        effects.Clear();
+    }
+
+    private void Update()
+    {
+        view.orthographicSize = Mathf.Max(9.9f, 14.6f / view.aspect);
+        if (Input.GetKeyDown(KeyCode.M)) audioEnabled = !audioEnabled;
+        if (phase == Phase.Menu)
+        {
+            RefreshTerrain(Vector3.zero);
+            actorVisual.Rotate(0f, 13 * Time.deltaTime, 0f);
+            for (int i = 0; i < Roster.Length; i++)
+                if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) Select(i);
+            for (int i = 0; i < Chapters.Length; i++)
+                if (Input.GetKeyDown((KeyCode)((int)KeyCode.F1 + i))) SelectChapter(i);
+            if (Input.GetKeyDown(KeyCode.Return)) phase = Phase.Briefing;
+            if (EndlessUnlocked && Input.GetKeyDown(KeyCode.E)) Begin(true);
+            if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.R)) phase = Phase.Loadout;
+            if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.T)) phase = Phase.Skills;
+            return;
+        }
+        if (phase == Phase.Skills)
+        {
+            if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Escape)) phase = Phase.Menu;
+            return;
+        }
+        if (phase == Phase.Loadout)
+        {
+            if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.Escape)) phase = Phase.Menu;
+            return;
+        }
+        if (phase == Phase.Briefing)
+        {
+            if (Input.GetKeyDown(KeyCode.Return)) Begin();
+            if (Input.GetKeyDown(KeyCode.Escape)) phase = Phase.Menu;
+            return;
+        }
+        if (phase == Phase.Upgrade)
+        {
+            for (int i = 0; i < 3; i++)
+                if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) ChooseUpgrade(i);
+            return;
+        }
+        if (phase == Phase.Defeat)
+        {
+            if (Input.GetKeyDown(KeyCode.Return)) Begin(endlessMode);
+            if (Input.GetKeyDown(KeyCode.Escape)) ShowMenu();
+            return;
+        }
+        if (phase == Phase.RescueComplete)
+        {
+            if (Input.GetKeyDown(KeyCode.Return)) NextAfterEnding();
+            if (chapter == Chapters.Length - 1 && Input.GetKeyDown(KeyCode.E)) Begin(true);
+            return;
+        }
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            phase = phase == Phase.Playing ? Phase.Paused : Phase.Playing;
+            return;
+        }
+        if (phase != Phase.Playing) return;
+
+        Vector3 movement = Vector3.zero;
+        if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) movement.z += 1;
+        if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) movement.z -= 1;
+        if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) movement.x += 1;
+        if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) movement.x -= 1;
+        Tick(Time.deltaTime, movement.normalized);
+    }
+
+    private void Tick(float dt, Vector3 movement)
+    {
+        elapsed += dt;
+        hitFlash = Mathf.Max(0, hitFlash - dt);
+        if (movement.sqrMagnitude > .01f)
+        {
+            float boost = elapsed < overdriveUntil ? 1.25f : 1f;
+            actor.position = MoveAroundProps(actor.position, movement * (Roster[selection].Speed * movementMultiplier * boost * dt), .33f);
+            actor.rotation = Quaternion.LookRotation(movement);
+            stepClock += dt * 15f;
+        }
+        else stepClock += dt * 3f;
+        bool moving = movement.sqrMagnitude > .01f;
+        poseLock -= dt;
+        if (actorMotion)
+        {
+            if (poseLock <= 0) PlayLoop(actorMotion, moving ? "run" : "idle");
+        }
+        else
+        {
+            actorVisual.localPosition = Vector3.up * (Mathf.Abs(Mathf.Sin(stepClock)) * (moving ? .075f : .025f));
+            actorVisual.localRotation = Quaternion.Euler(0, 90f, Mathf.Sin(stepClock) * (moving ? 4f : 0f));
+        }
+
+        FollowPlayer(dt);
+        if (!endlessMode && AdvanceRescue(dt)) return;
+        RemoveDistantEnemies();
+        if (endlessMode && elapsed >= nextBossTime && enemies.Find(e => e.Kind == 2) == null)
+        {
+            nextBossTime = elapsed + BossInterval;
+            SpawnEnemy(2, OffscreenEntry());
+        }
+        spawnTimer -= dt;
+        if (spawnTimer <= 0 && enemies.Count < 54)
+        {
+            int difficulty = endlessMode ? 3 : chapter;
+            spawnTimer = .30f + (.95f - difficulty * .13f) / (1f + elapsed / 75f);
+            float wispChance = Mathf.Min(.6f, .24f + difficulty * .105f + elapsed / 650f);
+            SpawnEnemy(ChooseEnemyKind(difficulty, wispChance), OffscreenEntry());
+        }
+        weaponTimer -= dt;
+        if (weaponTimer <= 0)
+        {
+            float distance = Roster[selection].Attack switch { Attack.Pulse => 3.4f, Attack.Pierce => 14f, Attack.Mine => 8f, _ => 12f };
+            Enemy target = Nearest(actor.position, distance);
+            if (target != null)
+            {
+                Fire(target);
+                float boost = elapsed < overdriveUntil ? 1.4f : 1f;
+                weaponTimer = Roster[selection].Interval / (attackSpeed * boost);
+            }
+        }
+        UpdateSkills();
+        MoveShots(dt);
+        MoveMines(dt);
+        MoveEnemies(dt);
+        if (phase != Phase.Playing) return;
+        MovePickups(dt);
+        MoveEffects(dt);
+    }
+
+    private bool AdvanceRescue(float dt)
+    {
+        if (rescueStep == RescueStep.Signal)
+        {
+            bool ready = chapter switch
+            {
+                0 => ChargeRescueGenerator(dt),
+                1 or 4 => UpdateRelay(dt),
+                2 => elapsed >= SealHoldTime,
+                _ => kills >= WorkshopKillGoal
+            };
+            if (ready)
+            {
+                rescueStep = RescueStep.Guardian;
+                SpawnEnemy(2, FindObjectiveSpace(actor.position + Vector3.forward * 9f));
+            }
+        }
+        if (rescueStep != RescueStep.Lift) return false;
+        if ((actor.position - rescueLift.position).sqrMagnitude > 1.85f * 1.85f)
+        {
+            if (liftProgress > 0f && chapter == 0) SetProgressRing(rescueLift, 0f);
+            liftProgress = 0f;
+            return false;
+        }
+        if (chapter == 0)
+        {
+            liftProgress += dt;
+            SetProgressRing(rescueLift, liftProgress / RescueCallTime);
+            if (liftProgress < RescueCallTime) return false;
+        }
+
+        if (clearedChapters <= chapter)
+        {
+            clearedChapters = chapter + 1;
+            if (!smokeTesting)
+            {
+                PlayerPrefs.SetInt(CampaignKey, clearedChapters);
+                PlayerPrefs.Save();
+            }
+        }
+        PlayAction(actorMotion, "jump");
+        Sound(bossSound);
+        phase = Phase.RescueComplete;
+        return true;
+    }
+
+    private bool ChargeRescueGenerator(float dt)
+    {
+        if (rescuedShards < RescueShardGoal) return false;
+        if (relaysRestored > 0) return true;
+        if (!relay) PlaceRelay();
+        return UpdateRelay(dt);
+    }
+
+    private void PlaceRelay()
+    {
+        relay = MakeCircle(FindObjectiveSpace(SignalLocations[relaysRestored]), new(.27f, .36f, .42f));
+        relay.name = $"Relay {relaysRestored + 1}";
+        relay.localScale = new Vector3(1.8f, 1f, 1.8f);
+        Shape("Relay post", PrimitiveType.Cylinder, new(0, .62f, 0), new(.48f, .62f, .48f), Ink, relay);
+        relayCore = Shape("Relay beacon", PrimitiveType.Sphere, new(0, 1.35f, 0), Vector3.one * .46f, Iron, relay);
+    }
+
+    private bool UpdateRelay(float dt)
+    {
+        if (!relay) return true;
+        if ((actor.position - relay.position).sqrMagnitude > 1.8f * 1.8f)
+        {
+            relayProgress = 0f;
+            UpdateRelayVisual(0f);
+            return false;
+        }
+        relayProgress += dt;
+        UpdateRelayVisual(relayProgress / SignalHoldTime);
+        if (relayProgress < SignalHoldTime) return false;
+
+        Sound(upgradeSound);
+        Ring(relay.position, 2.35f, Mint);
+        Remove(relay);
+        relay = null;
+        relayProgress = 0f;
+        relaysRestored++;
+        if (relaysRestored == SignalLocations.Length) return true;
+        PlaceRelay();
+        return false;
+    }
+
+    private void UpdateRelayVisual(float progress)
+    {
+        progress = Mathf.Clamp01(progress);
+        SetProgressRing(relay, progress);
+        relayCore.GetComponent<Renderer>().sharedMaterial = Paint(progress > 0f ? Mint : Iron);
+        relayCore.localScale = Vector3.one * (.46f + progress * .24f);
+    }
+
+    private void SetProgressRing(Transform ring, float progress)
+    {
+        Material ready = Paint(Mint);
+        Material inactive = Paint(new(.27f, .36f, .42f));
+        int lit = Mathf.CeilToInt(Mathf.Clamp01(progress) * 24);
+        for (int i = 0; i < 24; i++)
+            ring.GetChild(i).GetComponent<Renderer>().sharedMaterial = i < lit ? ready : inactive;
+    }
+
+    private bool IsChapterAvailable(int index) => index >= 0 && index < Chapters.Length && index <= clearedChapters;
+
+    private bool IsGearAvailable(int index)
+    {
+        if (index < 0 || index >= Gear.Length) return false;
+        return index == Gear.Length - 1 ? deepGearUnlocked : index <= clearedChapters;
+    }
+
+    private void EquipGear(int index)
+    {
+        if (!IsGearAvailable(index)) return;
+        equippedGear = index;
+        if (smokeTesting) return;
+        PlayerPrefs.SetInt(EquippedGearKey, index);
+        PlayerPrefs.Save();
+    }
+
+    private void SelectChapter(int index)
+    {
+        if (!IsChapterAvailable(index) || index == chapter) return;
+        chapter = index;
+        ShowMenu();
+    }
+
+    private void NextAfterEnding()
+    {
+        if (chapter + 1 < Chapters.Length)
+        {
+            SelectChapter(chapter + 1);
+            phase = Phase.Briefing;
+            return;
+        }
+        ShowMenu();
+    }
+
+    private void OpenRescueLift()
+    {
+        rescueStep = RescueStep.Lift;
+        float travel = chapter == 0 ? 22f : 9f;
+        Vector3 location = FindObjectiveSpace(actor.position + Vector3.forward * travel);
+        rescueLift = MakeCircle(location, chapter == 0 ? new(.27f, .36f, .42f) : Mint);
+        rescueLift.name = "Rescue lift";
+        rescueLift.localScale = new Vector3(1.85f, 1f, 1.85f);
+        Shape("Lift platform", PrimitiveType.Cylinder, new(0, .025f, 0),
+            new(1.62f, .025f, 1.62f), new(.17f, .33f, .36f), rescueLift);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Shape("Lift guide", PrimitiveType.Cube, new(side * .81f, .72f, 0),
+                new(.12f, 1.44f, .22f), Ink, rescueLift);
+            Shape("Guide light", PrimitiveType.Sphere, new(side * .81f, 1.49f, 0),
+                Vector3.one * .26f, Mint, rescueLift);
+        }
+    }
+
+    private Vector3 OffscreenEntry()
+    {
+        float angle = Random.Range(0f, Mathf.PI * 2);
+        Vector3 direction = new(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+        float halfWidth = view.orthographicSize * view.aspect;
+        float halfDepth = view.orthographicSize / Mathf.Sin(50f * Mathf.Deg2Rad);
+        float distance = Mathf.Min(halfWidth / Mathf.Max(.01f, Mathf.Abs(direction.x)),
+            halfDepth / Mathf.Max(.01f, Mathf.Abs(direction.z))) + Random.Range(1.4f, 3.8f);
+        Vector3 position = view.transform.position - CameraOffset + direction * distance;
+        position.y = 0;
+        return position;
+    }
+
+    private void RemoveDistantEnemies()
+    {
+        float limit = Mathf.Max(42f, view.orthographicSize * view.aspect + 16f);
+        for (int i = enemies.Count - 1; i >= 0; i--)
+        {
+            var enemy = enemies[i];
+            if ((enemy.Root.position - actor.position).sqrMagnitude <= limit * limit) continue;
+            Remove(enemy.WarningRing);
+            if (enemy.Kind == 2)
+            {
+                enemy.Root.position = OffscreenEntry();
+                enemy.Windup = 0;
+                continue;
+            }
+            Remove(enemy.Root);
+            enemies.RemoveAt(i);
+        }
+    }
+
+    private void SpawnEnemy(int kind, Vector3 position)
+    {
+        if (kind is RammerKind or SentinelKind)
+        {
+            SpawnWorkshopEnemy(kind, position);
+            return;
+        }
+        bool boss = kind == 2;
+        var root = new GameObject(boss ? "Crystal Golem" : kind == 1 ? "Wisp" : "Mite").transform;
+        root.position = position;
+        float health = boss
+            ? (endlessMode ? 225 + bossesDefeated * 72 : 165 + chapter * 25 + bossesDefeated * 30)
+            : (kind == 1 ? 29 : 22) + Mathf.Floor(elapsed / 24f) * 3;
+        float size = boss ? 1.1f : .41f;
+        GameObject[] variants = kind == 0 ? miteVariants : wispVariants;
+        GameObject prefab = !boss && variants.Length > 0 && Random.value < .62f
+            ? variants[Random.Range(0, variants.Length)]
+            : enemyModels[kind];
+        Transform visual = SpawnModel(prefab, Vector3.zero, boss ? 3.1f : kind == 1 ? .92f : .79f, root,
+            boss ? Warning : kind == 1 ? new Color(.63f,.40f,.94f) : new Color(.92f,.43f,.44f), false);
+        Animation motion = visual.GetComponentInChildren<Animation>();
+        PlayLoop(motion, "walk");
+        enemies.Add(new Enemy
+        {
+            Root = root, Visual = visual, Motion = motion, SlamCooldown = 3.4f,
+            Kind = kind, Size = size, Health = health, MaxHealth = health,
+            Speed = (boss ? 1.55f : kind == 1 ? 3.05f : 1.93f) + Mathf.Min(2.8f, elapsed / 205f)
+        });
+    }
+
+    private Enemy Nearest(Vector3 from, float range, HashSet<Enemy> visited = null)
+    {
+        Enemy chosen = null;
+        float best = range * range;
+        foreach (var enemy in enemies)
+        {
+            if (visited != null && visited.Contains(enemy)) continue;
+            float distance = (from - enemy.Root.position).sqrMagnitude;
+            if (distance >= best) continue;
+            best = distance;
+            chosen = enemy;
+        }
+        return chosen;
+    }
+
+    private void Fire(Enemy target)
+    {
+        bool closeAttack = Roster[selection].Attack is Attack.Pulse or Attack.Burst or Attack.Mine;
+        if (poseLock <= 0 && PlayAction(actorMotion, closeAttack ? "slash" : "shoot"))
+            poseLock = .19f;
+        Vector3 direction = (target.Root.position - actor.position).normalized;
+        switch (Roster[selection].Attack)
+        {
+            case Attack.Bolt: Shoot(direction, 17f); break;
+            case Attack.Fan:
+                for (int angle = -13; angle <= 13; angle += 13) Shoot(Quaternion.Euler(0, angle, 0) * direction, 13f);
+                break;
+            case Attack.Pulse: AreaHit(actor.position, 3.5f, 38f, Accent); break;
+            case Attack.Chain:
+                var visited = new HashSet<Enemy>();
+                Vector3 origin = actor.position;
+                for (int i = 0; i < 3 && target != null; i++)
+                {
+                    Vector3 point = target.Root.position;
+                    Beam(origin, point, Accent);
+                    visited.Add(target);
+                    Hurt(target, 28f - i * 4f);
+                    origin = point;
+                    target = Nearest(origin, 4.0f, visited);
+                }
+                break;
+            case Attack.Burst: Shoot(direction, 32f, true); break;
+            case Attack.Pierce: Pierce(direction.sqrMagnitude > .01f ? direction : actor.forward); break;
+            case Attack.Mine: PlaceMine(target.Root.position); break;
+            case Attack.Resonance:
+                Vector3 center = target.Root.position;
+                Beam(actor.position, center, Accent);
+                AreaHit(center, 2.85f, 26f, Accent);
+                for (int i = 0; i < enemies.Count; i++)
+                    if ((enemies[i].Root.position - center).sqrMagnitude < 2.85f * 2.85f)
+                        enemies[i].SlowTime = 1.1f;
+                PixelBurst(center, Accent, 8, .65f);
+                break;
+        }
+    }
+
+    private void Pierce(Vector3 direction)
+    {
+        const float reach = 14.6f;
+        Vector3 origin = actor.position;
+        var hits = new List<(Enemy Enemy, float Distance)>();
+        foreach (Enemy enemy in enemies)
+        {
+            Vector3 offset = enemy.Root.position - origin;
+            float distance = Vector3.Dot(offset, direction);
+            float width = enemy.Size + .21f;
+            if (distance >= 0f && distance <= reach && (offset - direction * distance).sqrMagnitude <= width * width)
+                hits.Add((enemy, distance));
+        }
+        hits.Sort((left, right) => left.Distance.CompareTo(right.Distance));
+        Beam(origin, origin + direction * reach, Accent);
+        for (int i = 0; i < Mathf.Min(4, hits.Count); i++)
+        {
+            Enemy victim = hits[i].Enemy;
+            PixelBurst(victim.Root.position, Accent, 4, .38f);
+            Hurt(victim, 30f);
+        }
+    }
+
+    private void PlaceMine(Vector3 target)
+    {
+        Vector3 position = actor.position + Vector3.ClampMagnitude(target - actor.position, 3.25f);
+        var root = new GameObject("Workshop mine").transform;
+        root.position = position;
+        Shape("Mine casing", PrimitiveType.Cylinder, new(0, .085f, 0),
+            new(.70f, .085f, .70f), Ink, root);
+        var lamp = Shape("Arming light", PrimitiveType.Cube, new(0, .19f, 0),
+            Vector3.one * .19f, Accent, root);
+        mines.Add(new Mine { Root = root, Light = lamp });
+    }
+
+    private void MoveMines(float dt)
+    {
+        for (int i = mines.Count - 1; i >= 0; i--)
+        {
+            Mine mine = mines[i];
+            mine.Age += dt;
+            if (mine.Age < .37f) continue;
+            mine.Light.localRotation = Quaternion.Euler(0, mine.Age * 190f, 0);
+            Vector3 center = mine.Root.position;
+            if (mine.Age < 5f && Nearest(center, 1.55f) == null) continue;
+            AreaHit(center, 2.65f, 45f, Accent);
+            PixelBurst(center, Accent, 12, 1.25f);
+            Remove(mine.Root);
+            mines.RemoveAt(i);
+        }
+    }
+
+    private void Shoot(Vector3 direction, float damage, bool burst = false)
+    {
+        var root = Shape("Projectile", PrimitiveType.Sphere, actor.position + direction * .35f + Vector3.up * .48f,
+            Vector3.one * (burst ? .40f : .26f), Accent, null);
+        shots.Add(new Projectile { Root = root, Direction = direction, Life = .85f, Hit = damage, Explosive = burst });
+    }
+
+    private void MoveShots(float dt)
+    {
+        for (int i = shots.Count - 1; i >= 0; i--)
+        {
+            var shot = shots[i];
+            shot.Life -= dt;
+            Vector3 start = shot.Root.position;
+            Vector3 move = shot.Direction * 17f * dt;
+            shot.Root.position += move;
+            Enemy impact = null;
+            float nearest = float.PositiveInfinity;
+            foreach (var e in enemies)
+            {
+                Vector3 delta = e.Root.position - start;
+                delta.y = 0;
+                float fraction = Mathf.Clamp01(Vector3.Dot(delta, move) / Mathf.Max(.001f, move.sqrMagnitude));
+                float range = e.Size + .34f;
+                if ((delta - move * fraction).sqrMagnitude < range * range && delta.sqrMagnitude < nearest)
+                { impact = e; nearest = delta.sqrMagnitude; }
+            }
+            if (impact != null)
+            {
+                if (shot.Explosive) AreaHit(impact.Root.position, 2.15f, shot.Hit, Accent);
+                else Hurt(impact, shot.Hit);
+            }
+            if (shot.Life > 0 && impact == null) continue;
+            Remove(shot.Root);
+            shots.RemoveAt(i);
+        }
+    }
+
+    private void AreaHit(Vector3 center, float range, float damage, Color color)
+    {
+        Ring(center, range, color);
+        for (int i = enemies.Count - 1; i >= 0; i--)
+            if ((enemies[i].Root.position - center).sqrMagnitude < range * range) Hurt(enemies[i], damage);
+    }
+
+    private void Hurt(Enemy enemy, float damage)
+    {
+        enemy.Health -= damage * damageMultiplier;
+        enemy.Visual.localScale = Vector3.one * .91f;
+        if (enemy.Health > 0) return;
+        kills++;
+        Vector3 origin = enemy.Root.position;
+        Spark(origin, enemy.Kind == 2 ? Gold : Mint);
+        DropExperience(origin, enemy.Kind == 2 ? 8 : enemy.Kind >= RammerKind ? 3 : enemy.Kind == 1 ? 2 : 1);
+        Remove(enemy.WarningRing);
+        enemy.WarningRing = null;
+        if (enemy.Kind == 2)
+        {
+            bossesDefeated++;
+            Sound(bossSound);
+            if (PlayAction(enemy.Motion, "fall")) Destroy(enemy.Root.gameObject, .9f);
+            else Remove(enemy.Root);
+        }
+        else Remove(enemy.Root);
+        enemies.Remove(enemy);
+        if (enemy.Kind != 2) return;
+        if (endlessMode && bossesDefeated >= DeepBossGoal && !deepGearUnlocked)
+        {
+            deepGearUnlocked = true;
+            if (!smokeTesting)
+            {
+                PlayerPrefs.SetInt(DeepGearKey, 1);
+                PlayerPrefs.Save();
+            }
+        }
+        if (!endlessMode && rescueStep == RescueStep.Guardian)
+        {
+            if (bossesDefeated >= GuardianGoal) OpenRescueLift();
+            else SpawnEnemy(2, actor.position + Vector3.forward * 10f);
+        }
+    }
+
+    private void MoveEnemies(float dt)
+    {
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            Enemy enemy = enemies[i];
+            Vector3 pull = actor.position - enemy.Root.position;
+            if (enemy.Kind == 2 && UpdateBossSlam(enemy, pull, dt)) continue;
+            if (enemy.Kind is RammerKind or SentinelKind && UpdateWorkshopEnemy(enemy, pull, dt))
+            {
+                if (phase == Phase.Defeat) return;
+                continue;
+            }
+            Vector3 direction = pull.normalized;
+            for (int j = 0; j < enemies.Count; j++)
+            {
+                if (i == j) continue;
+                Vector3 away = enemy.Root.position - enemies[j].Root.position;
+                float limit = enemy.Size + enemies[j].Size;
+                float d = away.sqrMagnitude;
+                if (d > .0001f && d < limit * limit) direction += away.normalized * .55f * (1f - Mathf.Sqrt(d) / limit);
+            }
+
+            enemy.SlowTime = Mathf.Max(0f, enemy.SlowTime - dt);
+            float speed = enemy.Speed * (enemy.SlowTime > 0f ? .58f : 1f);
+            enemy.Root.position = MoveAroundProps(enemy.Root.position,
+                Vector3.ClampMagnitude(direction, 1.1f) * speed * dt, enemy.Size * .68f);
+            if (pull.sqrMagnitude > .005f) enemy.Root.rotation = Quaternion.LookRotation(pull);
+            enemy.Step += dt * (enemy.Kind == 2 ? 8 : 13);
+            if (enemy.Motion) PlayLoop(enemy.Motion, "walk");
+            else
+            {
+                enemy.Visual.localPosition = Vector3.up * (Mathf.Abs(Mathf.Sin(enemy.Step)) * .095f + (enemy.Kind == 1 ? .13f : 0f));
+                enemy.Visual.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(enemy.Step) * 6f);
+            }
+            enemy.Visual.localScale = Vector3.Lerp(enemy.Visual.localScale, Vector3.one, dt * 13);
+            enemy.AttackCooldown -= dt;
+            float contact = enemy.Size + .45f;
+            if (pull.sqrMagnitude > contact * contact || enemy.AttackCooldown > 0 || hitFlash > .09f) continue;
+            enemy.AttackCooldown = .72f;
+            DamagePlayer(enemy.Kind == 2 ? 23 : enemy.Kind == 1 ? 13 : 10);
+            if (phase == Phase.Defeat) return;
+        }
+    }
+
+    private bool UpdateBossSlam(Enemy enemy, Vector3 pull, float dt)
+    {
+        enemy.SlamCooldown -= dt;
+        if (enemy.Windup > 0)
+        {
+            enemy.Windup -= dt;
+            if (enemy.Windup > 0) return true;
+            Remove(enemy.WarningRing);
+            Ring(enemy.SlamTarget, 2.35f, Warning);
+            if ((actor.position - enemy.SlamTarget).sqrMagnitude < 2.35f * 2.35f)
+                DamagePlayer(29f);
+            return true;
+        }
+        if (enemy.SlamCooldown > 0 || pull.sqrMagnitude > 7f * 7f) return false;
+        enemy.SlamCooldown = 4.3f;
+        enemy.Windup = .83f;
+        enemy.SlamTarget = actor.position;
+        enemy.WarningRing = MakeCircle(enemy.SlamTarget, Warning);
+        Sound(bossWarningSound);
+        enemy.WarningRing.localScale = new Vector3(2.35f, 1, 2.35f);
+        PlayAction(enemy.Motion, "slash");
+        return true;
+    }
+
+    private void DamagePlayer(float amount)
+    {
+        if (hitFlash > .09f || phase != Phase.Playing) return;
+        if (elapsed < shieldUntil && shieldCharge > 0f)
+        {
+            float blocked = Mathf.Min(amount, shieldCharge);
+            shieldCharge -= blocked;
+            amount -= blocked;
+            PixelBurst(actor.position, Mint, 7, .8f);
+            if (amount <= 0f)
+            {
+                hitFlash = .13f;
+                return;
+            }
+        }
+        hp = Mathf.Max(0, hp - amount);
+        hitFlash = .32f;
+        Sound(hitSound);
+        if (hp > 0)
+        {
+            if (PlayAction(actorMotion, "hurt")) poseLock = .36f;
+            return;
+        }
+        PlayAction(actorMotion, "fall");
+        phase = Phase.Defeat;
+    }
+
+    private static bool PlayAction(Animation animation, string name)
+    {
+        if (!animation || !animation.GetClip(name)) return false;
+        animation[name].wrapMode = WrapMode.ClampForever;
+        animation.CrossFade(name, .075f);
+        return true;
+    }
+
+    private static void PlayLoop(Animation animation, string name)
+    {
+        if (!animation || !animation.GetClip(name) || animation.IsPlaying(name)) return;
+        animation[name].wrapMode = WrapMode.Loop;
+        animation.CrossFade(name, .12f);
+    }
+
+    private void MovePickups(float dt)
+    {
+        for (int i = pickups.Count - 1; i >= 0; i--)
+        {
+            Pickup gem = pickups[i];
+            gem.Age += dt;
+            if ((gem.Root.position - actor.position).sqrMagnitude > 64f * 64f)
+            {
+                Remove(gem.Root);
+                pickups.RemoveAt(i);
+                continue;
+            }
+            gem.Spin += dt * (gem.Value >= 3 ? 57f : 88f);
+            Vector3 destination = actor.position + Vector3.up * .3f;
+            float distance = Vector3.Distance(gem.Root.position, destination);
+            gem.Pulling |= distance < collectionRange;
+            if (gem.Pulling)
+                gem.Root.position = Vector3.MoveTowards(gem.Root.position, destination, dt * 12f);
+            float settle = Mathf.Sin(Mathf.PI * Mathf.Clamp01(gem.Age / .42f)) * .49f;
+            gem.Crystal.localPosition = Vector3.up * (settle + Mathf.Sin(gem.Spin * .024f) * .045f);
+            gem.Crystal.localRotation = Quaternion.Euler(12f, gem.Spin, 16f);
+            if (distance > .43f) continue;
+            experience += gem.Value;
+            recentExperience = elapsed < experienceDisplayUntil ? recentExperience + gem.Value : gem.Value;
+            experienceDisplayUntil = elapsed + 1.3f;
+            if (!endlessMode && chapter == 0 && rescueStep == RescueStep.Signal) rescuedShards += gem.Value;
+            Remove(gem.Root);
+            pickups.RemoveAt(i);
+            Sound(collectSound);
+            if (experience < nextExperience) continue;
+            RollSkillUpgrade();
+            phase = Phase.Upgrade;
+            Sound(upgradeSound);
+            return;
+        }
+    }
+
+    private void DropExperience(Vector3 origin, int value)
+    {
+        Color color = value >= 8 ? Gold : value >= 3 ? new(.76f, .54f, 1f) :
+            value == 2 ? new(.39f, .77f, 1f) : Mint;
+        float size = value >= 8 ? .51f : value >= 3 ? .36f : value == 2 ? .28f : .20f;
+        var root = new GameObject("Experience crystal").transform;
+        root.position = origin + Vector3.up * .21f;
+        Transform crystal = Shape("Faceted mineral", PrimitiveType.Sphere, Vector3.zero,
+            new(size * .72f, size * 1.24f, size * .72f), color, root);
+        var mesh = crystal.GetComponent<MeshFilter>();
+        mesh.sharedMesh = experienceCrystalMesh;
+        if (value >= 3)
+        {
+            Transform side = Shape("Mineral facet", PrimitiveType.Sphere, new(size * .53f, -.015f, 0),
+                new(size * .35f, size * .68f, size * .4f), Color.Lerp(color, Text, .29f), crystal);
+            side.GetComponent<MeshFilter>().sharedMesh = experienceCrystalMesh;
+            side.localScale = new Vector3(.45f, .58f, .53f);
+            side.localPosition = new Vector3(.58f, -.14f, 0);
+        }
+        pickups.Add(new Pickup { Root = root, Crystal = crystal, Value = value, Spin = Random.Range(0f, 360f) });
+    }
+
+    private static Mesh CreateExperienceCrystal()
+    {
+        Vector3[] points = { Vector3.up * .66f, Vector3.down * .56f,
+            new(.48f, 0f, 0f), new(0f, 0f, .48f), new(-.48f, 0f, 0f), new(0f, 0f, -.48f) };
+        var vertices = new List<Vector3>(24);
+        for (int i = 0; i < 4; i++)
+        {
+            Vector3 edge = points[2 + i];
+            Vector3 next = points[2 + (i + 1) % 4];
+            vertices.Add(points[0]); vertices.Add(next); vertices.Add(edge);
+            vertices.Add(points[1]); vertices.Add(edge); vertices.Add(next);
+        }
+        var triangles = new int[vertices.Count];
+        for (int i = 0; i < triangles.Length; i++) triangles[i] = i;
+        var mesh = new Mesh { name = "Faceted experience crystal", vertices = vertices.ToArray(), triangles = triangles };
+        mesh.RecalculateNormals();
+        return mesh;
+    }
+
+    private void ChooseUpgrade(int choice)
+    {
+        if (phase != Phase.Upgrade) return;
+        switch (choice)
+        {
+            case 0: damageMultiplier *= 1.30f; break;
+            case 1:
+                if (skillUpgradeOffer >= 0) ApplySkillUpgrade(skillUpgradeOffer);
+                else attackSpeed *= 1.23f;
+                break;
+            case 2: hp = Mathf.Min(maxHp, hp + maxHp * .40f); collectionRange += .65f; break;
+        }
+        experience -= nextExperience;
+        level++;
+        nextExperience += 3;
+        phase = Phase.Playing;
+    }
+
+    private void Ring(Vector3 position, float radius, Color color)
+    {
+        var root = MakeCircle(position, color);
+        effects.Add(new Effect { Root = root, Life = .28f, MaxLife = .28f, Radius = radius, Ring = true });
+    }
+
+    private Transform MakeCircle(Vector3 position, Color color)
+    {
+        var root = new GameObject("Shockwave").transform;
+        root.position = position;
+        const int segments = 24;
+        for (int i = 0; i < segments; i++)
+        {
+            float angle = i * 2 * Mathf.PI / segments;
+            var shard = Shape("Arc", PrimitiveType.Cube, new(Mathf.Sin(angle), .055f, Mathf.Cos(angle)),
+                new(.20f, .05f, .065f), color, root);
+            shard.localRotation = Quaternion.Euler(0, i * 360f / segments, 0);
+        }
+        return root;
+    }
+
+    private void Spark(Vector3 position, Color color)
+    {
+        var root = new GameObject("Hit shards").transform;
+        root.position = position;
+        for (int i = 0; i < 5; i++)
+        {
+            float angle = i * 72 * Mathf.Deg2Rad;
+            Rock(new Vector3(Mathf.Sin(angle), .7f, Mathf.Cos(angle)) * .33f, .22f, root, color);
+        }
+        effects.Add(new Effect { Root = root, Life = .2f, MaxLife = .2f, Radius = 2f, Ring = true });
+    }
+
+    private void PixelBurst(Vector3 position, Color color, int count, float spread)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            float angle = i * (Mathf.PI * 2f / count);
+            Vector3 outward = new(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+            float size = .095f + (i % 3) * .048f;
+            Transform chip = Shape("Pixel spark", PrimitiveType.Cube,
+                position + outward * (.24f * spread) + Vector3.up * .55f,
+                new(size, size, .04f), i % 3 == 0 ? Color.Lerp(color, Color.white, .72f) : color, null);
+            chip.rotation = view.transform.rotation;
+            float life = .14f + (i % 3) * .05f;
+            effects.Add(new Effect
+            {
+                Root = chip, Life = life, MaxLife = life,
+                Drift = outward * (spread * 2.9f) + Vector3.up * (.35f + i % 3 * .35f)
+            });
+        }
+    }
+
+    private void Beam(Vector3 from, Vector3 to, Color color)
+    {
+        Vector3 delta = to - from;
+        var root = Shape("Lightning", PrimitiveType.Cube, (from + to) / 2 + Vector3.up * .55f,
+            new(.12f, .08f, Mathf.Max(.08f, delta.magnitude)), color, null);
+        if (delta.sqrMagnitude > .001f) root.rotation = Quaternion.LookRotation(delta);
+        effects.Add(new Effect { Root = root, Life = .115f, MaxLife = .115f });
+    }
+
+    private void MoveEffects(float dt)
+    {
+        for (int i = effects.Count - 1; i >= 0; i--)
+        {
+            var effect = effects[i];
+            effect.Life -= dt;
+            effect.Root.position += effect.Drift * dt;
+            if (effect.Ring)
+            {
+                float t = 1 - effect.Life / effect.MaxLife;
+                float radius = Mathf.Lerp(.28f, effect.Radius, Mathf.Clamp01(t * 1.6f));
+                effect.Root.localScale = new Vector3(radius, 1f, radius);
+            }
+            if (effect.Life > 0) continue;
+            Remove(effect.Root);
+            effects.RemoveAt(i);
+        }
+    }
+
+    private bool IsHeroAvailable(int index)
+    {
+        if (index < 0 || index >= Roster.Length) return false;
+        Hero hero = Roster[index];
+        return clearedChapters >= hero.MapsRequired && (!hero.NeedsDeepMedal || deepGearUnlocked);
+    }
+
+    private void Select(int i)
+    {
+        if (!IsHeroAvailable(i)) return;
+        selection = i;
+        ShowMenu();
+    }
+
+    private void OnGUI()
+    {
+        float scale = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
+        float offsetX = (Screen.width - 1280f * scale) / 2f;
+        float offsetY = (Screen.height - 720f * scale) / 2f;
+        GUI.matrix = Matrix4x4.TRS(new Vector3(offsetX, offsetY, 0), Quaternion.identity, Vector3.one * scale);
+        if (phase == Phase.Menu) { DrawMenu(); return; }
+        if (phase == Phase.Loadout) { DrawLoadout(); return; }
+        if (phase == Phase.Skills) { DrawSkillLoadout(); return; }
+        if (phase == Phase.Briefing) { DrawBriefing(); return; }
+        if (phase == Phase.RescueComplete) { DrawRescueEnding(); return; }
+
+        if (hitFlash > 0) Fill(new(0, 0, 1280, 720), new(1f, .28f, .18f, hitFlash * .36f));
+        DrawHud();
+        if (!endlessMode) DrawRescueObjective(scale, offsetX, offsetY);
+        if (phase == Phase.Upgrade) DrawUpgrades();
+        if (phase == Phase.Paused)
+        {
+            Panel("일시 정지", "준비되면 다시 광산으로 돌아가세요.");
+            if (Button(new(444, 364, 192, 52), "계속하기", Mint, Ink)) phase = Phase.Playing;
+            if (Button(new(644, 364, 192, 52), "캐릭터 선택", new(.19f,.24f,.33f), Text)) ShowMenu();
+        }
+        if (phase == Phase.Defeat)
+        {
+            Panel("탐험 종료", $"생존 {Mathf.FloorToInt(elapsed)}초    처치 {kills}    골렘 {bossesDefeated}    레벨 {level}");
+            if (Button(new(444, 364, 192, 52), "다시 도전", Mint, Ink)) Begin(endlessMode);
+            if (Button(new(644, 364, 192, 52), "캐릭터 선택", new(.19f,.24f,.33f), Text)) ShowMenu();
+        }
+    }
+
+    private void DrawMenu()
+    {
+        Fill(new(0,0,690,720), new(.032f,.049f,.076f,.96f));
+        Fill(new(690,0,1,720), new(.31f,.47f,.50f,.55f));
+        Label(new(62,53,575,35), "CRYSTAL SURVIVOR", 24, Mint, true);
+        Label(new(58,85,590,104), "수정 광산", 78, Text, true);
+        Label(new(62,196,606,32), "광산의 다섯 구역을 차례로 조사하세요.", 22, Muted);
+        for (int i = 0; i < Roster.Length; i++)
+        {
+            Hero h = Roster[i];
+            bool available = IsHeroAvailable(i);
+            bool selected = selection == i;
+            Rect row = new(62, 244 + i * 39, 562, 34);
+            Color background = selected ? h.Color : new Color(.10f,.14f,.21f);
+            Color foreground = selected ? Ink : available ? Text : Muted;
+            if (available)
+            {
+                if (Button(row, "", background, foreground)) Select(i);
+            }
+            else Fill(row, background);
+            Label(new(row.x + 13, row.y, 28, row.height), (i + 1).ToString(), 14,
+                selected ? Ink : available ? h.Color : Muted, true);
+            Label(new(row.x + 48, row.y, 163, row.height), h.Name, 18, foreground, true);
+            Label(new(row.x + 221, row.y, 171, row.height), h.Power, 16, foreground);
+            if (!available)
+            {
+                string requirement = h.NeedsDeepMedal ? "무한 모드 골렘 3마리" : $"{h.MapsRequired}맵 클리어";
+                Label(new(row.x + 386, row.y, 163, row.height), requirement, 14, Muted, false, TextAnchor.MiddleRight);
+            }
+        }
+        if (Button(new(62, 565, 250, 59), "스토리 시작   Enter", Mint, Ink)) phase = Phase.Briefing;
+        Label(new(331, 565, 296, 59), "WASD / 방향키 이동", 18, Muted);
+        if (EndlessUnlocked)
+        {
+            if (Button(new(62, 638, 250, 44), "무한 생존   E", new(.19f,.24f,.33f), Text)) Begin(true);
+        }
+        else Label(new(62, 638, 265, 44), "5맵 클리어 후 무한 생존 해금", 16, Muted);
+        if (Button(new(330, 638, 133, 44), "장비   R", new(.19f,.24f,.33f), Text))
+            phase = Phase.Loadout;
+        if (Button(new(471, 638, 145, 44), "공용 스킬   T", new(.19f,.24f,.33f), Text))
+            phase = Phase.Skills;
+        Fill(new(744, 384, 480, 302), new(.035f,.055f,.09f,.94f));
+        Label(new(766, 400, 436, 35), Roster[selection].Power, 27, Accent, true);
+        Label(new(766, 436, 436, 27), Roster[selection].Description, 17, Text);
+        Label(new(766, 468, 436, 22), "스토리 맵 선택", 16, Mint, true);
+        for (int i = 0; i < Chapters.Length; i++)
+        {
+            bool available = IsChapterAvailable(i);
+            Rect row = new(766, 495 + i * 36, 436, 32);
+            var background = i == chapter ? new Color(.18f,.33f,.35f) : new Color(.11f,.16f,.23f);
+            if (available)
+            {
+                if (Button(row, "", background, Text)) SelectChapter(i);
+            }
+            else Fill(row, background);
+            Label(new(row.x + 15, row.y, 304, row.height), $"{i + 1}맵  {Chapters[i].Map}",
+                19, available ? Text : Muted, i == chapter);
+            string status = i < clearedChapters ? "클리어" : available ? $"F{i + 1}" : "잠김";
+            Label(new(row.x + 318, row.y, 103, row.height), status, 15, available ? Mint : Muted,
+                false, TextAnchor.MiddleRight);
+        }
+    }
+
+    private void DrawLoadout()
+    {
+        Fill(new(0, 0, 1280, 720), new(.018f,.027f,.049f,.86f));
+        Fill(new(213, 70, 854, 580), new(.06f,.104f,.15f));
+        Label(new(248, 96, 784, 52), "탐사 장비", 38, Text, true);
+        Label(new(250, 154, 784, 29), "출발할 때 장비 한 개를 가져갈 수 있습니다.", 18, Muted);
+        for (int i = 0; i < Gear.Length; i++)
+        {
+            bool available = IsGearAvailable(i);
+            bool equipped = equippedGear == i;
+            var item = Gear[i];
+            Rect row = new(250, 198 + i * 53, 780, 46);
+            Color background = equipped ? new(.19f, .33f, .36f) : new(.10f, .15f, .23f);
+            if (available)
+            {
+                if (Button(row, "", background, Text)) EquipGear(i);
+            }
+            else Fill(row, background);
+            Label(new(row.x + 14, row.y, 198, row.height), item.Name, 18, available ? Text : Muted, true);
+            Label(new(row.x + 215, row.y, 280, row.height), item.Bonus, 16, Muted);
+            string status = equipped ? "장착 중" : available ? "장착 가능" : item.Requirement;
+            Label(new(row.x + 488, row.y, 277, row.height), status, 15, available ? Mint : Muted,
+                false, TextAnchor.MiddleRight);
+        }
+        if (Button(new(250, 582, 177, 44), "돌아가기   R", Mint, Ink)) phase = Phase.Menu;
+    }
+
+    private void DrawBriefing()
+    {
+        Fill(new(0, 0, 1280, 720), new(.018f,.027f,.049f,.84f));
+        Fill(new(260, 168, 760, 379), new(.06f,.104f,.15f));
+        Label(new(302, 192, 676, 34), $"{chapter + 1}맵  {CurrentChapter.Map}   ·   관제 무전", 19, Mint, true);
+        Label(new(300, 224, 680, 66), CurrentChapter.Title, 46, Text, true);
+        Label(new(302, 304, 676, 48), CurrentChapter.Opening, 22, Text, wrap: true);
+        Label(new(302, 360, 676, 58), CurrentChapter.Reply, 21, Muted, wrap: true);
+        if (Button(new(302, 454, 250, 56), "갱도 진입   Enter", Mint, Ink)) Begin();
+        if (Button(new(570, 454, 160, 56), "돌아가기", new(.19f,.24f,.33f), Text)) phase = Phase.Menu;
+    }
+
+    private void DrawRescueObjective(float scale, float offsetX, float offsetY)
+    {
+        string preparation = chapter switch
+        {
+            0 => relay ? "비상 발전기 가동" : $"비상 전원용 수정   {Mathf.Min(rescuedShards, RescueShardGoal)}/{RescueShardGoal}",
+            1 => $"중계기 복구   {relaysRestored}/{RelayLocations.Length}",
+            2 => $"봉쇄 장치 충전   {Mathf.CeilToInt(Mathf.Max(0, SealHoldTime - elapsed))}초",
+            3 => $"공방의 적 처치   {Mathf.Min(kills, WorkshopKillGoal)}/{WorkshopKillGoal}",
+            _ => $"균열 안정화   {relaysRestored}/{RiftLocations.Length}"
+        };
+        string destination = chapter switch
+        {
+            0 => "구조 승강기", 1 => "배수로 출구", 2 => "임시 봉쇄 장치",
+            3 => "채굴기 차단기", _ => "최종 봉쇄 장치"
+        };
+        string goal = rescueStep switch
+        {
+            RescueStep.Signal => preparation,
+            RescueStep.Guardian => $"수정 골렘 처치   {bossesDefeated}/{GuardianGoal}",
+            _ => liftProgress > 0f ? "승강기 호출 중" : $"{destination}까지   {Mathf.CeilToInt(Vector3.Distance(actor.position, rescueLift.position))}m"
+        };
+        string radio = rescueStep switch
+        {
+            RescueStep.Signal when chapter == 0 && relay => "발전기 원 안에 머물러 비상 전원을 켜세요.",
+            RescueStep.Signal when chapter == 0 => "적이 떨어뜨린 수정을 모아 발전기를 찾으세요.",
+            RescueStep.Signal when chapter == 1 => "관제소  |  중계기 표시 안에서 잠시 버티세요.",
+            RescueStep.Signal when chapter == 2 => "관제소  |  충전이 끝날 때까지 버티세요.",
+            RescueStep.Signal when chapter == 3 => "관제소  |  채굴기 주변을 확보하세요.",
+            RescueStep.Signal => "관제소  |  표시 안에서 각 균열을 안정화하세요.",
+            RescueStep.Guardian => "관제소  |  골렘이 깨어났습니다.",
+            RescueStep.Lift when chapter == 0 => "승강기 원 안에서 구조 승강기를 호출하세요.",
+            RescueStep.Lift when chapter == 1 => "관제소  |  배수로가 열렸습니다. 아래층으로 가세요.",
+            RescueStep.Lift when chapter == 3 => "관제소  |  차단기까지 가서 채굴기를 멈추세요.",
+            _ => "관제소  |  장치까지 가서 수정 심장을 봉쇄하세요."
+        };
+        Fill(new(26, 598, 380, 96), new(.029f,.045f,.073f,.93f));
+        Fill(new(26, 598, 4, 96), Mint);
+        Label(new(44, 604, 340, 23), $"{CurrentChapter.Map}   ·   단계 {(int)rescueStep + 1}/3", 14, Mint, true);
+        Label(new(44, 627, 340, 32), goal, 22, Text, true);
+        Label(new(44, 660, 340, 24), radio, 14, Muted);
+
+        Transform target = rescueStep == RescueStep.Lift ? rescueLift : relay;
+        if (!target) return;
+        Vector3 screen = view.WorldToScreenPoint(target.position + Vector3.up * 1.6f);
+        float rawX = (screen.x - offsetX) / scale;
+        float rawY = (Screen.height - screen.y - offsetY) / scale;
+        float x = Mathf.Clamp(rawX, 88, 1190);
+        float y = Mathf.Clamp(rawY, 124, 575);
+        Rect marker = new(x - 81, y - 13, 162, 27);
+        Fill(marker, Ink);
+        string markerTitle = chapter == 0 ? "비상 발전기" : chapter == 4 ? $"균열 {relaysRestored + 1}" : $"중계기 {relaysRestored + 1}";
+        string arrow = rawX < x ? "◀ " : rawX > x ? "▶ " : rawY < y ? "▲ " : rawY > y ? "▼ " : "";
+        int meters = Mathf.CeilToInt(Vector3.Distance(actor.position, target.position));
+        Label(marker, $"{arrow}{(relay ? markerTitle : destination)}   {meters}m", 14, relay ? Gold : Mint, true, TextAnchor.MiddleCenter);
+    }
+
+    private void DrawRescueEnding()
+    {
+        Fill(new(0, 0, 1280, 720), new(.018f,.027f,.049f,.84f));
+        Fill(new(292, 174, 696, 371), new(.06f,.104f,.15f));
+        bool final = chapter == Chapters.Length - 1;
+        Label(new(332, 202, 616, 32), $"{chapter + 1}맵  {CurrentChapter.Map}   ·   작전 종료", 19, Mint, true);
+        Label(new(330, 236, 620, 66), final ? "광산 봉쇄 완료" : CurrentChapter.Title, 42, Text, true);
+        Label(new(332, 307, 616, 46), CurrentChapter.Ending, 20, Text, wrap: true);
+        Label(new(332, 356, 616, 54), CurrentChapter.Closing, 20, Muted, wrap: true);
+        string reward = chapter switch
+        {
+            1 => $"{Gear[chapter + 1].Name} · 수정 사수",
+            3 => $"{Gear[chapter + 1].Name} · 공방 공병",
+            _ => final ? $"{Gear[chapter + 1].Name} · 심층 무한 생존" : Gear[chapter + 1].Name
+        };
+        Label(new(332, 411, 616, 23), $"클리어 보상   {reward} · 공용 스킬 {(final ? 1 : 2)}종", 16, Mint, true);
+        if (final)
+        {
+            if (Button(new(332, 435, 266, 54), "심층 무한 생존   E", Mint, Ink)) Begin(true);
+            if (Button(new(614, 435, 242, 54), "맵 선택   Enter", new(.19f,.24f,.33f), Text)) ShowMenu();
+        }
+        else
+        {
+            if (Button(new(332, 435, 266, 54), $"다음 맵   Enter", Mint, Ink)) NextAfterEnding();
+            if (Button(new(614, 435, 242, 54), "맵 선택", new(.19f,.24f,.33f), Text)) ShowMenu();
+        }
+    }
+
+    private void DrawHud()
+    {
+        Fill(new(26,24,304,92), new(.029f,.045f,.073f,.93f));
+        Fill(new(26,24,4,92), Accent);
+        Label(new(43,31,190,28), Roster[selection].Name, 20, Text, true);
+        Label(new(236,31,76,28), $"Lv. {level}", 16, Accent, true, TextAnchor.MiddleRight);
+        Bar(new(43,63,269,18), hp / maxHp, new(.73f,.23f,.24f));
+        Label(new(50,62,254,19), $"{Mathf.CeilToInt(hp)} / {Mathf.CeilToInt(maxHp)}", 12, Text);
+        Bar(new(43,99,269,5), experience / (float)nextExperience, Mint);
+        string gained = elapsed < experienceDisplayUntil ? $"   +{recentExperience}" : "";
+        Label(new(43,80,269,20), $"경험치  {experience}/{nextExperience}{gained}", 12, gained.Length > 0 ? Mint : Muted);
+
+        int seconds = Mathf.FloorToInt(elapsed);
+        int wave = seconds / 30 + 1;
+        Fill(new(557,24,166,68), new(.029f,.045f,.073f,.93f));
+        Label(new(559,25,162,42), $"{seconds / 60:00}:{seconds % 60:00}", 33, Text, true, TextAnchor.MiddleCenter);
+        Label(new(559,66,162,18), endlessMode ? $"웨이브 {wave}" : $"{chapter + 1}맵", 12, Muted, false, TextAnchor.MiddleCenter);
+        Fill(new(1022,24,232,48), new(.029f,.045f,.073f,.93f));
+        Label(new(1034,24,208,48), $"처치 {kills}    ·    ESC 일시 정지", 15, Text, true);
+        DrawSkillHud();
+        if (endlessMode)
+        {
+            Rect reward = new(26, 652, 314, 45);
+            Fill(reward, Ink);
+            string progress = deepGearUnlocked ? "훈장 · 감시자 · 심층 역전 해금" : $"심층 보상  ·  골렘 {bossesDefeated}/{DeepBossGoal}";
+            Label(new(40, 652, 285, 45), progress, 17, Mint, true);
+        }
+
+        Enemy boss = enemies.Find(e => e.Kind == 2);
+        if (boss == null) return;
+        Fill(new(450,645,380,53), Ink);
+        Label(new(450,649,380,23), "수정 골렘", 16, Warning, true, TextAnchor.MiddleCenter);
+        Bar(new(470,680,340,8), boss.Health / boss.MaxHealth, Warning);
+    }
+
+    private void DrawUpgrades()
+    {
+        Fill(new(0,0,1280,720), new(.018f,.027f,.049f,.8f));
+        Label(new(240,176,800,68), $"레벨 {level + 1}", 52, Text, true, TextAnchor.MiddleCenter);
+        Label(new(240,246,800,38), "이번 탐험에서 사용할 강화 하나를 고르세요.", 19, Muted, false, TextAnchor.MiddleCenter);
+        string[] names = { "공격력 +30%", "공격 빈도 +23%", "회복 및 흡수" };
+        string[] details = { "자동 공격의 피해량 증가", "다음 공격이 더 빨라짐", "체력 40% 회복 · 수정 흡수 범위 증가" };
+        string skillLabel = null;
+        if (skillUpgradeOffer >= 0)
+        {
+            var skill = SkillCatalog[skillUpgradeOffer];
+            int rank = runSkillRanks[skillUpgradeOffer];
+            names[1] = skill.Name;
+            details[1] = rank == 0 ? skill.Effect : "재사용 대기시간을 줄입니다.";
+            skillLabel = rank == 0 ? "새 자동 스킬" : $"스킬 강화    Lv. {rank + 1}";
+        }
+        for (int i = 0; i < 3; i++)
+        {
+            Rect box = new(148 + i * 332, 313, 320, 162);
+            bool skill = i == 1 && skillLabel != null;
+            Color background = skill ? new(.22f, .18f, .10f) : new(.10f, .16f, .23f);
+            if (Button(box, "", background, Text)) ChooseUpgrade(i);
+            Fill(new(box.x, box.y, box.width, 3), skill ? Gold : Mint);
+            Label(new(box.x + 18, box.y + 13, 270, 26), $"{i + 1}     {(skill ? skillLabel : "능력 강화")}", 15, skill ? Gold : Mint, true);
+            Label(new(box.x + 18, box.y + 45, 280, 36), names[i], 27, Text, true);
+            Label(new(box.x + 18, box.y + 87, 282, 57), details[i], 16, Muted, wrap: true);
+        }
+    }
+
+    private void Panel(string title, string body)
+    {
+        Fill(new(0,0,1280,720), new(.018f,.027f,.049f,.79f));
+        Fill(new(414,225,452,227), new(.06f,.104f,.15f));
+        Label(new(426,242,428,66), title, 42, Text, true, TextAnchor.MiddleCenter);
+        Label(new(426,304,428,38), body, 18, Muted, false, TextAnchor.MiddleCenter);
+    }
+
+    private static void Fill(Rect rect, Color color)
+    {
+        Color previous = GUI.color;
+        GUI.color = color;
+        GUI.DrawTexture(rect, Texture2D.whiteTexture);
+        GUI.color = previous;
+    }
+
+    private static void Bar(Rect rect, float ratio, Color color)
+    {
+        Fill(rect, new(.21f,.27f,.35f));
+        rect.width *= Mathf.Clamp01(ratio);
+        Fill(rect, color);
+    }
+
+    private void Label(Rect rect, string label, int size, Color color, bool strong = false, TextAnchor anchor = TextAnchor.MiddleLeft, bool wrap = false)
+    {
+        var style = new GUIStyle(GUI.skin.label)
+        {
+            font = uiFont,
+            fontSize = size,
+            alignment = anchor,
+            wordWrap = wrap,
+            fontStyle = strong ? FontStyle.Bold : FontStyle.Normal
+        };
+        style.normal.textColor = color;
+        GUI.Label(rect, label, style);
+    }
+
+    private bool Button(Rect rect, string label, Color background, Color foreground)
+    {
+        bool hover = rect.Contains(Event.current.mousePosition);
+        Fill(rect, hover ? Color.Lerp(background, Text, .15f) : background);
+        var style = new GUIStyle(GUIStyle.none)
+        {
+            font = uiFont,
+            fontSize = 20,
+            alignment = TextAnchor.MiddleCenter,
+            fontStyle = FontStyle.Bold
+        };
+        style.normal.textColor = foreground;
+        style.hover.textColor = foreground;
+        style.active.textColor = foreground;
+        return GUI.Button(rect, label, style);
+    }
+
+    private void SavePreview(string file)
+    {
+        const int width = 1280, height = 720;
+        var target = RenderTexture.GetTemporary(width, height, 24);
+        var previous = RenderTexture.active;
+        var previousTarget = view.targetTexture;
+        var texture = new Texture2D(width, height, TextureFormat.RGB24, false);
+        try
+        {
+            view.targetTexture = target;
+            view.Render();
+            RenderTexture.active = target;
+            texture.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+            string folder = System.IO.Path.GetDirectoryName(Application.dataPath);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, file), texture.EncodeToPNG());
+        }
+        finally
+        {
+            view.targetTexture = previousTarget;
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(target);
+            Destroy(texture);
+        }
+    }
+
+    private System.Collections.IEnumerator SmokeTest()
+    {
+        yield return null;
+        clearedChapters = 0;
+        chapter = 0;
+        equippedGear = 0;
+        legacyEndless = false;
+        deepGearUnlocked = false;
+        equippedSkills[0] = equippedSkills[1] = -1;
+        selection = 0;
+        ShowMenu();
+        bool capture = Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-capture") >= 0;
+        if (capture)
+        {
+            yield return new WaitForEndOfFrame();
+            SavePreview("CrystalSurvivor-menu.png");
+            Begin();
+            for (int i = 0; i < 7; i++)
+            {
+                float angle = i * .82f;
+                SpawnEnemy(i % 2, new Vector3(Mathf.Sin(angle) * 7.6f, 0, Mathf.Cos(angle) * 5.7f));
+            }
+            SpawnEnemy(2, new(0, 0, 6.5f));
+            yield return new WaitForSecondsRealtime(.35f);
+            yield return new WaitForEndOfFrame();
+            SavePreview("CrystalSurvivor-preview.png");
+        }
+        try
+        {
+            if (!IsChapterAvailable(0) || IsChapterAvailable(1) || EndlessUnlocked || !IsGearAvailable(0) || IsGearAvailable(1))
+                throw new Exception("Fresh campaign lock state failed");
+            if (!IsHeroAvailable(4) || IsHeroAvailable(5) || IsHeroAvailable(6) || IsHeroAvailable(7))
+                throw new Exception("Fresh character locks failed");
+            if (!IsSkillAvailable(0) || !IsSkillAvailable(1) || IsSkillAvailable(2) || IsSkillAvailable(11))
+                throw new Exception("Fresh skill locks failed");
+            Select(5);
+            if (selection != 0) throw new Exception("A locked character could be selected");
+            SelectChapter(4);
+            EquipGear(6);
+            if (chapter != 0 || equippedGear != 0) throw new Exception("Locked map or gear selection failed");
+            for (int i = 0; i < Roster.Length; i++)
+            {
+                if (!IsHeroAvailable(i)) continue;
+                Select(i);
+                Begin();
+                if (!actorVisual || hp != Roster[i].Health) throw new Exception("Character selection failed");
+                if (!actorMotion || !actorMotion.GetClip("idle") || !actorMotion.GetClip("run") || !actorMotion.GetClip("hurt"))
+                    throw new Exception("Tripo animation import failed for " + Roster[i].Name);
+                if (!actorMotion.IsPlaying("idle")) throw new Exception("Idle animation failed for " + Roster[i].Name);
+                weaponTimer = 1;
+                Tick(.1f, Vector3.right);
+                if (actor.position.x <= 0) throw new Exception("Movement failed");
+                if (Vector3.Dot(actorVisual.TransformDirection(Vector3.left), Vector3.right) < .99f)
+                    throw new Exception("The imported model did not face the movement direction");
+                if (!actorMotion.IsPlaying("run")) throw new Exception("Run animation failed for " + Roster[i].Name);
+                if (shots.Count == 0 && effects.Count == 0)
+                {
+                    var close = enemies[0];
+                    close.Root.position = actor.position + Vector3.right * 1.5f;
+                    weaponTimer = 0;
+                    Tick(.01f, Vector3.zero);
+                }
+                if (shots.Count == 0 && effects.Count == 0) throw new Exception("Auto attack failed");
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                SpawnEnemy(0, actor.position);
+                Hurt(enemies[^1], 1000);
+            }
+            MovePickups(.1f);
+            if (phase != Phase.Upgrade) throw new Exception("Experience upgrade failed");
+            if (skillUpgradeOffer < 0 || skillUpgradeOffer >= 4)
+                throw new Exception("First-run level-up had no skill offer");
+            int firstOffer = skillUpgradeOffer;
+            ChooseUpgrade(1);
+            if (runSkillRanks[firstOffer] != 1 || phase != Phase.Playing)
+                throw new Exception("The level-up skill was not learned");
+            experience = nextExperience;
+            phase = Phase.Upgrade;
+            ChooseUpgrade(0);
+            if (phase != Phase.Playing || level != 3 || damageMultiplier <= 1) throw new Exception("Upgrade selection failed");
+            Begin();
+            var initialSections = terrain.Count;
+            spawnTimer = 1000;
+            for (int i = 0; i < 26; i++) Tick(.5f, new Vector3(-1, 0, 1).normalized);
+            if (actor.position.x >= -42 || actor.position.z <= 42 || !terrain.ContainsKey(ChunkAt(actor.position)))
+                throw new Exception("Unbounded traversal failed");
+            if (terrain.ContainsKey(Vector2Int.zero) || terrain.Count != initialSections ||
+                Vector3.Distance(actor.position + CameraOffset, view.transform.position) > 1f)
+                throw new Exception("Terrain streaming or camera following failed");
+
+            ShowMenu();
+            phase = Phase.Briefing;
+            Begin();
+            elapsed = FirstBossTime + 1;
+            Tick(.01f, Vector3.zero);
+            if (rescueStep != RescueStep.Signal || enemies.Exists(e => e.Kind == 2))
+                throw new Exception("Story boss spawned before the power was restored");
+            for (int i = 0; i < RescueShardGoal; i++)
+            {
+                SpawnEnemy(0, actor.position);
+                Hurt(enemies[^1], 1000);
+                MovePickups(.01f);
+                if (phase == Phase.Upgrade) ChooseUpgrade(0);
+            }
+            Tick(.01f, Vector3.zero);
+            if (!relay || enemies.Exists(e => e.Kind == 2) || rescueLift)
+                throw new Exception("Rescue skipped the generator");
+            actor.position = relay.position;
+            AdvanceRescue(SignalHoldTime);
+            var guardian = enemies.Find(e => e.Kind == 2);
+            if (guardian == null || rescueStep != RescueStep.Guardian)
+                throw new Exception("Story shard progression failed");
+            Hurt(guardian, 1000);
+            if (rescueStep != RescueStep.Lift || !rescueLift || phase != Phase.Playing)
+                throw new Exception("Story lift failed to open");
+            if (capture) SavePreview("CrystalSurvivor-rescue.png");
+            actor.position = rescueLift.position;
+            Tick(.01f, Vector3.zero);
+            if (phase != Phase.Playing || liftProgress <= 0f)
+                throw new Exception("Rescue ended before the lift arrived");
+            AdvanceRescue(RescueCallTime);
+            if (phase != Phase.RescueComplete || !IsChapterAvailable(1) || IsChapterAvailable(2) || EndlessUnlocked ||
+                !IsGearAvailable(1) || IsGearAvailable(2))
+                throw new Exception("First map ending or second map unlock failed");
+            if (!IsSkillAvailable(2) || !IsSkillAvailable(3) || IsSkillAvailable(4))
+                throw new Exception("First map skill rewards failed");
+
+            NextAfterEnding();
+            if (phase != Phase.Briefing || chapter != 1 || terrainTheme != 1)
+                throw new Exception("Second map briefing or terrain failed");
+            EquipGear(1);
+            Begin();
+            if (maxHp != Roster[selection].Health + 24f) throw new Exception("Armor effect failed");
+            actor.position = relay.position;
+            AdvanceRescue(RelayHoldTime / 2f);
+            if (relaysRestored != 0 || relayProgress <= 0f)
+                throw new Exception("Relay charging failed");
+            if (relay.GetChild(0).GetComponent<Renderer>().sharedMaterial != Paint(Mint) ||
+                relay.GetChild(23).GetComponent<Renderer>().sharedMaterial == Paint(Mint))
+                throw new Exception("The relay ring did not display partial progress");
+            if (capture) SavePreview("CrystalSurvivor-relay-progress.png");
+            actor.position = Vector3.zero;
+            AdvanceRescue(.01f);
+            if (relayProgress != 0f) throw new Exception("Relay progress did not reset outside the ring");
+            if (relay.GetChild(0).GetComponent<Renderer>().sharedMaterial == Paint(Mint))
+                throw new Exception("The relay ring did not clear its progress");
+            for (int i = 0; i < RelayLocations.Length; i++)
+            {
+                actor.position = relay.position;
+                AdvanceRescue(RelayHoldTime);
+            }
+            guardian = enemies.Find(e => e.Kind == 2);
+            if (relaysRestored != RelayLocations.Length || rescueStep != RescueStep.Guardian || guardian == null)
+                throw new Exception("Relay objective did not spawn the second map boss");
+            if (capture) SavePreview("CrystalSurvivor-map2.png");
+            Hurt(guardian, 1000);
+            actor.position = rescueLift.position;
+            Tick(.01f, Vector3.zero);
+            if (phase != Phase.RescueComplete || !IsChapterAvailable(2) || EndlessUnlocked)
+                throw new Exception("Second map ending or third map unlock failed");
+            if (!IsHeroAvailable(5) || IsHeroAvailable(6)) throw new Exception("Marksman unlock failed");
+
+            NextAfterEnding();
+            if (phase != Phase.Briefing || chapter != 2 || terrainTheme != 2)
+                throw new Exception("Third map briefing or terrain failed");
+            EquipGear(2);
+            Begin();
+            if (collectionRange != 4.15f) throw new Exception("Magnet effect failed");
+            elapsed = SealHoldTime - .1f;
+            Tick(.01f, Vector3.zero);
+            if (rescueStep != RescueStep.Signal) throw new Exception("Seal finished before its timer");
+            Tick(.1f, Vector3.zero);
+            guardian = enemies.Find(e => e.Kind == 2);
+            if (rescueStep != RescueStep.Guardian || guardian == null)
+                throw new Exception("Seal did not trigger the third map guardian");
+            if (capture) SavePreview("CrystalSurvivor-map3.png");
+            Hurt(guardian, 1000);
+            actor.position = rescueLift.position;
+            Tick(.01f, Vector3.zero);
+            if (phase != Phase.RescueComplete || !IsChapterAvailable(3) || EndlessUnlocked)
+                throw new Exception("Third map ending or fourth map unlock failed");
+
+            NextAfterEnding();
+            if (phase != Phase.Briefing || chapter != 3 || terrainTheme != 3)
+                throw new Exception("Fourth map briefing or terrain failed");
+            EquipGear(3);
+            Begin();
+            if (movementMultiplier != 1.12f) throw new Exception("Boots effect failed");
+            for (int i = 0; i < WorkshopKillGoal - 1; i++)
+            {
+                SpawnEnemy(0, new(12f, 0f, 9f));
+                Hurt(enemies[^1], 1000);
+            }
+            Tick(.01f, Vector3.zero);
+            if (rescueStep != RescueStep.Signal) throw new Exception("Workshop finished before its kill goal");
+            SpawnEnemy(0, new(12f, 0f, 9f));
+            Hurt(enemies[^1], 1000);
+            Tick(.01f, Vector3.zero);
+            guardian = enemies.Find(e => e.Kind == 2);
+            if (guardian == null || rescueStep != RescueStep.Guardian)
+                throw new Exception("Workshop kill goal failed");
+            if (capture) SavePreview("CrystalSurvivor-map4.png");
+            Hurt(guardian, 1000);
+            actor.position = rescueLift.position;
+            Tick(.01f, Vector3.zero);
+            if (phase != Phase.RescueComplete || !IsChapterAvailable(4) || EndlessUnlocked || !IsGearAvailable(4))
+                throw new Exception("Fourth map ending, gear reward or fifth map unlock failed");
+            if (!IsHeroAvailable(6) || IsHeroAvailable(7)) throw new Exception("Engineer unlock failed");
+
+            NextAfterEnding();
+            if (phase != Phase.Briefing || chapter != 4 || terrainTheme != 4)
+                throw new Exception("Fifth map briefing or terrain failed");
+            EquipGear(4);
+            Begin();
+            if (attackSpeed != 1.18f) throw new Exception("Coil effect failed");
+            for (int i = 0; i < RiftLocations.Length; i++)
+            {
+                actor.position = relay.position;
+                AdvanceRescue(RelayHoldTime);
+            }
+            guardian = enemies.Find(e => e.Kind == 2);
+            if (relaysRestored != RiftLocations.Length || rescueStep != RescueStep.Guardian || guardian == null)
+                throw new Exception("Final rift objective failed");
+            if (capture) SavePreview("CrystalSurvivor-map5.png");
+            Hurt(guardian, 1000);
+            guardian = enemies.Find(e => e.Kind == 2);
+            if (guardian == null || bossesDefeated != 1 || rescueLift)
+                throw new Exception("Second guardian did not spawn before extraction");
+            Hurt(guardian, 1000);
+            actor.position = rescueLift.position;
+            Tick(.01f, Vector3.zero);
+            if (phase != Phase.RescueComplete || !EndlessUnlocked || !IsGearAvailable(5) || IsGearAvailable(6))
+                throw new Exception("Final ending, gear reward or endless unlock failed");
+            if (!IsSkillAvailable(10) || IsSkillAvailable(11))
+                throw new Exception("Final map skill rewards failed");
+            ShowMenu();
+            SelectChapter(0);
+            if (chapter != 0 || !EndlessUnlocked) throw new Exception("Earlier map replay or permanent unlock failed");
+
+            EquipGear(5);
+            Begin(true);
+            if (!endlessMode || rescueLift || relay || terrainTheme != Chapters.Length || damageMultiplier != 1.2f)
+                throw new Exception("Endless run did not reset the campaign state");
+            elapsed = FirstBossTime;
+            Tick(.01f, Vector3.zero);
+            var boss = enemies.Find(e => e.Kind == 2);
+            if (boss == null) throw new Exception("Boss spawn failed");
+            Hurt(boss, 1000);
+            int previousEnemies = enemies.Count;
+            elapsed = 91f;
+            spawnTimer = 0;
+            Tick(.01f, Vector3.zero);
+            if (phase != Phase.Playing || enemies.Count <= previousEnemies || bossesDefeated != 1)
+                throw new Exception("Run did not continue after 90 seconds");
+            elapsed = nextBossTime;
+            Tick(.01f, Vector3.zero);
+            boss = enemies.Find(e => e.Kind == 2);
+            if (boss == null) throw new Exception("Recurring boss failed");
+            Hurt(boss, 1000);
+            if (deepGearUnlocked) throw new Exception("Deep gear unlocked before the third endless boss");
+            elapsed = nextBossTime;
+            Tick(.01f, Vector3.zero);
+            boss = enemies.Find(e => e.Kind == 2);
+            if (boss == null) throw new Exception("Third endless boss failed to spawn");
+            Hurt(boss, 1000);
+            if (!IsGearAvailable(6) || !IsHeroAvailable(7)) throw new Exception("Deep rewards failed");
+            EquipGear(6);
+            Begin();
+            if (maxHp != Roster[selection].Health + 12f || attackSpeed != 1.1f)
+                throw new Exception("Deep gear effect failed");
+            hp = 1;
+            MoveEnemies(.01f);
+            enemies[0].Root.position = actor.position;
+            MoveEnemies(.01f);
+            if (phase != Phase.Defeat) throw new Exception("Lose condition failed");
+            TestSpecialistCombat(capture);
+            TestCommonSkills();
+            TestWorkshopAssets(capture);
+            Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy warning removal, maps and unlocks");
+            Application.Quit(0);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            Application.Quit(1);
+        }
+    }
+
+    private void TestSpecialistCombat(bool capture)
+    {
+        EquipGear(0);
+        for (int index = 5; index < Roster.Length; index++)
+        {
+            Select(index);
+            Begin();
+            if (selection != index || !actorMotion || !actorMotion.IsPlaying("idle") || !actorMotion.GetClip("shoot") ||
+                !Array.Exists(actorVisual.GetComponentsInChildren<Transform>(), t => t.name == "Specialist equipment"))
+                throw new Exception("Specialist visuals or animations failed");
+            weaponTimer = 1;
+            Tick(.02f, Vector3.right);
+            if (!actorMotion.IsPlaying("run")) throw new Exception("Specialist run failed");
+            var first = enemies[0];
+            var second = enemies[1];
+            Vector3 origin = actor.position;
+            first.Root.position = origin + Vector3.right * 2f;
+            second.Root.position = origin + Vector3.right * 4f;
+            if (index == 7)
+            {
+                SpawnEnemy(1, origin + new Vector3(3f, 0f, 1.25f));
+                second = enemies[^1];
+            }
+            Fire(first);
+            switch (Roster[index].Attack)
+            {
+                case Attack.Pierce:
+                    if (first.Health > 0f || second.Health > 0f) throw new Exception("Piercing hit only one target");
+                    break;
+                case Attack.Mine:
+                    if (mines.Count != 1) throw new Exception("Engineer did not place a mine");
+                    MoveMines(.2f);
+                    if (mines.Count != 1 || first.Health <= 0f) throw new Exception("Mine detonated before arming");
+                    MoveMines(.2f);
+                    if (mines.Count != 0 || first.Health > 0f || second.Health > 0f)
+                        throw new Exception("Mine did not detonate on proximity");
+                    break;
+                case Attack.Resonance:
+                    if (second.Health >= second.MaxHealth || second.SlowTime <= 0f)
+                        throw new Exception("Resonance did not damage and slow a nearby enemy");
+                    break;
+            }
+            if (!effects.Exists(effect => effect.Root.name == "Pixel spark"))
+                throw new Exception("Specialist pixel effect failed");
+            if (capture) SavePreview($"CrystalSurvivor-specialist-{index + 1}.png");
+        }
+    }
+}
