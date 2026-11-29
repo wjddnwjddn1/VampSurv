@@ -225,6 +225,7 @@ public sealed partial class CrystalSurvivor
 
     private void RollOffers()
     {
+        upgradeShownAt = Time.unscaledTime;
         offers.Clear();
         var pool = new List<(Offer Offer, float Weight)>();
         bool weaponRoom = weapons.Count < WeaponLimit;
@@ -495,39 +496,6 @@ public sealed partial class CrystalSurvivor
         {
             Vector2 spread = Random.insideUnitCircle * 1.2f;
             SpawnEnemy(ChooseEnemyKind(difficulty, wispChance), entry + new Vector3(spread.x, 0f, spread.y));
-        }
-    }
-
-    // ---------- HUD bits (temporary until the UI pass) ----------
-
-    private void DrawArsenalHud()
-    {
-        var line = new System.Text.StringBuilder();
-        foreach (Weapon weapon in weapons)
-        {
-            if (line.Length > 0) line.Append("  ");
-            line.Append(weapon.Evolved ? Evolutions[(int)weapon.Attack].Name : WeaponName(weapon.Attack));
-            line.Append(weapon.Evolved ? " ★" : $" {weapon.Level}");
-        }
-        Fill(new(26, 122, 304, 24), new(.029f, .045f, .073f, .85f));
-        Label(new(38, 122, 290, 24), line.ToString(), 12, Text);
-        line.Clear();
-        for (int i = 0; i < passiveRanks.Length; i++)
-        {
-            if (passiveRanks[i] == 0) continue;
-            if (line.Length > 0) line.Append("  ");
-            line.Append(PassiveCatalog[i].Name).Append(' ').Append(passiveRanks[i]);
-        }
-        if (line.Length > 0)
-        {
-            Fill(new(26, 148, 304, 24), new(.029f, .045f, .073f, .85f));
-            Label(new(38, 148, 290, 24), line.ToString(), 12, Muted);
-        }
-        if (toastText != null && Time.unscaledTime < toastUntil)
-        {
-            float alpha = Mathf.Clamp01((toastUntil - Time.unscaledTime) / .4f);
-            Fill(new(440, 104, 400, 40), new(.029f, .045f, .073f, .9f * alpha));
-            Label(new(440, 104, 400, 40), toastText, 18, new Color(Gold.r, Gold.g, Gold.b, alpha), true, TextAnchor.MiddleCenter);
         }
     }
 

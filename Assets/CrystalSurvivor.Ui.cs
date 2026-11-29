@@ -1,0 +1,269 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// Casual UI layer: rounded panels and pills, soft shadows, a top experience bar,
+// an overhead health bar, weapon and passive slots, and animated level-up cards.
+public sealed partial class CrystalSurvivor
+{
+    private static readonly Dictionary<int, GUIStyle> roundStyles = new();
+    private static readonly Color PanelColor = new(.11f, .14f, .22f, .94f);
+    private static readonly Color PanelLightColor = new(.17f, .21f, .31f, .96f);
+    private static readonly Color Shadow = new(0f, 0f, 0f, .32f);
+    private static readonly Color Coral = new(1f, .45f, .47f);
+    private static readonly Color Sky = new(.45f, .78f, 1f);
+    private float guiScale = 1f, guiOffsetX, guiOffsetY;
+    private float upgradeShownAt;
+
+    private static GUIStyle RoundStyle(int radius)
+    {
+        if (roundStyles.TryGetValue(radius, out GUIStyle style) && style.normal.background) return style;
+        int size = radius * 2 + 2;
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            name = $"Rounded {radius}", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear,
+            hideFlags = HideFlags.DontSave
+        };
+        var pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            float cx = Mathf.Clamp(x + .5f, radius, size - radius);
+            float cy = Mathf.Clamp(y + .5f, radius, size - radius);
+            float distance = Mathf.Sqrt((x + .5f - cx) * (x + .5f - cx) + (y + .5f - cy) * (y + .5f - cy));
+            byte alpha = (byte)Mathf.RoundToInt(Mathf.Clamp01(radius - distance + .5f) * 255f);
+            pixels[y * size + x] = new Color32(255, 255, 255, alpha);
+        }
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        style = new GUIStyle { border = new RectOffset(radius, radius, radius, radius) };
+        style.normal.background = texture;
+        roundStyles[radius] = style;
+        return style;
+    }
+
+    private static void RoundFill(Rect rect, Color color, float radius)
+    {
+        if (Event.current.type != EventType.Repaint || rect.width <= 0f || rect.height <= 0f) return;
+        int r = Mathf.Clamp(Mathf.FloorToInt(Mathf.Min(radius, rect.width * .5f, rect.height * .5f)), 0, 24);
+        Color previous = GUI.color, previousBackground = GUI.backgroundColor;
+        GUI.color = color;
+        GUI.backgroundColor = Color.white;
+        if (r < 2) GUI.DrawTexture(rect, Texture2D.whiteTexture);
+        else RoundStyle(r).Draw(rect, GUIContent.none, false, false, false, false);
+        GUI.color = previous;
+        GUI.backgroundColor = previousBackground;
+    }
+
+    private static void Card(Rect rect, Color color, float radius = 16f)
+    {
+        RoundFill(new Rect(rect.x, rect.y + 5f, rect.width, rect.height), Shadow, radius);
+        RoundFill(rect, color, radius);
+    }
+
+    private static Color Fade(Color color, float alpha)
+    {
+        color.a *= alpha;
+        return color;
+    }
+
+    private Vector2 WorldToGui(Vector3 world, out bool visible)
+    {
+        Vector3 screen = view.WorldToScreenPoint(world);
+        visible = screen.z > 0f;
+        return new Vector2((screen.x - guiOffsetX) / guiScale, (Screen.height - screen.y - guiOffsetY) / guiScale);
+    }
+
+    private void DrawCasualHud()
+    {
+        // Experience bar across the top with a level badge.
+        float ratio = Mathf.Clamp01(experience / (float)nextExperience);
+        RoundFill(new Rect(64, 14, 1196, 16), new Color(0f, 0f, 0f, .45f), 8);
+        RoundFill(new Rect(66, 16, 1192 * ratio, 12), Color.Lerp(Mint, Sky, ratio), 6);
+        Card(new Rect(16, 8, 64, 30), Gold, 15);
+        Label(new Rect(16, 8, 64, 30), $"Lv.{level}", 16, Ink, true, TextAnchor.MiddleCenter);
+        if (elapsed < experienceDisplayUntil)
+            Label(new Rect(66 + 1192 * ratio - 40, 30, 80, 20), $"+{recentExperience}", 13, Mint, true, TextAnchor.MiddleCenter);
+
+        // Timer and mode under the bar.
+        int seconds = Mathf.FloorToInt(elapsed);
+        Card(new Rect(565, 42, 150, 46), PanelColor, 23);
+        Label(new Rect(565, 40, 150, 40), $"{seconds / 60:00}:{seconds % 60:00}", 28, Text, true, TextAnchor.MiddleCenter);
+        Label(new Rect(565, 70, 150, 16), endlessMode ? $"웨이브 {seconds / 30 + 1}" : CurrentChapter.Map, 11, Muted, false, TextAnchor.MiddleCenter);
+
+        // Character card with health.
+        Card(new Rect(16, 48, 250, 54), PanelColor, 16);
+        RoundFill(new Rect(26, 58, 34, 34), Accent, 17);
+        Label(new Rect(26, 58, 34, 34), Roster[selection].Name.Substring(0, 1), 17, Ink, true, TextAnchor.MiddleCenter);
+        Label(new Rect(68, 52, 190, 22), Roster[selection].Name, 15, Text, true);
+        RoundFill(new Rect(68, 78, 186, 12), new Color(0f, 0f, 0f, .45f), 6);
+        RoundFill(new Rect(68, 78, 186 * Mathf.Clamp01(hp / maxHp), 12), Coral, 6);
+        Label(new Rect(68, 76, 186, 16), $"{Mathf.CeilToInt(hp)} / {Mathf.CeilToInt(maxHp)}", 10, Text, true, TextAnchor.MiddleCenter);
+
+        // Kill counter and pause hint.
+        Card(new Rect(1120, 42, 140, 34), PanelColor, 17);
+        Label(new Rect(1120, 42, 140, 34), $"처치  {kills}", 15, Text, true, TextAnchor.MiddleCenter);
+        Label(new Rect(1080, 690, 184, 22), "ESC 일시정지  ·  M 소리", 11, Fade(Muted, .8f), false, TextAnchor.MiddleRight);
+
+        DrawOverheadHealth();
+        DrawSkillHud();
+        DrawArsenalHud();
+
+        if (endlessMode)
+        {
+            string progress = deepGearUnlocked ? "훈장 · 감시자 · 심층 역전 해금" : $"심층 보상  ·  골렘 {bossesDefeated}/{DeepBossGoal}";
+            Card(new Rect(16, 650, 300, 40), PanelColor, 20);
+            Label(new Rect(30, 650, 280, 40), progress, 15, Mint, true);
+        }
+
+        Enemy boss = enemies.Find(e => e.Kind == 2);
+        if (boss == null) return;
+        Card(new Rect(390, 96, 500, 44), PanelColor, 22);
+        Label(new Rect(390, 96, 500, 22), "수정 골렘", 13, Warning, true, TextAnchor.MiddleCenter);
+        RoundFill(new Rect(410, 120, 460, 10), new Color(0f, 0f, 0f, .5f), 5);
+        RoundFill(new Rect(410, 120, 460 * Mathf.Clamp01(boss.Health / boss.MaxHealth), 10), Warning, 5);
+    }
+
+    private void DrawOverheadHealth()
+    {
+        if (!actor) return;
+        Vector2 head = WorldToGui(actor.position + Vector3.up * 2.3f, out bool visible);
+        if (!visible) return;
+        Rect track = new(head.x - 30f, head.y - 4f, 60f, 8f);
+        RoundFill(track, new Color(0f, 0f, 0f, .55f), 4);
+        RoundFill(new Rect(track.x + 1, track.y + 1, 58f * Mathf.Clamp01(hp / maxHp), 6f), hitFlash > 0f ? Color.white : Coral, 3);
+    }
+
+    private void DrawSlot(Rect rect, string label, Color color, int level, int maxLevel, bool evolved)
+    {
+        if (evolved) RoundFill(new Rect(rect.x - 3, rect.y - 3, rect.width + 6, rect.height + 6), Gold, 13);
+        Card(rect, PanelLightColor, 11);
+        RoundFill(new Rect(rect.x + 4, rect.y + 4, rect.width - 8, rect.height - 14), Fade(color, .9f), 8);
+        Label(new Rect(rect.x, rect.y + 2, rect.width, rect.height - 12), label, 13, Ink, true, TextAnchor.MiddleCenter);
+        float pip = (rect.width - 10f) / maxLevel;
+        for (int i = 0; i < maxLevel; i++)
+            RoundFill(new Rect(rect.x + 5 + i * pip + 1, rect.y + rect.height - 8, pip - 2, 4), i < level ? Gold : new Color(1f, 1f, 1f, .15f), 2);
+    }
+
+    private void DrawArsenalHud()
+    {
+        for (int i = 0; i < WeaponLimit; i++)
+        {
+            Rect slot = new(16 + i * 52, 112, 46, 46);
+            if (i < weapons.Count)
+            {
+                Weapon weapon = weapons[i];
+                string name = weapon.Evolved ? Evolutions[(int)weapon.Attack].Name : WeaponName(weapon.Attack);
+                DrawSlot(slot, name.Substring(0, Mathf.Min(2, name.Length)), WeaponColor(weapon), weapon.Level, MaxWeaponLevel, weapon.Evolved);
+            }
+            else RoundFill(slot, new Color(1f, 1f, 1f, .07f), 11);
+        }
+        int column = 0;
+        for (int i = 0; i < passiveRanks.Length; i++)
+        {
+            if (passiveRanks[i] == 0) continue;
+            Rect slot = new(16 + column++ * 52, 164, 46, 40);
+            DrawSlot(slot, PassiveCatalog[i].Name.Substring(0, 2), Sky, passiveRanks[i], MaxPassiveLevel, false);
+        }
+        for (; column < PassiveLimit; column++)
+            RoundFill(new Rect(16 + column * 52, 164, 46, 40), new Color(1f, 1f, 1f, .05f), 11);
+
+        if (toastText != null && Time.unscaledTime < toastUntil)
+        {
+            float alpha = Mathf.Clamp01((toastUntil - Time.unscaledTime) / .4f);
+            float pop = Mathf.Clamp01((Time.unscaledTime - (toastUntil - 2.2f)) / .18f);
+            Rect pill = new(440, 150 - (1f - pop) * 14f, 400, 42);
+            Card(pill, Fade(Gold, alpha), 21);
+            Label(pill, toastText, 17, Fade(Ink, alpha), true, TextAnchor.MiddleCenter);
+        }
+    }
+
+    private void DrawSkillChipCasual(int row, string name, float ready, float cooldown, Color accent)
+    {
+        float seconds = Mathf.Max(0f, ready - elapsed);
+        float y = 84 + row * 34;
+        Rect chip = new(1060, y, 200, 28);
+        Card(chip, PanelColor, 14);
+        float progress = 1f - seconds / Mathf.Max(.01f, cooldown);
+        RoundFill(new Rect(chip.x + 3, chip.y + 3, (chip.width - 6) * Mathf.Clamp01(progress), chip.height - 6), Fade(accent, .25f), 11);
+        Label(new Rect(chip.x + 12, y, 130, 28), name, 13, Text, true);
+        Label(new Rect(chip.x + 130, y, 60, 28), seconds > 0f ? $"{Mathf.CeilToInt(seconds)}초" : "준비!", 12,
+            seconds > 0f ? Muted : accent, true, TextAnchor.MiddleRight);
+    }
+
+    private void DrawCasualUpgrades()
+    {
+        float t = Time.unscaledTime - upgradeShownAt;
+        Fill(new Rect(0, 0, 1280, 720), new Color(.03f, .04f, .08f, .72f));
+
+        float bounce = 1f + .18f * Mathf.Exp(-t * 5f) * Mathf.Sin(t * 16f);
+        Matrix4x4 saved = GUI.matrix;
+        GUIUtility.ScaleAroundPivot(Vector2.one * bounce, new Vector2(640, 196) * guiScale + new Vector2(guiOffsetX, guiOffsetY));
+        Label(new Rect(340, 160, 600, 72), "LEVEL UP!", 56, Gold, true, TextAnchor.MiddleCenter);
+        GUI.matrix = saved;
+        Label(new Rect(340, 228, 600, 30), $"레벨 {level + 1}  ·  하나를 골라주세요", 18, Text, false, TextAnchor.MiddleCenter);
+
+        const float width = 300f, gap = 22f, top = 282f, height = 250f;
+        float left = (1280f - (offers.Count * width + (offers.Count - 1) * gap)) / 2f;
+        for (int i = 0; i < offers.Count; i++)
+        {
+            var offer = DescribeOffer(offers[i]);
+            float appear = Mathf.Clamp01((t - i * .07f) / .28f);
+            float ease = 1f - (1f - appear) * (1f - appear) * (1f - appear);
+            Rect hit = new(left + i * (width + gap), top, width, height);
+            bool hover = hit.Contains(Event.current.mousePosition);
+            Rect box = new(hit.x, hit.y + (1f - ease) * 70f - (hover ? 8f : 0f), width, height);
+
+            Card(box, Fade(hover ? PanelLightColor : PanelColor, ease), 22);
+            RoundFill(new Rect(box.x, box.y, box.width, 10), Fade(offer.Color, ease), 5);
+            RoundFill(new Rect(box.x + 20, box.y + 26, Mathf.Min(170, 22 + offer.Tag.Length * 15), 28), Fade(offer.Color, ease), 14);
+            Label(new Rect(box.x + 20, box.y + 26, Mathf.Min(170, 22 + offer.Tag.Length * 15), 28), offer.Tag, 14, Fade(Ink, ease), true, TextAnchor.MiddleCenter);
+            Label(new Rect(box.x + 20, box.y + 66, width - 40, 44), offer.Name, 27, Fade(Text, ease), true);
+            Label(new Rect(box.x + 20, box.y + 112, width - 40, 74), offer.Detail, 16, Fade(Muted, ease), wrap: true);
+            RoundFill(new Rect(box.x + 20, box.y + height - 52, width - 40, 34), Fade(hover ? offer.Color : new Color(1f, 1f, 1f, .08f), ease), 17);
+            Label(new Rect(box.x + 20, box.y + height - 52, width - 40, 34), $"선택  [{i + 1}]", 15, Fade(hover ? Ink : Text, ease), true, TextAnchor.MiddleCenter);
+            if (GUI.Button(hit, GUIContent.none, GUIStyle.none)) ChooseUpgrade(i);
+        }
+        if (rerollsLeft > 0 && Button(new Rect(540, 560, 200, 44), $"다시 뽑기 R  ·  {rerollsLeft}", PanelLightColor, Text))
+            Reroll();
+    }
+
+    // Run the player with --crystal-ui-capture to save screenshots of the main screens (UI included).
+    private System.Collections.IEnumerator CaptureUi()
+    {
+        audioEnabled = false;
+        yield return new WaitForSecondsRealtime(1f);
+        ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-menu.png");
+        yield return new WaitForSecondsRealtime(.5f);
+
+        Begin(true);
+        ApplyOffer(new Offer(OfferKind.NewWeapon, (int)Attack.Pulse));
+        ApplyOffer(new Offer(OfferKind.NewPassive, (int)Passive.Might));
+        ApplyOffer(new Offer(OfferKind.NewPassive, (int)Passive.Lens));
+        ApplySkillUpgrade(2);
+        for (int i = 0; i < 10; i++)
+        {
+            float angle = i * .63f;
+            SpawnEnemy(i % 2, actor.position + new Vector3(Mathf.Sin(angle) * 6f, 0f, Mathf.Cos(angle) * 5f));
+        }
+        SpawnEnemy(2, actor.position + new Vector3(0f, 0f, 7f));
+        experience = 3;
+        ShowToast("보물상자  ·  충격파 무기 Lv.2");
+        yield return new WaitForSecondsRealtime(1.2f);
+        ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-hud.png");
+        yield return new WaitForSecondsRealtime(.5f);
+
+        experience = nextExperience;
+        RollOffers();
+        phase = Phase.Upgrade;
+        yield return new WaitForSecondsRealtime(1f);
+        ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-levelup.png");
+        yield return new WaitForSecondsRealtime(.5f);
+
+        ChooseUpgrade(0);
+        phase = Phase.Paused;
+        yield return new WaitForSecondsRealtime(.6f);
+        ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-pause.png");
+        yield return new WaitForSecondsRealtime(.5f);
+        Application.Quit(0);
+    }
+}

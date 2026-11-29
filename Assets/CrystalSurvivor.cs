@@ -236,6 +236,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         experienceCrystalMesh = CreateExperienceCrystal();
         ShowMenu();
         if (smokeTesting) StartCoroutine(SmokeTest());
+        else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-ui-capture") >= 0) StartCoroutine(CaptureUi());
     }
 
     private static AudioClip Tone(string label, float low, float high, float seconds)
@@ -1412,6 +1413,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         float offsetX = (Screen.width - 1280f * scale) / 2f;
         float offsetY = (Screen.height - 720f * scale) / 2f;
         GUI.matrix = Matrix4x4.TRS(new Vector3(offsetX, offsetY, 0), Quaternion.identity, Vector3.one * scale);
+        guiScale = scale;
+        guiOffsetX = offsetX;
+        guiOffsetY = offsetY;
         if (phase == Phase.Menu) { DrawMenu(); return; }
         if (phase == Phase.Loadout) { DrawLoadout(); return; }
         if (phase == Phase.Skills) { DrawSkillLoadout(); return; }
@@ -1420,9 +1424,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
         if (hitFlash > 0) Fill(new(0, 0, 1280, 720), new(1f, .28f, .18f, hitFlash * .36f));
         DrawDamageNumbers(scale, offsetX, offsetY);
-        DrawHud();
+        DrawCasualHud();
         if (!endlessMode) DrawRescueObjective(scale, offsetX, offsetY);
-        if (phase == Phase.Upgrade) DrawUpgrades();
+        if (phase == Phase.Upgrade) DrawCasualUpgrades();
         if (phase == Phase.Paused)
         {
             Panel("일시 정지", "준비되면 다시 광산으로 돌아가세요.");
@@ -1624,73 +1628,23 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
     }
 
-    private void DrawHud()
-    {
-        Fill(new(26,24,304,92), new(.029f,.045f,.073f,.93f));
-        Fill(new(26,24,4,92), Accent);
-        Label(new(43,31,190,28), Roster[selection].Name, 20, Text, true);
-        Label(new(236,31,76,28), $"Lv. {level}", 16, Accent, true, TextAnchor.MiddleRight);
-        Bar(new(43,63,269,18), hp / maxHp, new(.73f,.23f,.24f));
-        Label(new(50,62,254,19), $"{Mathf.CeilToInt(hp)} / {Mathf.CeilToInt(maxHp)}", 12, Text);
-        Bar(new(43,99,269,5), experience / (float)nextExperience, Mint);
-        string gained = elapsed < experienceDisplayUntil ? $"   +{recentExperience}" : "";
-        Label(new(43,80,269,20), $"경험치  {experience}/{nextExperience}{gained}", 12, gained.Length > 0 ? Mint : Muted);
-
-        int seconds = Mathf.FloorToInt(elapsed);
-        int wave = seconds / 30 + 1;
-        Fill(new(557,24,166,68), new(.029f,.045f,.073f,.93f));
-        Label(new(559,25,162,42), $"{seconds / 60:00}:{seconds % 60:00}", 33, Text, true, TextAnchor.MiddleCenter);
-        Label(new(559,66,162,18), endlessMode ? $"웨이브 {wave}" : $"{chapter + 1}맵", 12, Muted, false, TextAnchor.MiddleCenter);
-        Fill(new(1022,24,232,48), new(.029f,.045f,.073f,.93f));
-        Label(new(1034,24,208,48), $"처치 {kills}    ·    ESC 일시 정지", 15, Text, true);
-        DrawSkillHud();
-        DrawArsenalHud();
-        if (endlessMode)
-        {
-            Rect reward = new(26, 652, 314, 45);
-            Fill(reward, Ink);
-            string progress = deepGearUnlocked ? "훈장 · 감시자 · 심층 역전 해금" : $"심층 보상  ·  골렘 {bossesDefeated}/{DeepBossGoal}";
-            Label(new(40, 652, 285, 45), progress, 17, Mint, true);
-        }
-
-        Enemy boss = enemies.Find(e => e.Kind == 2);
-        if (boss == null) return;
-        Fill(new(450,645,380,53), Ink);
-        Label(new(450,649,380,23), "수정 골렘", 16, Warning, true, TextAnchor.MiddleCenter);
-        Bar(new(470,680,340,8), boss.Health / boss.MaxHealth, Warning);
-    }
-
-    private void DrawUpgrades()
-    {
-        Fill(new(0,0,1280,720), new(.018f,.027f,.049f,.8f));
-        Label(new(240,176,800,68), $"레벨 {level + 1}", 52, Text, true, TextAnchor.MiddleCenter);
-        Label(new(240,246,800,38), "이번 탐험에서 사용할 강화 하나를 고르세요.", 19, Muted, false, TextAnchor.MiddleCenter);
-        const float width = 320f, gap = 14f;
-        float left = (1280f - (offers.Count * width + (offers.Count - 1) * gap)) / 2f;
-        for (int i = 0; i < offers.Count; i++)
-        {
-            var offer = DescribeOffer(offers[i]);
-            Rect box = new(left + i * (width + gap), 313, width, 162);
-            if (Button(box, "", new(.10f, .16f, .23f), Text)) ChooseUpgrade(i);
-            Fill(new(box.x, box.y, box.width, 3), offer.Color);
-            Label(new(box.x + 18, box.y + 13, width - 40, 26), $"{i + 1}     {offer.Tag}", 15, offer.Color, true);
-            Label(new(box.x + 18, box.y + 45, width - 30, 36), offer.Name, 27, Text, true);
-            Label(new(box.x + 18, box.y + 87, width - 34, 57), offer.Detail, 16, Muted, wrap: true);
-        }
-        if (rerollsLeft > 0 && Button(new(560, 492, 160, 40), $"다시 뽑기 R  ({rerollsLeft})", new(.19f, .24f, .33f), Text))
-            Reroll();
-    }
-
     private void Panel(string title, string body)
     {
         Fill(new(0,0,1280,720), new(.018f,.027f,.049f,.79f));
-        Fill(new(414,225,452,227), new(.06f,.104f,.15f));
+        Card(new(414,225,452,227), PanelColor, 24);
         Label(new(426,242,428,66), title, 42, Text, true, TextAnchor.MiddleCenter);
         Label(new(426,304,428,38), body, 18, Muted, false, TextAnchor.MiddleCenter);
     }
 
+    // Full-screen overlays and hairlines stay square; every other box is drawn rounded.
     private static void Fill(Rect rect, Color color)
     {
+        bool square = rect.width >= 1280f || rect.height >= 720f || Mathf.Min(rect.width, rect.height) < 4f;
+        if (!square)
+        {
+            RoundFill(rect, color, Mathf.Min(14f, Mathf.Min(rect.width, rect.height) * .5f));
+            return;
+        }
         Color previous = GUI.color;
         GUI.color = color;
         GUI.DrawTexture(rect, Texture2D.whiteTexture);
@@ -1726,7 +1680,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private bool Button(Rect rect, string label, Color background, Color foreground)
     {
         bool hover = rect.Contains(Event.current.mousePosition);
-        Fill(rect, hover ? Color.Lerp(background, Text, .15f) : background);
+        float radius = Mathf.Min(rect.height * .5f, 22f);
+        Rect face = new(rect.x, rect.y - (hover ? 2f : 0f), rect.width, rect.height);
+        RoundFill(new Rect(rect.x, rect.y + 4f, rect.width, rect.height), Shadow, radius);
+        RoundFill(face, hover ? Color.Lerp(background, Text, .15f) : background, radius);
         var style = buttonStyle ??= new GUIStyle(GUIStyle.none)
         {
             font = uiFont,
@@ -1737,7 +1694,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         style.normal.textColor = foreground;
         style.hover.textColor = foreground;
         style.active.textColor = foreground;
-        return GUI.Button(rect, label, style);
+        return GUI.Button(face, label, style);
     }
 
     private void SavePreview(string file)

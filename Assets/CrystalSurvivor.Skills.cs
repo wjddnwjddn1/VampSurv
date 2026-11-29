@@ -255,23 +255,11 @@ public sealed partial class CrystalSurvivor
         {
             int index = equippedSkills[i];
             if (index < 0) continue;
-            DrawSkillChip(row++, SkillCatalog[index].Name, skillReadyAt[i], SkillCatalog[index].Cooldown, Mint);
+            DrawSkillChipCasual(row++, SkillCatalog[index].Name, skillReadyAt[i], SkillCatalog[index].Cooldown, Mint);
         }
         for (int i = 0; i < runSkillRanks.Length; i++)
             if (runSkillRanks[i] > 0)
-                DrawSkillChip(row++, $"{SkillCatalog[i].Name} {runSkillRanks[i]}", runSkillReadyAt[i], RunSkillCooldown(i), Gold);
-    }
-
-    private void DrawSkillChip(int row, string name, float ready, float cooldown, Color accent)
-    {
-        float seconds = Mathf.Max(0f, ready - elapsed);
-        float y = 84 + row * 32;
-        Fill(new(1022, y, 232, 28), Ink);
-        Fill(new(1022, y, 3, 28), accent);
-        Label(new(1031, y, 158, 24), name, 14, Text);
-        Label(new(1182, y, 62, 24), seconds > 0f ? $"{Mathf.CeilToInt(seconds)}초" : "준비", 13,
-            seconds > 0f ? Muted : accent, false, TextAnchor.MiddleRight);
-        Bar(new(1031, y + 24, 213, 2), 1f - seconds / cooldown, accent);
+                DrawSkillChipCasual(row++, $"{SkillCatalog[i].Name} {runSkillRanks[i]}", runSkillReadyAt[i], RunSkillCooldown(i), Gold);
     }
 
     private void TestCommonSkills()
