@@ -65,8 +65,9 @@ public sealed partial class CrystalSurvivor
             RoundFill(new Rect(bar.x, bar.y, bar.width * ratio, bar.height), enemy.Trait == EliteTrait.Regen ? RegenGreen : Gold, 3.5f);
             if (enemy.Trait == EliteTrait.None) continue;
             Rect tag = new(point.x - 26f, point.y - 22f, 52f, 18f);
-            Card(tag, PanelColor, 9f);
-            Label(tag, EliteTraitNames[(int)enemy.Trait], 11, enemy.Trait == EliteTrait.Rush ? Coral : enemy.Trait == EliteTrait.Regen ? RegenGreen : Gold, true, TextAnchor.MiddleCenter);
+            Color traitColor = enemy.Trait == EliteTrait.Rush ? Coral : enemy.Trait == EliteTrait.Regen ? RegenGreen : Gold;
+            Card(tag, traitColor, 9f);
+            Label(tag, EliteTraitNames[(int)enemy.Trait], 12, Ink, true, TextAnchor.MiddleCenter);
         }
     }
 
