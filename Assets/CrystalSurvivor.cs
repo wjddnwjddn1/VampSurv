@@ -244,6 +244,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (smokeTesting) StartCoroutine(SmokeTest());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-ui-capture") >= 0) StartCoroutine(CaptureUi());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-stress-test") >= 0) StartCoroutine(StressTest());
+        else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-balance-test") >= 0) StartCoroutine(BalanceTest());
     }
 
     private static AudioClip Tone(string label, float low, float high, float seconds)
@@ -592,7 +593,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void Update()
     {
-        Time.timeScale = phase is Phase.Paused or Phase.Upgrade or Phase.Victory ? 0f : Time.unscaledTime < hitStopUntil ? .06f : 1f;
+        Time.timeScale = phase is Phase.Paused or Phase.Upgrade or Phase.Victory ? 0f : (Time.unscaledTime < hitStopUntil ? .06f : 1f) * (botActive ? 4f : 1f);
         view.orthographicSize = Mathf.Max(9.9f, 14.6f / view.aspect);
         if (Input.GetKeyDown(KeyCode.M)) audioEnabled = !audioEnabled;
         if (phase == Phase.Menu)
@@ -664,6 +665,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) movement.x += 1;
         if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) movement.x -= 1;
         movement = movement.sqrMagnitude > 0f ? movement.normalized : GamepadStick();
+        if (botActive)
+        {
+            movement = BotSteer();
+            if (BotWantsDash()) TryDash(movement);
+        }
         if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.JoystickButton0) || Input.GetKeyDown(KeyCode.JoystickButton5))
             TryDash(movement.normalized);
         Tick(Time.deltaTime, movement);
