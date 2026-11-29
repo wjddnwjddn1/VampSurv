@@ -24,9 +24,16 @@ public sealed partial class CrystalSurvivor
     private bool smokeForceShooter;
 
     // A small glowing orb over the wisp's head tells the player which wisps shoot.
+    private bool shooterHintShown;
+
     private void MarkShooter(Enemy enemy)
     {
         enemy.Shooter = true;
+        if (!shooterHintShown && !smokeTesting && !capturingUi)
+        {
+            shooterHintShown = true;
+            ShowToast("원거리 위습! Space 대시로 탄을 피하세요");
+        }
         enemy.ShotCooldown = 1.2f + Random.value * ShooterInterval;
         enemy.Speed *= .82f;
         enemy.Health *= .85f;
@@ -154,6 +161,7 @@ public sealed partial class CrystalSurvivor
 
     private void ClearEnemyShots()
     {
+        shooterHintShown = false;
         foreach (EnemyShot shot in enemyShots) ReleaseShot(shot.Root);
         enemyShots.Clear();
     }

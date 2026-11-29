@@ -13,6 +13,7 @@ public sealed partial class CrystalSurvivor
     private sealed class Cluster { public Transform Root, Core; public float Age; }
     private readonly List<Cluster> clusters = new();
     private float nextClusterTime = 25f;
+    private bool clusterHintShown;
 
     private void UpdateClusters(float dt)
     {
@@ -24,6 +25,8 @@ public sealed partial class CrystalSurvivor
                 float angle = Random.Range(0f, Mathf.PI * 2f);
                 Vector3 spot = actor.position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * Random.Range(8f, 12f);
                 SpawnCluster(FindObjectiveSpace(spot));
+                if (!clusterHintShown) ShowToast("수정 덩어리 발견! 깨면 보상이 나와요");
+                clusterHintShown = true;
             }
         }
         for (int i = clusters.Count - 1; i >= 0; i--)
@@ -109,6 +112,7 @@ public sealed partial class CrystalSurvivor
         foreach (Cluster cluster in clusters) Remove(cluster.Root);
         clusters.Clear();
         nextClusterTime = 25f;
+        clusterHintShown = false;
     }
 
     private void TestClusters()
