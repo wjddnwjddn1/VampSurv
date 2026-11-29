@@ -75,12 +75,12 @@ public sealed partial class CrystalSurvivor
     private float Regeneration => .3f * passiveRanks[(int)Passive.Moss];
     private int OwnedPassives => Array.FindAll(passiveRanks, rank => rank > 0).Length;
 
-    // " · 수정 탄환 진화 재료" when this passive evolves a weapon the player owns.
+    // A second line "수정 탄환 진화 재료" when this passive evolves a weapon the player owns.
     private string EvolutionHint(int passive)
     {
         foreach (Weapon weapon in weapons)
             if (!weapon.Evolved && (int)Evolutions[(int)weapon.Attack].Partner == passive)
-                return $" · {WeaponName(weapon.Attack)} 진화 재료";
+                return $"\n{WeaponName(weapon.Attack)} 진화\u00A0재료";
         return "";
     }
 
