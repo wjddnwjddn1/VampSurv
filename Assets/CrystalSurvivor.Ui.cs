@@ -178,7 +178,7 @@ public sealed partial class CrystalSurvivor
         {
             float alpha = Mathf.Clamp01((toastUntil - Time.unscaledTime) / .4f);
             float pop = Mathf.Clamp01((Time.unscaledTime - (toastUntil - 2.2f)) / .18f);
-            Rect pill = new(440, 158 - (1f - pop) * 14f, 400, 42);
+            Rect pill = new(440, (BannerVisible ? 240 : 158) - (1f - pop) * 14f, 400, 42);
             Card(pill, Fade(Gold, alpha), 21);
             Label(pill, toastText, 17, Fade(Ink, alpha), true, TextAnchor.MiddleCenter);
         }

@@ -10,7 +10,7 @@ public sealed partial class CrystalSurvivor
     private const float DashSpeed = 3.4f;
     private const float ChestTripleChance = .1f;
 
-    private float dashReadyAt, dashUntil;
+    private float dashReadyAt, dashUntil = -1f;
     private Vector3 dashDirection, lastMovement, lookAhead;
     private Renderer[] actorRenderers;
     private Transform actorRenderersFor;
@@ -20,7 +20,8 @@ public sealed partial class CrystalSurvivor
 
     private void ResetMoves()
     {
-        dashReadyAt = dashUntil = 0f;
+        dashReadyAt = 0f;
+        dashUntil = -1f;
         dashDirection = lastMovement = lookAhead = Vector3.zero;
         bannerShownAt = -10f;
         chestChoice = false;
@@ -38,6 +39,7 @@ public sealed partial class CrystalSurvivor
     }
 
     private bool Dashing => elapsed < dashUntil;
+    private bool BannerVisible => bannerTitle != null && Time.unscaledTime - bannerShownAt < 1.8f;
 
     // Speed multiplier and direction for this frame; the dash overrides the player's input.
     private Vector3 DashMovement(Vector3 movement, out float boost)
