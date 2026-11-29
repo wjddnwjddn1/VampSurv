@@ -243,6 +243,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         ShowMenu();
         if (smokeTesting) StartCoroutine(SmokeTest());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-ui-capture") >= 0) StartCoroutine(CaptureUi());
+        else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-stress-test") >= 0) StartCoroutine(StressTest());
     }
 
     private static AudioClip Tone(string label, float low, float high, float seconds)
