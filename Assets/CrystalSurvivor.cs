@@ -143,7 +143,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public Vector3 SlamTarget, DashDirection;
         public float DashRemaining;
         public Vector3 Knock;
-        public float Flash;
+        public float Flash, FlashReadyAt;
+        public int StatusTint;
         public bool Elite, Shooter, Enraged;
         public float ShotCooldown, VolleyWindup, TraitTimer;
         public EliteTrait Trait;
@@ -928,7 +929,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         root.position = position;
         float health = boss
             ? (endlessMode ? 225 + bossesDefeated * 72 : 165 + chapter * 25 + bossesDefeated * 30)
-            : ((kind == 1 ? 29 : 22) + Mathf.Floor(elapsed / 24f) * 3) * (endlessMode ? 1f + elapsed / 450f : 1f);
+            : ((kind == 1 ? 29 : 22) + Mathf.Floor(elapsed / 24f) * 3) * (endlessMode ? 1f + elapsed / 300f : 1f);
         float size = boss ? 1.1f : .41f;
         GameObject[] variants = kind == 0 ? miteVariants : wispVariants;
         GameObject prefab = !boss && variants.Length > 0 && Random.value < .62f
@@ -1220,7 +1221,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             float contact = enemy.Size + .45f;
             if (pull.sqrMagnitude > contact * contact || enemy.AttackCooldown > 0 || hitFlash > .09f) continue;
             enemy.AttackCooldown = .72f;
-            DamagePlayer((enemy.Kind == 2 ? 23 : enemy.Kind == 1 ? 13 : 10) + (endlessMode ? elapsed / 90f : 0f));
+            DamagePlayer((enemy.Kind == 2 ? 23 : enemy.Kind == 1 ? 13 : 10) + (endlessMode ? elapsed / 60f : 0f));
             if (phase == Phase.Defeat) return;
         }
     }
@@ -1431,7 +1432,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         experience -= nextExperience;
         level++;
-        nextExperience += endlessMode ? 3 + level / 3 + level * level / 80 : 3 + level / 4;
+        nextExperience += endlessMode ? 3 + level / 3 + level * level / 50 : 3 + level / 4;
         PlayEffect("levelup", actor.position, 3f, () =>
         {
             LevelUpPillar(actor.position);

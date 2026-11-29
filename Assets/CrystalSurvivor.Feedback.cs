@@ -107,16 +107,12 @@ public sealed partial class CrystalSurvivor
 
     private void FlashEnemy(Enemy enemy)
     {
-        if (enemy.Renderers == null)
+        // Constantly-hit enemies (elites, bosses) would otherwise stay white; cap the flash rate.
+        if (enemy.Flash > 0f || elapsed < enemy.FlashReadyAt) return;
+        enemy.FlashReadyAt = elapsed + .07f + .14f;
+        EnsureRenderers(enemy);
         {
-            enemy.Renderers = enemy.Visual.GetComponentsInChildren<Renderer>(true);
-            enemy.Materials = new Material[enemy.Renderers.Length][];
-            for (int i = 0; i < enemy.Renderers.Length; i++)
-                enemy.Materials[i] = enemy.Renderers[i].sharedMaterials;
-        }
-        if (enemy.Flash <= 0f)
-        {
-            Material white = Paint(Color.white);
+            Material white = Paint(FlashWhite);
             for (int i = 0; i < enemy.Renderers.Length; i++)
             {
                 Renderer renderer = enemy.Renderers[i];
@@ -127,6 +123,19 @@ public sealed partial class CrystalSurvivor
             }
         }
         enemy.Flash = .07f;
+    }
+
+    private static readonly Color FlashWhite = new(.86f, .86f, .86f);
+
+    private static void EnsureRenderers(Enemy enemy)
+    {
+        if (enemy.Renderers == null)
+        {
+            enemy.Renderers = enemy.Visual.GetComponentsInChildren<Renderer>(true);
+            enemy.Materials = new Material[enemy.Renderers.Length][];
+            for (int i = 0; i < enemy.Renderers.Length; i++)
+                enemy.Materials[i] = enemy.Renderers[i].sharedMaterials;
+        }
     }
 
     private static void RestoreEnemyMaterials(Enemy enemy)

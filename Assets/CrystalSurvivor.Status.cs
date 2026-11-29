@@ -43,6 +43,7 @@ public sealed partial class CrystalSurvivor
             Enemy enemy = enemies[i];
             enemy.ShockTime = Mathf.Max(0f, enemy.ShockTime - dt);
             StatusVisuals(enemy, dt);
+            UpdateStatusTint(enemy);
             if (enemy.BurnTime <= 0f) continue;
             enemy.BurnTime -= dt;
             enemy.BurnClock += dt;
@@ -77,20 +78,41 @@ public sealed partial class CrystalSurvivor
         float size = enemy.Size * (enemy.Elite ? 1.6f : 1f);
         if (enemy.BurnTime > 0f)
         {
-            if (Random.value < dt * 9f) FxEmbers(body, 1, BurnOrange, 1.8f, .4f);
-            if (Random.value < dt * 2.2f) FxSmoke(body + Vector3.up * .3f, 1, new Color(.25f, .22f, .2f), .35f * size + .2f);
+            if (Random.value < dt * 20f) FxEmbers(body, 1, BurnOrange, 2f, .45f);
+            if (Random.value < dt * 5f) FxSmoke(body + Vector3.up * .3f, 1, new Color(.25f, .22f, .2f), .4f * size + .25f);
+            if (Random.value < dt * 3f) FxFlash(body, BurnOrange, size * 1.6f, .08f);
         }
         if (enemy.SlowTime > 0f)
         {
-            if (Random.value < dt * 6f) FxSparkle(body, 1, FrostBlue, size * 1.1f);
-            if (Random.value < dt * 1.5f) FxDust(enemy.Root.position, size * 1.2f, 2, new Color(.75f, .92f, 1f, .7f));
+            if (Random.value < dt * 14f) FxSparkle(body, 1, FrostBlue, size * 1.2f);
+            if (Random.value < dt * 3f) FxDust(enemy.Root.position, size * 1.3f, 2, new Color(.75f, .92f, 1f, .8f));
         }
-        if (enemy.ShockTime > 0f && Random.value < dt * 7f)
+        if (enemy.ShockTime > 0f && Random.value < dt * 14f)
         {
-            Vector3 a = body + Random.insideUnitSphere * size * .9f;
-            Vector3 b = body + Random.insideUnitSphere * size * .9f;
-            FxLightning(a, b, ShockYellow, .05f);
+            Vector3 a = body + Random.insideUnitSphere * size * 1.1f;
+            Vector3 b = body + Random.insideUnitSphere * size * 1.1f;
+            FxLightning(a, b, ShockYellow, .09f);
+            if (Random.value < .4f) FxSparkle(body, 2, ShockYellow, size);
         }
+    }
+
+    // Tint the whole body by status so it reads at a glance: shock > burn > frost.
+    private MaterialPropertyBlock statusBlock;
+
+    private void UpdateStatusTint(Enemy enemy)
+    {
+        int tint = enemy.ShockTime > 0f ? 3 : enemy.BurnTime > 0f ? 2 : enemy.SlowTime > 0f ? 1 : 0;
+        if (tint == enemy.StatusTint) return;
+        enemy.StatusTint = tint;
+        EnsureRenderers(enemy);
+        if (tint != 0)
+        {
+            statusBlock ??= new MaterialPropertyBlock();
+            statusBlock.Clear();
+            statusBlock.SetColor("_Color", tint == 3 ? new Color(1f, .95f, .55f) : tint == 2 ? new Color(1f, .58f, .38f) : new Color(.62f, .86f, 1f));
+        }
+        foreach (Renderer renderer in enemy.Renderers)
+            if (renderer) renderer.SetPropertyBlock(tint == 0 ? null : statusBlock);
     }
 
     private void TestStatuses()
