@@ -274,6 +274,13 @@ public sealed partial class CrystalSurvivor
         DropSpecial(PickupKind.Chest, actor.position + new Vector3(22f, 0f, -5f));
         SpawnCluster(actor.position + new Vector3(-6.5f, 0f, -2.8f));
         SpawnElite(actor.position + new Vector3(4.5f, 0f, -3.5f));
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            if (enemies[i].Kind == 2) continue;
+            if (i % 3 == 0) ApplyBurn(enemies[i], 0f, 5f);
+            else if (i % 3 == 1) enemies[i].SlowTime = 5f;
+            else ApplyShock(enemies[i], 5f);
+        }
         RollEliteTrait(enemies[^1], EliteTrait.Rush);
         experience = 3;
         ShowToast("원거리 위습! Space 대시로 탄을 피하세요");
