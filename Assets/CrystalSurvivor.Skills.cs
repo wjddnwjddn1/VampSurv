@@ -164,7 +164,8 @@ public sealed partial class CrystalSurvivor
                 foreach (Enemy enemy in enemies)
                     if ((enemy.Root.position - origin).sqrMagnitude <= 4.5f * 4.5f)
                         enemy.SlowTime = Mathf.Max(enemy.SlowTime, 2.8f);
-                AreaHit(origin, 4.5f, 12f, ice);
+                AreaHit(origin, 4.5f, 12f, ice, showRing: false);
+                SpawnImpact(origin, ImpactStyle.Frost, 4.5f);
                 break;
             case SkillId.TwinEmber:
             {
@@ -214,8 +215,8 @@ public sealed partial class CrystalSurvivor
                 if (target == null) return false;
                 Vector3 center = target.Root.position;
                 Beam(origin, center, violet);
-                AreaHit(center, 3.45f, 50f, violet);
-                PixelBurst(center, violet, 13, 1.35f);
+                AreaHit(center, 3.45f, 50f, violet, showRing: false);
+                SpawnImpact(center, ImpactStyle.Rift, 3.45f);
                 break;
             }
             case SkillId.LastStand:

@@ -534,6 +534,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void ResetActors()
     {
+        ClearImpacts();
         Remove(actor);
         Remove(rescueLift);
         rescueLift = null;
@@ -1040,7 +1041,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             }
             if (impact != null)
             {
-                if (shot.Explosive) AreaHit(impact.Root.position, 2.15f, shot.Hit, Accent);
+                if (shot.Explosive)
+                {
+                    Vector3 position = impact.Root.position;
+                    AreaHit(position, 2.15f, shot.Hit, Accent, showRing: false);
+                    SpawnImpact(position, ImpactStyle.Ember, 2.15f);
+                }
                 else Hurt(impact, shot.Hit);
             }
             if (shot.Life > 0 && impact == null) continue;
@@ -1049,9 +1055,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
     }
 
-    private void AreaHit(Vector3 center, float range, float damage, Color color)
+    private void AreaHit(Vector3 center, float range, float damage, Color color, bool showRing = true)
     {
-        Ring(center, range, color);
+        if (showRing) Ring(center, range, color);
         for (int i = enemies.Count - 1; i >= 0; i--)
             if ((enemies[i].Root.position - center).sqrMagnitude < range * range) Hurt(enemies[i], damage);
     }
@@ -1363,6 +1369,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void MoveEffects(float dt)
     {
+        MoveImpacts(dt);
         for (int i = effects.Count - 1; i >= 0; i--)
         {
             var effect = effects[i];
@@ -2031,6 +2038,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (phase != Phase.Defeat) throw new Exception("Lose condition failed");
             TestSpecialistCombat(capture);
             TestCommonSkills();
+            TestCombatImpacts(capture);
             TestWorkshopAssets(capture);
             Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy warning removal, maps and unlocks");
             Application.Quit(0);
