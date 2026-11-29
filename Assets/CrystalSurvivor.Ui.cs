@@ -296,6 +296,7 @@ public sealed partial class CrystalSurvivor
         experience = nextExperience;
         RollOffers();
         phase = Phase.Upgrade;
+        offerCursor = 1;
         yield return new WaitForSecondsRealtime(1f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-levelup.png");
         yield return new WaitForSecondsRealtime(.5f);
