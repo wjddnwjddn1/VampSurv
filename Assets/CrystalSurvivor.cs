@@ -1247,18 +1247,37 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
     }
 
+    private const int MaxLooseGems = 200;
+    private Pickup overflowGem;
+
     private void DropExperience(Vector3 origin, int value)
     {
-        Color color = value >= 8 ? Gold : value >= 3 ? new(.76f, .54f, 1f) :
+        // Past the gem cap, new experience piles into one big gem instead of adding objects.
+        if (pickups.Count >= MaxLooseGems)
+        {
+            if (overflowGem != null && pickups.Contains(overflowGem))
+            {
+                overflowGem.Value += value;
+                return;
+            }
+            DropExperience(origin, value, true);
+            return;
+        }
+        DropExperience(origin, value, false);
+    }
+
+    private void DropExperience(Vector3 origin, int value, bool overflow)
+    {
+        Color color = value >= 8 || overflow ? Gold : value >= 3 ? new(.76f, .54f, 1f) :
             value == 2 ? new(.39f, .77f, 1f) : Mint;
-        float size = value >= 8 ? .51f : value >= 3 ? .36f : value == 2 ? .28f : .20f;
+        float size = overflow ? .62f : value >= 8 ? .51f : value >= 3 ? .36f : value == 2 ? .28f : .20f;
         var root = new GameObject("Experience crystal").transform;
         root.position = origin + Vector3.up * .21f;
         Transform crystal = Shape("Faceted mineral", PrimitiveType.Sphere, Vector3.zero,
             new(size * .72f, size * 1.24f, size * .72f), color, root);
         var mesh = crystal.GetComponent<MeshFilter>();
         mesh.sharedMesh = experienceCrystalMesh;
-        if (value >= 3)
+        if (value >= 3 || overflow)
         {
             Transform side = Shape("Mineral facet", PrimitiveType.Sphere, new(size * .53f, -.015f, 0),
                 new(size * .35f, size * .68f, size * .4f), Color.Lerp(color, Text, .29f), crystal);
@@ -1267,8 +1286,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             side.localPosition = new Vector3(.58f, -.14f, 0);
         }
         Vector2 scatter = Random.insideUnitCircle * 2.6f;
-        pickups.Add(new Pickup { Root = root, Crystal = crystal, Value = value, Spin = Random.Range(0f, 360f),
-            Launch = new Vector3(scatter.x, 0f, scatter.y) });
+        var gem = new Pickup { Root = root, Crystal = crystal, Value = value, Spin = Random.Range(0f, 360f),
+            Launch = new Vector3(scatter.x, 0f, scatter.y) };
+        pickups.Add(gem);
+        if (overflow) overflowGem = gem;
     }
 
     private static Mesh CreateExperienceCrystal()

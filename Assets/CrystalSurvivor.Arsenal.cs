@@ -573,6 +573,10 @@ public sealed partial class CrystalSurvivor
         MovePickups(.01f);
         if (!pickups.Exists(p => p.Kind == PickupKind.Experience && p.Pulling)) throw new Exception("Magnet drop failed");
 
+        for (int i = pickups.Count; i < MaxLooseGems + 5; i++) DropExperience(actor.position + Vector3.right * 30f, 1);
+        if (pickups.Count != MaxLooseGems + 1 || overflowGem == null || overflowGem.Value != 5)
+            throw new Exception("Gems past the cap were not merged");
+
         SpawnElite(actor.position + Vector3.forward * 3f);
         Enemy elite = enemies[^1];
         if (!elite.Elite || elite.MaxHealth < 100f) throw new Exception("Elite enemy failed");
