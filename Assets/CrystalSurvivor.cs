@@ -161,7 +161,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public Vector3 Launch;
         public PickupKind Kind;
     }
-    private sealed class Projectile { public Transform Root; public Vector3 Direction; public float Life, Hit, Radius; public bool Explosive; public Color Color; public string Source; }
+    private sealed class Projectile { public Transform Root; public Vector3 Direction; public float Life, Hit, Radius; public bool Explosive, Evolved; public Color Color; public string Source; public ShotStyle Style; }
     private sealed class Mine { public Transform Root, Light; public float Age, Damage, Radius; public Color Color; public string Source; }
     private sealed class Effect { public Transform Root; public Vector3 Drift; public float Life, MaxLife, Radius; public bool Ring; public string Pool; }
     private readonly List<Enemy> enemies = new();
@@ -576,7 +576,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Remove(e.Root);
         }
         foreach (var gem in pickups) Remove(gem.Root);
-        foreach (var shot in shots) ReleaseShot(shot.Root);
+        foreach (var shot in shots) ReleaseShot(shot.Root, ShotPool(shot.Style));
         ClearEnemyShots();
         ClearClusters();
         pendingSplits.Clear();
@@ -987,7 +987,16 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         hits.Sort((left, right) => left.Distance.CompareTo(right.Distance));
         int hitCount = Mathf.Min(maxTargets, hits.Count);
         float end = hitCount > 0 ? hits[hitCount - 1].Distance : reach;
-        ShowPierceTrail(origin, origin + direction * Mathf.Max(end, .1f), color);
+        Vector3 beamEnd = origin + direction * Mathf.Max(end, .1f);
+        ShowPierceTrail(origin, beamEnd, color);
+        if (shotEvolved) ShowPierceTrail(origin + Vector3.up * .08f, beamEnd + Vector3.up * .08f, Gold);
+        if (FxReady)
+        {
+            Vector3 lift = Vector3.up * .45f;
+            FxFlash(origin + direction * .5f + lift, color, .9f, .05f);
+            FxFlash(beamEnd + lift, color, .7f, .06f);
+            for (float d = 1.5f; d < end; d += 2f) FxSparkle(origin + direction * d + lift, 1, color, .12f);
+        }
         for (int i = 0; i < hitCount; i++)
         {
             Enemy victim = hits[i].Enemy;
@@ -1008,6 +1017,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         var lamp = Shape("Arming light", PrimitiveType.Cube, new(0, .19f, 0),
             Vector3.one * .19f, color, root);
         mines.Add(new Mine { Root = root, Light = lamp, Damage = damage, Radius = radius, Color = color, Source = damageSource });
+        if (FxReady)
+        {
+            FxDust(position, .6f, 4, new Color(.55f, .5f, .42f));
+            FxShockwave(position, .75f, color, .25f, .12f);
+        }
     }
 
     private void MoveMines(float dt)
@@ -1045,11 +1059,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void Shoot(Vector3 direction, float damage, bool burst = false, float radius = 2.15f, Color? color = null)
     {
         Color tint = color ?? Accent;
-        var root = PooledShape("shot", "Projectile", PrimitiveType.Sphere, actor.position + direction * .35f + Vector3.up * .48f,
-            Vector3.one * (burst ? .40f : .26f), tint);
-        SetupShotTrail(root, tint, burst);
-        SetShotGlow(root, tint);
-        shots.Add(new Projectile { Root = root, Direction = direction, Life = .85f, Hit = damage, Explosive = burst, Radius = radius, Color = tint, Source = damageSource });
+        var root = SpawnStyledShot(shotStyle, actor.position + direction * .35f + Vector3.up * .48f, direction, burst, tint);
+        shots.Add(new Projectile { Root = root, Direction = direction, Life = .85f, Hit = damage, Explosive = burst, Radius = radius, Color = tint,
+            Source = damageSource, Style = shotStyle, Evolved = shotEvolved });
     }
 
     private void MoveShots(float dt)
@@ -1061,6 +1073,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Vector3 start = shot.Root.position;
             Vector3 move = shot.Direction * 17f * dt;
             shot.Root.position += move;
+            AnimateShot(shot, dt);
             Enemy impact = null;
             float nearest = float.PositiveInfinity;
             foreach (var e in enemies)
@@ -1091,12 +1104,17 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                     });
                     Shake(.1f, .1f);
                 }
-                else Hurt(impact, shot.Hit);
+                else
+                {
+                    Vector3 struck = impact.Root.position;
+                    Hurt(impact, shot.Hit);
+                    StyledHit(shot, struck);
+                }
                 damageSource = null;
             }
             if (impact == null && HitClusterByShot(shot.Root.position)) shot.Life = 0f;
             if (shot.Life > 0 && impact == null) continue;
-            ReleaseShot(shot.Root);
+            ReleaseShot(shot.Root, ShotPool(shot.Style));
             shots.RemoveAt(i);
         }
     }

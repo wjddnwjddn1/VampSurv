@@ -119,8 +119,10 @@ public sealed partial class CrystalSurvivor
         {
             case SkillId.CrystalVolley:
                 if (Nearest(origin, 8f) == null) return false;
+                shotStyle = ShotStyle.Crystal;
                 for (int i = 0; i < 6; i++)
                     Shoot(Quaternion.Euler(0f, i * 60f, 0f) * actor.forward, 13f);
+                shotStyle = ShotStyle.Orb;
                 Ring(origin, 1.7f, Mint);
                 FxFlash(origin, Mint, 1.5f, .08f);
                 break;
@@ -172,8 +174,10 @@ public sealed partial class CrystalSurvivor
                 if (target == null) return false;
                 Vector3 delta = target.Root.position - origin;
                 Vector3 direction = delta.sqrMagnitude > .01f ? delta.normalized : actor.forward;
+                shotStyle = ShotStyle.Fireball;
                 Shoot(Quaternion.Euler(0, -7f, 0) * direction, 19f, true);
                 Shoot(Quaternion.Euler(0, 7f, 0) * direction, 19f, true);
+                shotStyle = ShotStyle.Orb;
                 Ring(origin, 1.45f, Gold);
                 FxFlash(origin, Gold, 1.2f, .08f);
                 break;

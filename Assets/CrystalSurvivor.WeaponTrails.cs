@@ -45,14 +45,14 @@ public sealed partial class CrystalSurvivor
         trail.emitting = true;
     }
 
-    private void ReleaseShot(Transform root)
+    private void ReleaseShot(Transform root, string tag = "shot")
     {
         if (root.TryGetComponent<TrailRenderer>(out var trail))
         {
             trail.emitting = false;
             trail.Clear();
         }
-        Release("shot", root);
+        Release(tag, root);
     }
 
     private void ShowPierceTrail(Vector3 origin, Vector3 end, Color color)

@@ -134,6 +134,8 @@ public sealed partial class CrystalSurvivor
             if (weapon.Primary) weaponTimer = weapon.Timer;
         }
         damageSource = null;
+        shotStyle = ShotStyle.Orb;
+        shotEvolved = false;
     }
 
     private readonly HashSet<Enemy> chainVisited = new();
@@ -142,6 +144,8 @@ public sealed partial class CrystalSurvivor
     {
         Color color = WeaponColor(weapon);
         damageSource = weapon.Evolved ? Evolutions[(int)weapon.Attack].Name : WeaponName(weapon.Attack);
+        shotStyle = StyleFor(weapon.Attack);
+        shotEvolved = weapon.Evolved;
         int level = weapon.Level;
         bool evolved = weapon.Evolved;
         float power = (1f + .22f * (level - 1)) * (evolved ? 1.6f : 1f);
