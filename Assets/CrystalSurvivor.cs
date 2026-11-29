@@ -897,6 +897,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             boss ? Warning : kind == 1 ? new Color(.63f,.40f,.94f) : new Color(.92f,.43f,.44f), false);
         Animation motion = visual.GetComponentInChildren<Animation>();
         PlayLoop(motion, "walk");
+        if (!boss)
+            foreach (Renderer part in visual.GetComponentsInChildren<Renderer>(true))
+                part.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         enemies.Add(new Enemy
         {
             Root = root, Visual = visual, Motion = motion, SlamCooldown = 3.4f,
@@ -1422,7 +1425,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase == Phase.Briefing) { DrawBriefing(); return; }
         if (phase == Phase.RescueComplete) { DrawRescueEnding(); return; }
 
-        if (hitFlash > 0) Fill(new(0, 0, 1280, 720), new(1f, .28f, .18f, hitFlash * .36f));
+        DrawHurtVignette(hitFlash / .32f);
         DrawDamageNumbers(scale, offsetX, offsetY);
         DrawCasualHud();
         if (!endlessMode) DrawRescueObjective(scale, offsetX, offsetY);

@@ -13,6 +13,7 @@ public sealed partial class CrystalSurvivor
     private static readonly Color Sky = new(.45f, .78f, 1f);
     private float guiScale = 1f, guiOffsetX, guiOffsetY;
     private float upgradeShownAt;
+    private static readonly string[] PassiveShortNames = { "힘", "톱니", "장화", "랜턴", "갑주", "이끼", "렌즈", "행운" };
 
     private static GUIStyle RoundStyle(int radius)
     {
@@ -82,13 +83,17 @@ public sealed partial class CrystalSurvivor
         Card(new Rect(16, 8, 64, 30), Gold, 15);
         Label(new Rect(16, 8, 64, 30), $"Lv.{level}", 16, Ink, true, TextAnchor.MiddleCenter);
         if (elapsed < experienceDisplayUntil)
-            Label(new Rect(66 + 1192 * ratio - 40, 30, 80, 20), $"+{recentExperience}", 13, Mint, true, TextAnchor.MiddleCenter);
+        {
+            Rect gain = new(Mathf.Clamp(66 + 1192 * ratio - 40, 96, 1150), 12, 80, 20);
+            Label(new Rect(gain.x + 1, gain.y + 1, gain.width, gain.height), $"+{recentExperience}", 13, new Color(0f, 0f, 0f, .6f), true, TextAnchor.MiddleCenter);
+            Label(gain, $"+{recentExperience}", 13, Text, true, TextAnchor.MiddleCenter);
+        }
 
         // Timer and mode under the bar.
         int seconds = Mathf.FloorToInt(elapsed);
-        Card(new Rect(565, 42, 150, 46), PanelColor, 23);
-        Label(new Rect(565, 40, 150, 40), $"{seconds / 60:00}:{seconds % 60:00}", 28, Text, true, TextAnchor.MiddleCenter);
-        Label(new Rect(565, 70, 150, 16), endlessMode ? $"웨이브 {seconds / 30 + 1}" : CurrentChapter.Map, 11, Muted, false, TextAnchor.MiddleCenter);
+        Card(new Rect(560, 40, 160, 56), PanelColor, 24);
+        Label(new Rect(560, 41, 160, 34), $"{seconds / 60:00}:{seconds % 60:00}", 28, Text, true, TextAnchor.MiddleCenter);
+        Label(new Rect(560, 72, 160, 18), endlessMode ? $"웨이브 {seconds / 30 + 1}" : CurrentChapter.Map, 12, Fade(Text, .75f), true, TextAnchor.MiddleCenter);
 
         // Character card with health.
         Card(new Rect(16, 48, 250, 54), PanelColor, 16);
@@ -102,7 +107,8 @@ public sealed partial class CrystalSurvivor
         // Kill counter and pause hint.
         Card(new Rect(1120, 42, 140, 34), PanelColor, 17);
         Label(new Rect(1120, 42, 140, 34), $"처치  {kills}", 15, Text, true, TextAnchor.MiddleCenter);
-        Label(new Rect(1080, 690, 184, 22), "ESC 일시정지  ·  M 소리", 11, Fade(Muted, .8f), false, TextAnchor.MiddleRight);
+        Card(new Rect(1084, 686, 180, 26), PanelColor, 13);
+        Label(new Rect(1084, 686, 180, 26), "ESC 일시정지  ·  M 소리", 12, Fade(Text, .85f), false, TextAnchor.MiddleCenter);
 
         DrawOverheadHealth();
         DrawSkillHud();
@@ -117,10 +123,10 @@ public sealed partial class CrystalSurvivor
 
         Enemy boss = enemies.Find(e => e.Kind == 2);
         if (boss == null) return;
-        Card(new Rect(390, 96, 500, 44), PanelColor, 22);
-        Label(new Rect(390, 96, 500, 22), "수정 골렘", 13, Warning, true, TextAnchor.MiddleCenter);
-        RoundFill(new Rect(410, 120, 460, 10), new Color(0f, 0f, 0f, .5f), 5);
-        RoundFill(new Rect(410, 120, 460 * Mathf.Clamp01(boss.Health / boss.MaxHealth), 10), Warning, 5);
+        Card(new Rect(390, 104, 500, 44), PanelColor, 22);
+        Label(new Rect(390, 97, 500, 22), "수정 골렘", 14, Text, true, TextAnchor.MiddleCenter);
+        RoundFill(new Rect(410, 128, 460, 10), new Color(0f, 0f, 0f, .5f), 5);
+        RoundFill(new Rect(410, 128, 460 * Mathf.Clamp01(boss.Health / boss.MaxHealth), 10), Warning, 5);
     }
 
     private void DrawOverheadHealth()
@@ -162,7 +168,7 @@ public sealed partial class CrystalSurvivor
         {
             if (passiveRanks[i] == 0) continue;
             Rect slot = new(16 + column++ * 52, 164, 46, 40);
-            DrawSlot(slot, PassiveCatalog[i].Name.Substring(0, 2), Sky, passiveRanks[i], MaxPassiveLevel, false);
+            DrawSlot(slot, PassiveShortNames[i], Sky, passiveRanks[i], MaxPassiveLevel, false);
         }
         for (; column < PassiveLimit; column++)
             RoundFill(new Rect(16 + column * 52, 164, 46, 40), new Color(1f, 1f, 1f, .05f), 11);
@@ -171,7 +177,7 @@ public sealed partial class CrystalSurvivor
         {
             float alpha = Mathf.Clamp01((toastUntil - Time.unscaledTime) / .4f);
             float pop = Mathf.Clamp01((Time.unscaledTime - (toastUntil - 2.2f)) / .18f);
-            Rect pill = new(440, 150 - (1f - pop) * 14f, 400, 42);
+            Rect pill = new(440, 158 - (1f - pop) * 14f, 400, 42);
             Card(pill, Fade(Gold, alpha), 21);
             Label(pill, toastText, 17, Fade(Ink, alpha), true, TextAnchor.MiddleCenter);
         }
@@ -183,9 +189,10 @@ public sealed partial class CrystalSurvivor
         float y = 84 + row * 34;
         Rect chip = new(1060, y, 200, 28);
         Card(chip, PanelColor, 14);
-        float progress = 1f - seconds / Mathf.Max(.01f, cooldown);
-        RoundFill(new Rect(chip.x + 3, chip.y + 3, (chip.width - 6) * Mathf.Clamp01(progress), chip.height - 6), Fade(accent, .25f), 11);
-        Label(new Rect(chip.x + 12, y, 130, 28), name, 13, Text, true);
+        float progress = Mathf.Clamp01(1f - seconds / Mathf.Max(.01f, cooldown));
+        RoundFill(new Rect(chip.x + 14, chip.y + chip.height - 6, chip.width - 28, 3), new Color(1f, 1f, 1f, .1f), 1.5f);
+        RoundFill(new Rect(chip.x + 14, chip.y + chip.height - 6, (chip.width - 28) * progress, 3), accent, 1.5f);
+        Label(new Rect(chip.x + 14, y - 2, 124, 26), name, 13, Text, true);
         Label(new Rect(chip.x + 130, y, 60, 28), seconds > 0f ? $"{Mathf.CeilToInt(seconds)}초" : "준비!", 12,
             seconds > 0f ? Muted : accent, true, TextAnchor.MiddleRight);
     }
@@ -193,7 +200,7 @@ public sealed partial class CrystalSurvivor
     private void DrawCasualUpgrades()
     {
         float t = Time.unscaledTime - upgradeShownAt;
-        Fill(new Rect(0, 0, 1280, 720), new Color(.03f, .04f, .08f, .72f));
+        Fill(new Rect(0, 0, 1280, 720), new Color(.03f, .04f, .08f, .88f));
 
         float bounce = 1f + .18f * Mathf.Exp(-t * 5f) * Mathf.Sin(t * 16f);
         Matrix4x4 saved = GUI.matrix;
@@ -214,7 +221,7 @@ public sealed partial class CrystalSurvivor
             Rect box = new(hit.x, hit.y + (1f - ease) * 70f - (hover ? 8f : 0f), width, height);
 
             Card(box, Fade(hover ? PanelLightColor : PanelColor, ease), 22);
-            RoundFill(new Rect(box.x, box.y, box.width, 10), Fade(offer.Color, ease), 5);
+            RoundFill(new Rect(box.x + 22, box.y + 10, box.width - 44, 6), Fade(offer.Color, ease), 3);
             RoundFill(new Rect(box.x + 20, box.y + 26, Mathf.Min(170, 22 + offer.Tag.Length * 15), 28), Fade(offer.Color, ease), 14);
             Label(new Rect(box.x + 20, box.y + 26, Mathf.Min(170, 22 + offer.Tag.Length * 15), 28), offer.Tag, 14, Fade(Ink, ease), true, TextAnchor.MiddleCenter);
             Label(new Rect(box.x + 20, box.y + 66, width - 40, 44), offer.Name, 27, Fade(Text, ease), true);
@@ -265,5 +272,20 @@ public sealed partial class CrystalSurvivor
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-pause.png");
         yield return new WaitForSecondsRealtime(.5f);
         Application.Quit(0);
+    }
+
+    // Red edges instead of tinting the whole screen when the player is hurt.
+    private static void DrawHurtVignette(float strength)
+    {
+        if (strength <= 0f) return;
+        for (int band = 0; band < 4; band++)
+        {
+            float inset = band * 14f;
+            Color color = new(1f, .2f, .2f, strength * (.32f - band * .07f));
+            Fill(new Rect(0, inset, 1280, 14), color);
+            Fill(new Rect(0, 706 - inset, 1280, 14), color);
+            Fill(new Rect(inset, 0, 14, 720), color);
+            Fill(new Rect(1266 - inset, 0, 14, 720), color);
+        }
     }
 }

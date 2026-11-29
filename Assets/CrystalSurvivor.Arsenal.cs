@@ -12,7 +12,7 @@ public sealed partial class CrystalSurvivor
     private const int MaxWeaponLevel = 5;
     private const int MaxPassiveLevel = 5;
     private const int RerollsPerRun = 2;
-    private const int EnemyLimit = 110;
+    private const int EnemyLimit = 150;
 
     private enum OfferKind { NewWeapon, WeaponLevel, Evolve, NewPassive, PassiveLevel, Skill, Heal }
     private enum PickupKind { Experience, Chest, Heal, Magnet }
@@ -486,6 +486,8 @@ public sealed partial class CrystalSurvivor
         }
 
         spawnTimer -= dt;
+        int minimumAlive = Mathf.Min(70, 6 + Mathf.FloorToInt(elapsed / 6f));
+        if (enemies.Count < minimumAlive) spawnTimer = Mathf.Min(spawnTimer, 0f);
         if (spawnTimer > 0 || enemies.Count >= EnemyLimit) return;
         int difficulty = endlessMode ? 3 : chapter;
         spawnTimer = .30f + (.95f - difficulty * .13f) / (1f + elapsed / 75f);
