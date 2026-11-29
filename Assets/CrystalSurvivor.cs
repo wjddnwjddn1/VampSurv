@@ -573,6 +573,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         foreach (var gem in pickups) Remove(gem.Root);
         foreach (var shot in shots) ReleaseShot(shot.Root);
         ClearEnemyShots();
+        ClearClusters();
         ClearWeaponTrails();
         foreach (var mine in mines) Remove(mine.Root);
         foreach (var effect in effects) ReleaseEffect(effect);
@@ -698,6 +699,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         RemoveDistantEnemies();
         if (endlessMode) UpdateSurvival();
         UpdateWaves(dt);
+        UpdateClusters(dt);
         UpdateWeapons(dt);
         UpdateSkills();
         MoveShots(dt);
@@ -1074,6 +1076,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 else Hurt(impact, shot.Hit);
                 damageSource = null;
             }
+            if (impact == null && HitClusterByShot(shot.Root.position)) shot.Life = 0f;
             if (shot.Life > 0 && impact == null) continue;
             ReleaseShot(shot.Root);
             shots.RemoveAt(i);
@@ -1086,6 +1089,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (showRing) Ring(center, range, color);
         for (int i = enemies.Count - 1; i >= 0; i--)
             if ((enemies[i].Root.position - center).sqrMagnitude < range * range) Hurt(enemies[i], damage);
+        HitClusters(center, range);
     }
 
     private void Hurt(Enemy enemy, float damage)
@@ -2133,6 +2137,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestProgression();
             TestMoves();
             TestRanged();
+            TestClusters();
             TestParticles();
             TestFxKit();
             TestSurvival();
