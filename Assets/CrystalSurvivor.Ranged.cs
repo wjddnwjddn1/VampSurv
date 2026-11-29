@@ -19,7 +19,7 @@ public sealed partial class CrystalSurvivor
     private readonly List<EnemyShot> enemyShots = new();
 
     private bool ShouldSpawnShooter(int kind) =>
-        kind == 1 && (smokeForceShooter || elapsed >= ShooterUnlockTime && Random.value < ShooterChance);
+        kind == 1 && (smokeForceShooter || !BossFight && elapsed >= ShooterUnlockTime && Random.value < ShooterChance);
 
     private bool smokeForceShooter;
 

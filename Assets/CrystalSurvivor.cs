@@ -958,12 +958,15 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void Fire(Enemy target) => FireWeapon(weapons[0], target);
 
+    private readonly List<(Enemy Enemy, float Distance)> pierceHits = new();
+
     private void Pierce(Vector3 direction, float damage = 30f, int maxTargets = 4, Color? tint = null)
     {
         Color color = tint ?? Accent;
         const float reach = 14.6f;
         Vector3 origin = actor.position;
-        var hits = new List<(Enemy Enemy, float Distance)>();
+        var hits = pierceHits;
+        hits.Clear();
         foreach (Enemy enemy in enemies)
         {
             Vector3 offset = enemy.Root.position - origin;

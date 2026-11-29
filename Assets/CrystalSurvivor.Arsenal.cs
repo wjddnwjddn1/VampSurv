@@ -136,6 +136,8 @@ public sealed partial class CrystalSurvivor
         damageSource = null;
     }
 
+    private readonly HashSet<Enemy> chainVisited = new();
+
     private void FireWeapon(Weapon weapon, Enemy target)
     {
         Color color = WeaponColor(weapon);
@@ -190,7 +192,8 @@ public sealed partial class CrystalSurvivor
             }
             case Attack.Chain:
             {
-                var visited = new HashSet<Enemy>();
+                var visited = chainVisited;
+                visited.Clear();
                 Vector3 origin = actor.position;
                 int jumps = 3 + (level - 1) + (evolved ? 4 : 0);
                 for (int i = 0; i < jumps && target != null; i++)
