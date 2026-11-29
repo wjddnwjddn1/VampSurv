@@ -35,7 +35,7 @@ public sealed partial class CrystalSurvivor
     private readonly List<(float At, Action Run)> delayedFx = new();
     private readonly Vector3[] ringPoints = new Vector3[ShockwavePoints];
     private readonly Vector3[] boltPoints = new Vector3[LightningPoints];
-    private ParticleSystem flashes, smoke, embers, sparkles;
+    private ParticleSystem flashes, smoke, embers, sparkles, fireballs, coins;
     private Material softAdditive, softAlpha;
     private float fxClock;
 
@@ -58,6 +58,19 @@ public sealed partial class CrystalSurvivor
         drag.enabled = true;
         drag.drag = 2.6f;
         embers = CreateEmitter("Embers", 400, softAdditive, ParticleSystemRenderMode.Billboard, .35f);
+        fireballs = CreateEmitter("Fireballs", 160, softAdditive, ParticleSystemRenderMode.Billboard, -.05f);
+        var swell = fireballs.sizeOverLifetime;
+        swell.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, .5f), new Keyframe(.35f, 1.1f), new Keyframe(1f, .7f)));
+        var cool = fireballs.colorOverLifetime;
+        var heat = new Gradient();
+        heat.SetKeys(new[] { new GradientColorKey(new Color(1f, .95f, .7f), 0f), new GradientColorKey(new Color(1f, .55f, .2f), .35f),
+                new GradientColorKey(new Color(.55f, .12f, .08f), 1f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(.8f, .5f), new GradientAlphaKey(0f, 1f) });
+        cool.color = new ParticleSystem.MinMaxGradient(heat);
+        coins = CreateEmitter("Coins", 200, softAdditive, ParticleSystemRenderMode.Billboard, .95f);
+        var coinSize = coins.sizeOverLifetime;
+        coinSize.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, .4f));
         sparkles = CreateEmitter("Sparkles", 240, softAdditive, ParticleSystemRenderMode.Billboard, -.08f);
         var twinkle = sparkles.sizeOverLifetime;
         twinkle.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
@@ -135,9 +148,9 @@ public sealed partial class CrystalSurvivor
             ringPoints[i] = wave.Center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
         }
         wave.Line.SetPositions(ringPoints);
-        wave.Line.widthMultiplier = wave.Width * (1f - t * .85f);
-        Color color = Hdr(Color.Lerp(Color.white, wave.Color, Mathf.Clamp01(t * 3f)), 1.6f);
-        color.a = 1f - t;
+        wave.Line.widthMultiplier = wave.Width * .55f * (1f - t);
+        Color color = Hdr(Color.Lerp(Color.white, wave.Color, Mathf.Clamp01(t * 6f + .4f)), 1.15f);
+        color.a = (1f - t) * (1f - t);
         wave.Line.startColor = wave.Line.endColor = color;
     }
 
@@ -145,7 +158,7 @@ public sealed partial class CrystalSurvivor
     private void FxDust(Vector3 center, float radius, int count, Color color)
     {
         if (!FxReady) return;
-        Color tint = Color.Lerp(color, new Color(.75f, .72f, .7f), .6f);
+        Color tint = Color.Lerp(color, new Color(.78f, .72f, .64f), .75f);
         for (int i = 0; i < count; i++)
         {
             float angle = (i + Random.value * .5f) * Mathf.PI * 2f / count;
@@ -155,7 +168,7 @@ public sealed partial class CrystalSurvivor
                 position = center + outward * (radius * .25f) + Vector3.up * .15f,
                 velocity = outward * Random.Range(radius * 2.2f, radius * 3.4f) + Vector3.up * Random.Range(.2f, .8f),
                 startLifetime = Random.Range(.35f, .55f), startSize = Random.Range(.45f, .8f),
-                startColor = new Color(tint.r, tint.g, tint.b, .55f)
+                startColor = new Color(tint.r, tint.g, tint.b, .7f)
             }, 1);
         }
     }
@@ -193,6 +206,24 @@ public sealed partial class CrystalSurvivor
         }
     }
 
+    // Rolling balls of fire that swell, cool from yellow to red and fade.
+    private void FxFireball(Vector3 center, float radius, int count)
+    {
+        if (!FxReady) return;
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 direction = Random.insideUnitSphere;
+            direction.y = Mathf.Abs(direction.y) * .6f;
+            fireballs.Emit(new ParticleSystem.EmitParams
+            {
+                position = center + Vector3.up * .45f + direction * radius * .15f,
+                velocity = direction * radius * Random.Range(1.6f, 2.6f) + Vector3.up * .8f,
+                startLifetime = Random.Range(.28f, .42f), startSize = radius * Random.Range(.55f, .85f),
+                startColor = Color.white
+            }, 1);
+        }
+    }
+
     // Slow twinkling motes rising around a point (heals, shields, pickups).
     private void FxSparkle(Vector3 position, int count, Color color, float radius)
     {
@@ -222,7 +253,7 @@ public sealed partial class CrystalSurvivor
             embers.Emit(new ParticleSystem.EmitParams
             {
                 position = start, velocity = (target - start) / duration, startLifetime = duration,
-                startSize = Random.Range(.1f, .2f), startColor = Hdr(color, 1.6f)
+                startSize = Random.Range(.22f, .38f), startColor = Hdr(Color.Lerp(color, Color.white, .2f), 1.8f)
             }, 1);
         }
     }
@@ -230,16 +261,16 @@ public sealed partial class CrystalSurvivor
     // Gold bits thrown out in arcs, for chests.
     private void FxCoins(Vector3 position, int count)
     {
-        if (!killShards) return;
+        if (!coins) return;
         for (int i = 0; i < count; i++)
         {
             float angle = Random.Range(0f, 360f);
             Vector3 direction = Quaternion.Euler(0f, angle, 0f) * Quaternion.Euler(Random.Range(20f, 45f), 0f, 0f) * Vector3.up;
-            killShards.Emit(new ParticleSystem.EmitParams
+            coins.Emit(new ParticleSystem.EmitParams
             {
                 position = position + Vector3.up * .5f, velocity = direction * Random.Range(5f, 8.5f),
-                startLifetime = Random.Range(.6f, .9f), startSize = Random.Range(.14f, .22f),
-                startColor = Color.Lerp(Gold, Color.white, Random.value * .4f)
+                startLifetime = Random.Range(.6f, .9f), startSize = Random.Range(.22f, .32f),
+                startColor = Hdr(Color.Lerp(Gold, Color.white, Random.value * .35f), 1.2f)
             }, 1);
         }
     }
@@ -251,19 +282,27 @@ public sealed partial class CrystalSurvivor
             Beam(from, to, color);
             return;
         }
+        Vector3 a = from + Vector3.up * .55f, b = to + Vector3.up * .55f;
+        // Wide soft glow in the bolt's colour, a thin hot core, and one short fork.
+        Color glow = Hdr(color, 1.3f);
+        glow.a = .45f;
+        AddBolt(a, b, width * 3.2f, glow, glow, .16f);
+        AddBolt(a, b, width, Hdr(Color.Lerp(color, Color.white, .3f), 1.5f), Hdr(color, 1.3f), .14f);
+        Vector3 fork = Vector3.Lerp(a, b, Random.Range(.35f, .65f));
+        Vector3 side = Vector3.Cross(b - a, Vector3.up).normalized * (Random.value < .5f ? -1f : 1f);
+        AddBolt(fork, fork + (b - a) * .25f + side * Mathf.Min(1.2f, (b - a).magnitude * .3f), width * .6f, Hdr(color, 1.2f), Hdr(color, .8f), .1f);
+        FxFlash(to, color, 1.1f, .08f);
+    }
+
+    private void AddBolt(Vector3 from, Vector3 to, float width, Color start, Color end, float duration)
+    {
         Transform root = Rent("lightning", CreateLightningLine);
-        var bolt = new Lightning
-        {
-            Root = root, Line = root.GetComponent<LineRenderer>(),
-            From = from + Vector3.up * .55f, To = to + Vector3.up * .55f, Duration = .14f
-        };
+        var bolt = new Lightning { Root = root, Line = root.GetComponent<LineRenderer>(), From = from, To = to, Duration = duration };
         bolt.Line.widthMultiplier = width;
-        Color hot = Hdr(Color.Lerp(color, Color.white, .45f), 2.2f);
-        bolt.Line.startColor = hot;
-        bolt.Line.endColor = Hdr(color, 2f);
+        bolt.Line.startColor = start;
+        bolt.Line.endColor = end;
         JitterLightning(bolt);
         lightnings.Add(bolt);
-        FxFlash(to, color, .9f, .07f);
     }
 
     private Transform CreateLightningLine()
@@ -340,6 +379,8 @@ public sealed partial class CrystalSurvivor
         delayedFx.Clear();
         if (flashes) flashes.Clear();
         if (smoke) smoke.Clear();
+        if (fireballs) fireballs.Clear();
+        if (coins) coins.Clear();
         if (embers) embers.Clear();
         if (sparkles) sparkles.Clear();
     }
@@ -348,19 +389,20 @@ public sealed partial class CrystalSurvivor
 
     private void FxExplosion(Vector3 center, float radius, Color color)
     {
-        FxFlash(center, color, radius * 1.3f, .1f);
-        FxShockwave(center, radius, color, .3f, .35f);
-        FxEmbers(center, 14, color, 6f);
-        FxLater(.05f, () => FxSmoke(center, 5, new Color(.3f, .27f, .3f), radius * .55f));
+        FxFlash(center, Color.white, radius * 1.1f, .07f);
+        FxFireball(center, radius, 7);
+        FxShockwave(center, radius * 1.1f, color, .22f, .22f);
+        FxEmbers(center, 12, color, 6f);
+        FxLater(.12f, () => FxSmoke(center, 6, new Color(.55f, .5f, .5f), radius * .7f));
         if (hitSparks) EmitHitSparks(center + Vector3.up * .2f, Vector3.zero, true, color);
         Shake(.12f, .1f);
     }
 
     private void FxPulse(Vector3 center, float radius, Color color)
     {
-        FxShockwave(center, radius, color, .26f, .42f);
-        FxLater(.06f, () => FxShockwave(center, radius * .7f, Color.white, .2f, .18f));
-        FxDust(center, radius * .7f, 12, color);
+        FxShockwave(center, radius, color, .24f, .35f);
+        FxDust(center, radius * .7f, 14, new Color(.62f, .55f, .48f));
+        FxEmbers(center, 8, color, 3.5f, 2f);
     }
 
     private void FxResonance(Vector3 center, float radius, Color color)
@@ -417,9 +459,9 @@ public sealed partial class CrystalSurvivor
     private void FxChest(Vector3 position)
     {
         FxFlash(position, Gold, 2.6f, .14f);
-        FxCoins(position, 22);
-        FxSparkle(position, 14, Gold, 1f);
-        FxShockwave(position, 2.2f, Gold, .35f, .3f);
+        FxCoins(position, 24);
+        FxSparkle(position, 18, Gold, 1f);
+        LevelUpPillar(position);
     }
 
     private void FxDash(Vector3 position, Vector3 direction, Color color)
@@ -457,7 +499,7 @@ public sealed partial class CrystalSurvivor
         FxExplosion(origin, 2f, Coral);
         FxResonance(origin, 2f, Sky);
         FxChest(origin);
-        if (shockwaves.Count < 2 || lightnings.Count != 1 || flashes.particleCount == 0 || delayedFx.Count == 0)
+        if (shockwaves.Count < 2 || lightnings.Count != 3 || flashes.particleCount == 0 || delayedFx.Count == 0)
             throw new Exception("Effect kit primitives did not start");
         for (int i = 0; i < 20; i++) MoveFxKit(.05f);
         if (shockwaves.Count != 0 || lightnings.Count != 0 || delayedFx.Count != 0)
