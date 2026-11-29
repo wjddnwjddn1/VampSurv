@@ -431,7 +431,11 @@ public sealed partial class CrystalSurvivor
             DrawSlot(slot, name.Substring(0, Mathf.Min(2, name.Length)), WeaponColor(weapon), weapon.Level, MaxWeaponLevel, weapon.Evolved,
                 weapon.Evolved ? EvolvedIconId(weapon.Attack) : WeaponIconId(weapon.Attack));
             Label(new Rect(slot.xMax + 8, slot.y + 2, 100, 22), name, 13, Text, true);
-            Label(new Rect(slot.xMax + 8, slot.y + 22, 100, 20), weapon.Evolved ? "진화" : $"Lv.{weapon.Level}", 12, weapon.Evolved ? Gold : Muted);
+            int partner = (int)Evolutions[(int)weapon.Attack].Partner;
+            bool hasPartner = passiveRanks[partner] > 0;
+            Label(new Rect(slot.xMax + 8, slot.y + 22, 100, 20),
+                weapon.Evolved ? "진화" : $"Lv.{weapon.Level} · {PassiveShortNames[partner]}", 12,
+                weapon.Evolved || hasPartner ? Gold : Muted);
         }
         int column = 0;
         for (int i = 0; i < passiveRanks.Length; i++)

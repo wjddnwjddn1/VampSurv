@@ -75,6 +75,15 @@ public sealed partial class CrystalSurvivor
     private float Regeneration => .3f * passiveRanks[(int)Passive.Moss];
     private int OwnedPassives => Array.FindAll(passiveRanks, rank => rank > 0).Length;
 
+    // " · 수정 탄환 진화 재료" when this passive evolves a weapon the player owns.
+    private string EvolutionHint(int passive)
+    {
+        foreach (Weapon weapon in weapons)
+            if (!weapon.Evolved && (int)Evolutions[(int)weapon.Attack].Partner == passive)
+                return $" · {WeaponName(weapon.Attack)} 진화 재료";
+        return "";
+    }
+
     private static string WeaponName(Attack attack) => Array.Find(Roster, hero => hero.Attack == attack).Power;
     private static string WeaponDescription(Attack attack) => Array.Find(Roster, hero => hero.Attack == attack).Description;
     private static float WeaponInterval(Attack attack) => Array.Find(Roster, hero => hero.Attack == attack).Interval;
@@ -357,7 +366,7 @@ public sealed partial class CrystalSurvivor
                 return ("진화", Evolutions[offer.Index].Name,
                     $"{WeaponName((Attack)offer.Index)}이(가) 강력한 형태로 진화합니다.", new Color(1f, .45f, .75f));
             case OfferKind.NewPassive:
-                return ("새 장신구", PassiveCatalog[offer.Index].Name, PassiveCatalog[offer.Index].Effect, new Color(.55f, .8f, 1f));
+                return ("새 장신구", PassiveCatalog[offer.Index].Name, PassiveCatalog[offer.Index].Effect + EvolutionHint(offer.Index), new Color(.55f, .8f, 1f));
             case OfferKind.PassiveLevel:
                 return ($"장신구 Lv.{passiveRanks[offer.Index]} → {passiveRanks[offer.Index] + 1}", PassiveCatalog[offer.Index].Name,
                     PassiveCatalog[offer.Index].Effect, new Color(.55f, .8f, 1f));
