@@ -25,7 +25,8 @@ public sealed partial class CrystalSurvivor
     private sealed class Lightning
     {
         public Transform Root;
-        public LineRenderer Line;
+        public LineRenderer Line, Glow;
+        public Transform GlowRoot;
         public Vector3 From, To;
         public float Age, Duration, NextJitter;
     }
@@ -106,7 +107,7 @@ public sealed partial class CrystalSurvivor
         flashes.Emit(new ParticleSystem.EmitParams
         {
             position = position + Vector3.up * .45f, velocity = Vector3.zero, startLifetime = life,
-            startSize = size, startColor = Color.Lerp(color, Color.white, .55f)
+            startSize = size, startColor = Color.Lerp(color, Color.white, .3f)
         }, 1);
     }
 
@@ -183,7 +184,7 @@ public sealed partial class CrystalSurvivor
             {
                 position = position + new Vector3(offset.x, .35f, offset.y),
                 velocity = new Vector3(offset.x, Random.Range(.9f, 1.8f), offset.y),
-                startLifetime = Random.Range(.6f, 1f), startSize = size * Random.Range(.9f, 1.4f),
+                startLifetime = Random.Range(.8f, 1.3f), startSize = size * Random.Range(1.1f, 1.7f),
                 startColor = new Color(color.r, color.g, color.b, .75f)
             }, 1);
         }
@@ -252,7 +253,7 @@ public sealed partial class CrystalSurvivor
             Vector3 target = center + Vector3.up * .5f;
             embers.Emit(new ParticleSystem.EmitParams
             {
-                position = start, velocity = (target - start) / duration, startLifetime = duration,
+                position = start, velocity = (target - start) / duration, startLifetime = duration * .8f,
                 startSize = Random.Range(.2f, .34f), startColor = Hdr(color, .9f)
             }, 1);
         }
@@ -283,34 +284,41 @@ public sealed partial class CrystalSurvivor
             return;
         }
         Vector3 a = from + Vector3.up * .55f, b = to + Vector3.up * .55f;
-        // Wide soft glow in the bolt's colour, a thin hot core, and one short fork.
-        Color glow = Hdr(color, 1.3f);
-        glow.a = .45f;
-        AddBolt(a, b, width * 3.2f, glow, glow, .16f);
-        AddBolt(a, b, width, Hdr(Color.Lerp(color, Color.white, .3f), 1.5f), Hdr(color, 1.3f), .14f);
+        // A thin hot core wrapped in a soft glow that follows the same zigzag, plus one short fork.
+        AddBolt(a, b, width, Hdr(Color.Lerp(color, Color.white, .3f), 1.5f), Hdr(color, 1.3f), .15f, width * 4f, color);
         Vector3 fork = Vector3.Lerp(a, b, Random.Range(.35f, .65f));
         Vector3 side = Vector3.Cross(b - a, Vector3.up).normalized * (Random.value < .5f ? -1f : 1f);
         AddBolt(fork, fork + (b - a) * .25f + side * Mathf.Min(1.2f, (b - a).magnitude * .3f), width * .6f, Hdr(color, 1.2f), Hdr(color, .8f), .1f);
         FxFlash(to, color, 1.1f, .08f);
     }
 
-    private void AddBolt(Vector3 from, Vector3 to, float width, Color start, Color end, float duration)
+    private void AddBolt(Vector3 from, Vector3 to, float width, Color start, Color end, float duration, float glowWidth = 0f, Color glowColor = default)
     {
-        Transform root = Rent("lightning", CreateLightningLine);
+        Transform root = Rent("lightning", () => CreateLightningLine(additiveParticleMaterial));
         var bolt = new Lightning { Root = root, Line = root.GetComponent<LineRenderer>(), From = from, To = to, Duration = duration };
         bolt.Line.widthMultiplier = width;
         bolt.Line.startColor = start;
         bolt.Line.endColor = end;
+        if (glowWidth > 0f)
+        {
+            bolt.GlowRoot = Rent("lightning glow", () => CreateLightningLine(softAdditive));
+            bolt.Glow = bolt.GlowRoot.GetComponent<LineRenderer>();
+            bolt.Glow.textureMode = LineTextureMode.Stretch;
+            bolt.Glow.widthMultiplier = glowWidth;
+            Color soft = Hdr(glowColor, 1.2f);
+            soft.a = .8f;
+            bolt.Glow.startColor = bolt.Glow.endColor = soft;
+        }
         JitterLightning(bolt);
         lightnings.Add(bolt);
     }
 
-    private Transform CreateLightningLine()
+    private Transform CreateLightningLine(Material material)
     {
         var line = new GameObject("Lightning line").AddComponent<LineRenderer>();
         line.useWorldSpace = true;
         line.positionCount = LightningPoints;
-        line.sharedMaterial = additiveParticleMaterial;
+        line.sharedMaterial = material;
         line.shadowCastingMode = ShadowCastingMode.Off;
         line.receiveShadows = false;
         return line.transform;
@@ -328,6 +336,7 @@ public sealed partial class CrystalSurvivor
             boltPoints[i] = bolt.From + delta * t + side * jitter + Vector3.up * (jitter * .4f);
         }
         bolt.Line.SetPositions(boltPoints);
+        if (bolt.Glow) bolt.Glow.SetPositions(boltPoints);
         bolt.NextJitter = bolt.Age + .035f;
     }
 
@@ -362,18 +371,24 @@ public sealed partial class CrystalSurvivor
             if (bolt.Age >= bolt.Duration)
             {
                 Release("lightning", bolt.Root);
+                if (bolt.GlowRoot) Release("lightning glow", bolt.GlowRoot);
                 lightnings.RemoveAt(i);
                 continue;
             }
             if (bolt.Age >= bolt.NextJitter) JitterLightning(bolt);
             bolt.Line.widthMultiplier *= 1f - Mathf.Clamp01(dt * 6f);
+            if (bolt.Glow) bolt.Glow.widthMultiplier *= 1f - Mathf.Clamp01(dt * 4f);
         }
     }
 
     private void ClearFxKit()
     {
         foreach (Shockwave wave in shockwaves) Release("shockwave", wave.Root);
-        foreach (Lightning bolt in lightnings) Release("lightning", bolt.Root);
+        foreach (Lightning bolt in lightnings)
+        {
+            Release("lightning", bolt.Root);
+            if (bolt.GlowRoot) Release("lightning glow", bolt.GlowRoot);
+        }
         shockwaves.Clear();
         lightnings.Clear();
         delayedFx.Clear();
@@ -410,7 +425,7 @@ public sealed partial class CrystalSurvivor
         FxImplode(center, radius, 14, color, .18f);
         FxLater(.18f, () =>
         {
-            FxFlash(center, color, radius, .12f);
+            FxFlash(center, color * .7f, radius * .55f, .1f);
             FxShockwave(center, radius, color, .3f, .3f);
             FxLater(.08f, () => FxShockwave(center, radius * .6f, color, .24f, .2f));
         });
@@ -500,7 +515,7 @@ public sealed partial class CrystalSurvivor
         FxExplosion(origin, 2f, Coral);
         FxResonance(origin, 2f, Sky);
         FxChest(origin);
-        if (shockwaves.Count < 2 || lightnings.Count != 3 || flashes.particleCount == 0 || delayedFx.Count == 0)
+        if (shockwaves.Count < 2 || lightnings.Count != 2 || flashes.particleCount == 0 || delayedFx.Count == 0)
             throw new Exception("Effect kit primitives did not start");
         for (int i = 0; i < 20; i++) MoveFxKit(.05f);
         if (shockwaves.Count != 0 || lightnings.Count != 0 || delayedFx.Count != 0)
