@@ -163,7 +163,7 @@ public sealed partial class CrystalSurvivor
     private void DrawVictory()
     {
         Panel("15분 생존 성공!", $"처치 {kills}    레벨 {level}    보스 {bossesDefeated}");
-        Label(new(426, 336, 428, 24), ShardLine, 16, Gold, true, TextAnchor.MiddleCenter);
+        Label(new(426, 334, 428, 22), ShardLine, 15, Gold, true, TextAnchor.MiddleCenter);
         if (Button(new(444, 364, 192, 52), "계속 싸우기", Mint, Ink)) ContinueAfterVictory();
         if (Button(new(644, 364, 192, 52), "캐릭터 선택", new(.19f, .24f, .33f), Text)) ShowMenu();
         DrawDamageReport();

@@ -1620,7 +1620,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Panel("탐험 종료", endlessMode
                 ? $"생존 {Clock(elapsed)}/15:00  ·  {(elapsed >= bestSurvival && elapsed > 0f ? "신기록!" : $"최고 {Clock(bestSurvival)}")}  ·  처치 {kills}"
                 : $"생존 {Mathf.FloorToInt(elapsed)}초    처치 {kills}    골렘 {bossesDefeated}    레벨 {level}");
-            if (runShardsPaid) Label(new(426, 336, 428, 24), ShardLine, 16, Gold, true, TextAnchor.MiddleCenter);
+            if (runShardsPaid) Label(new(426, 334, 428, 22), ShardLine, 15, Gold, true, TextAnchor.MiddleCenter);
             if (Button(new(444, 364, 192, 52), "다시 도전", Mint, Ink)) Begin(endlessMode);
             DrawDamageReport();
             if (Button(new(644, 364, 192, 52), "캐릭터 선택", new(.19f,.24f,.33f), Text)) ShowMenu();
@@ -1658,7 +1658,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             }
         }
         if (Button(new(62, 565, 250, 59), "스토리 시작   Enter", Mint, Ink)) phase = Phase.Briefing;
-        if (Button(new(330, 565, 286, 59), $"영구 강화   U   ·   {ShardBank}", new(.24f, .22f, .14f), Gold)) phase = Phase.Meta;
+        if (Button(new(330, 565, 286, 59), $"영구 강화   U   ·   {ShardBank}", Gold, Ink)) phase = Phase.Meta;
         if (EndlessUnlocked)
         {
             if (Button(new(62, 638, 250, 44), "무한 생존   E", new(.19f,.24f,.33f), Text)) Begin(true);
