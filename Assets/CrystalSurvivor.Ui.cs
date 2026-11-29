@@ -268,6 +268,16 @@ public sealed partial class CrystalSurvivor
         yield return new WaitForSecondsRealtime(.5f);
 
         ChooseUpgrade(0);
+        for (int i = 0; i < 6 && phase != Phase.Upgrade; i++)
+        {
+            phase = Phase.Playing;
+            OpenChest();
+        }
+        yield return new WaitForSecondsRealtime(1f);
+        ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-chest.png");
+        yield return new WaitForSecondsRealtime(.5f);
+
+        if (phase == Phase.Upgrade) ChooseUpgrade(0);
         phase = Phase.Paused;
         yield return new WaitForSecondsRealtime(.6f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-pause.png");
@@ -288,5 +298,36 @@ public sealed partial class CrystalSurvivor
             Fill(new Rect(inset, 0, 14, 720), color);
             Fill(new Rect(1266 - inset, 0, 14, 720), color);
         }
+    }
+
+    private readonly Dictionary<(string, int, int), string> wrappedText = new();
+
+    // Unity wraps Korean between any two letters; break lines only at spaces instead.
+    private string WrapWords(string text, GUIStyle style, float width)
+    {
+        var key = (text, style.fontSize | (style.fontStyle == FontStyle.Bold ? 1 << 10 : 0), Mathf.RoundToInt(width));
+        if (wrappedText.TryGetValue(key, out string cached)) return cached;
+        bool saved = style.wordWrap;
+        style.wordWrap = false;
+        var result = new System.Text.StringBuilder();
+        foreach (string paragraph in text.Split('\n'))
+        {
+            if (result.Length > 0) result.Append('\n');
+            string line = "";
+            foreach (string word in paragraph.Split(' '))
+            {
+                string attempt = line.Length == 0 ? word : line + " " + word;
+                if (line.Length > 0 && style.CalcSize(new GUIContent(attempt)).x > width - 4f)
+                {
+                    result.Append(line).Append('\n');
+                    line = word;
+                }
+                else line = attempt;
+            }
+            result.Append(line);
+        }
+        style.wordWrap = saved;
+        if (wrappedText.Count > 512) wrappedText.Clear();
+        return wrappedText[key] = result.ToString();
     }
 }

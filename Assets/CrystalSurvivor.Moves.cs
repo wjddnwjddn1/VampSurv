@@ -75,19 +75,20 @@ public sealed partial class CrystalSurvivor
         bannerShownAt = Time.unscaledTime;
     }
 
+    // Shown near the top so it never covers the fight around the player.
     private void DrawBanner()
     {
+        const float duration = 1.8f;
         float t = Time.unscaledTime - bannerShownAt;
-        if (bannerTitle == null || t > 2.4f) return;
-        float slide = Mathf.Clamp01(t / .25f);
-        float alpha = Mathf.Clamp01((2.4f - t) / .4f);
+        if (bannerTitle == null || t > duration) return;
+        float slide = Mathf.Clamp01(t / .22f);
+        float alpha = Mathf.Clamp01((duration - t) / .35f);
         float ease = 1f - (1f - slide) * (1f - slide);
-        Rect band = new(-40 + (1f - ease) * -400f, 250, 1360, 96);
-        Fill(new Rect(0, band.y, 1280, band.height), new Color(.06f, .03f, .08f, .72f * alpha));
-        Fill(new Rect(0, band.y, 1280, 4), Fade(Warning, alpha));
-        Fill(new Rect(0, band.y + band.height - 4, 1280, 4), Fade(Warning, alpha));
-        Label(new Rect(band.x, band.y + 8, 1360, 56), bannerTitle, 44, Fade(Warning, alpha), true, TextAnchor.MiddleCenter);
-        Label(new Rect(band.x, band.y + 60, 1360, 26), bannerSubtitle, 17, Fade(Text, alpha), false, TextAnchor.MiddleCenter);
+        Rect pill = new(390, 160 - (1f - ease) * 20f, 500, 70);
+        Card(pill, Fade(new Color(.16f, .06f, .1f, .94f), alpha * ease), 35);
+        RoundFill(new Rect(pill.x + 40, pill.y + 8, pill.width - 80, 4), Fade(Warning, alpha * ease), 2);
+        Label(new Rect(pill.x, pill.y + 10, pill.width, 36), bannerTitle, 30, Fade(Warning, alpha * ease), true, TextAnchor.MiddleCenter);
+        Label(new Rect(pill.x, pill.y + 42, pill.width, 22), bannerSubtitle, 14, Fade(Text, alpha * ease), false, TextAnchor.MiddleCenter);
     }
 
     private void DrawDashChip()

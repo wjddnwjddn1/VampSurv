@@ -1712,6 +1712,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             labelStyles.Add(key, style);
         }
         style.normal.textColor = color;
+        if (wrap) label = WrapWords(label, style, rect.width);
         GUI.Label(rect, label, style);
     }
 
@@ -1850,7 +1851,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (actor.position.x >= -42 || actor.position.z <= 42 || !terrain.ContainsKey(ChunkAt(actor.position)))
                 throw new Exception("Unbounded traversal failed");
             if (terrain.ContainsKey(Vector2Int.zero) || terrain.Count != initialSections ||
-                Vector3.Distance(actor.position + CameraOffset, view.transform.position) > 1f)
+                Vector3.Distance(actor.position + CameraOffset + lookAhead, view.transform.position) > 1f)
                 throw new Exception("Terrain streaming or camera following failed");
 
             ShowMenu();
