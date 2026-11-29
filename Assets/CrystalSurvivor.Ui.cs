@@ -397,7 +397,7 @@ public sealed partial class CrystalSurvivor
     // The current build, shown under the pause panel: weapons on top, passives below.
     private void DrawPauseBuild()
     {
-        Rect card = new(340, 520, 600, 168);
+        Rect card = new(340, 516, 600, 196);
         Card(card, PanelColor, 22);
         Label(new Rect(card.x + 20, card.y + 8, 300, 26), "현재 빌드", 15, Text, true);
         for (int i = 0; i < weapons.Count; i++)
@@ -414,10 +414,11 @@ public sealed partial class CrystalSurvivor
         for (int i = 0; i < passiveRanks.Length; i++)
         {
             if (passiveRanks[i] == 0) continue;
-            Rect slot = new(card.x + 20 + column++ * 145, card.y + 100, 46, 40);
+            Rect slot = new(card.x + 20 + column % 2 * 290, card.y + 96 + column / 2 * 48, 46, 40);
+            column++;
             DrawSlot(slot, PassiveShortNames[i], Sky, passiveRanks[i], MaxPassiveLevel, false, PassiveIconId(i));
-            Label(new Rect(slot.xMax + 8, slot.y, 100, 22), PassiveCatalog[i].Name, 13, Text, true);
-            Label(new Rect(slot.xMax + 8, slot.y + 20, 100, 20), PassiveCatalog[i].Effect, 11, Fade(Text, .75f));
+            Label(new Rect(slot.xMax + 8, slot.y, 220, 22), PassiveCatalog[i].Name, 13, Text, true);
+            Label(new Rect(slot.xMax + 8, slot.y + 20, 220, 20), PassiveCatalog[i].Effect, 11, Fade(Text, .75f));
         }
         if (column == 0) Label(new Rect(card.x + 20, card.y + 100, 400, 40), "장신구 없음 · 레벨업에서 얻을 수 있어요", 13, Muted);
     }
