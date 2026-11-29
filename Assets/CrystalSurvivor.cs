@@ -1580,7 +1580,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             }
         }
         if (Button(new(62, 565, 250, 59), "스토리 시작   Enter", Mint, Ink)) phase = Phase.Briefing;
-        Label(new(331, 565, 296, 59), "WASD / 방향키 이동", 18, Muted);
+        Label(new(331, 565, 296, 59), "WASD 이동 · Space 대시", 18, Muted);
         if (EndlessUnlocked)
         {
             if (Button(new(62, 638, 250, 44), "무한 생존   E", new(.19f,.24f,.33f), Text)) Begin(true);
