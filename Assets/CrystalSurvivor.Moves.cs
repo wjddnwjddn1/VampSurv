@@ -15,6 +15,7 @@ public sealed partial class CrystalSurvivor
     private Renderer[] actorRenderers;
     private Transform actorRenderersFor;
     private string bannerTitle, bannerSubtitle;
+    private Color bannerColor;
     private float bannerShownAt = -10f;
     private bool chestChoice, capturingUi;
 
@@ -80,8 +81,9 @@ public sealed partial class CrystalSurvivor
         return lookAhead;
     }
 
-    private void ShowBanner(string title, string subtitle)
+    private void ShowBanner(string title, string subtitle, Color? color = null)
     {
+        bannerColor = color ?? Warning;
         bannerTitle = title;
         bannerSubtitle = subtitle;
         bannerShownAt = Time.unscaledTime;
@@ -97,9 +99,9 @@ public sealed partial class CrystalSurvivor
         float alpha = Mathf.Clamp01((duration - t) / .35f);
         float ease = 1f - (1f - slide) * (1f - slide);
         Rect pill = new(390, 160 - (1f - ease) * 20f, 500, 70);
-        Card(pill, Fade(new Color(.16f, .06f, .1f, .94f), alpha * ease), 35);
-        RoundFill(new Rect(pill.x + 40, pill.y + 8, pill.width - 80, 4), Fade(Warning, alpha * ease), 2);
-        Label(new Rect(pill.x, pill.y + 10, pill.width, 36), bannerTitle, 30, Fade(Warning, alpha * ease), true, TextAnchor.MiddleCenter);
+        Card(pill, Fade(Color.Lerp(new Color(.1f, .08f, .14f, .94f), bannerColor, .18f), alpha * ease), 35);
+        RoundFill(new Rect(pill.x + 40, pill.y + 8, pill.width - 80, 4), Fade(bannerColor, alpha * ease), 2);
+        Label(new Rect(pill.x, pill.y + 10, pill.width, 36), bannerTitle, 30, Fade(bannerColor, alpha * ease), true, TextAnchor.MiddleCenter);
         Label(new Rect(pill.x, pill.y + 42, pill.width, 22), bannerSubtitle, 14, Fade(Text, alpha * ease), false, TextAnchor.MiddleCenter);
     }
 

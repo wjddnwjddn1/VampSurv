@@ -309,7 +309,7 @@ public sealed partial class CrystalSurvivor
                 Weapon weapon = weapons.Find(w => w.Attack == (Attack)offer.Index);
                 if (weapon != null) weapon.Evolved = true;
                 Shake(.25f, .2f);
-                ShowBanner("진화!", $"{WeaponName((Attack)offer.Index)} → {Evolutions[offer.Index].Name}");
+                ShowBanner("진화!", $"{WeaponName((Attack)offer.Index)} → {Evolutions[offer.Index].Name}", new Color(1f, .5f, .8f));
                 if (actor)
                 {
                     FxSparkle(actor.position, 24, new Color(1f, .45f, .75f), 1.3f);
