@@ -119,24 +119,34 @@ public sealed partial class CrystalSurvivor
                 for (int i = 0; i < 6; i++)
                     Shoot(Quaternion.Euler(0f, i * 60f, 0f) * actor.forward, 13f);
                 Ring(origin, 1.7f, Mint);
+                FxFlash(origin, Mint, 1.5f, .08f);
                 break;
             case SkillId.RepairKit:
                 if (hp > maxHp * .75f) return false;
                 hp = Mathf.Min(maxHp, hp + maxHp * .18f);
-                PlayEffect("heal", origin, 2.2f, () => PixelBurst(origin, Mint, 10, .7f));
+                PlayEffect("heal", origin, 2.2f, () =>
+                {
+                    if (FxReady) FxHeal(origin, Mint);
+                    else PixelBurst(origin, Mint, 10, .7f);
+                });
                 Sound(collectSound);
                 break;
             case SkillId.ShockRing:
                 if (Nearest(origin, 3.75f) == null) return false;
-                AreaHit(origin, 3.8f, 27f, Gold);
+                AreaHit(origin, 3.8f, 27f, Gold, showRing: !FxReady);
+                if (FxReady) FxPulse(origin, 3.8f, Gold);
                 break;
             case SkillId.SparkLance:
             {
                 Enemy target = Nearest(origin, 13f);
                 if (target == null) return false;
                 Vector3 position = target.Root.position;
-                Beam(origin, position, ice);
-                PlayEffect("lightning", position, 1.6f, () => PixelBurst(position, ice, 6, .6f));
+                FxLightning(origin, position, ice, .22f);
+                PlayEffect("lightning", position, 1.6f, () =>
+                {
+                    if (FxReady) EmitHitSparks(position + Vector3.up * .4f, position - origin, true, ice);
+                    else PixelBurst(position, ice, 6, .6f);
+                });
                 Hurt(target, 39f);
                 break;
             }
@@ -146,7 +156,11 @@ public sealed partial class CrystalSurvivor
                     if ((enemy.Root.position - origin).sqrMagnitude <= 4.5f * 4.5f)
                         enemy.SlowTime = Mathf.Max(enemy.SlowTime, 2.8f);
                 AreaHit(origin, 4.5f, 12f, ice, showRing: false);
-                PlayEffect("frost", origin, 9f, () => SpawnImpact(origin, ImpactStyle.Frost, 4.5f));
+                PlayEffect("frost", origin, 9f, () =>
+                {
+                    if (FxReady) FxFrost(origin, 4.5f, ice);
+                    else SpawnImpact(origin, ImpactStyle.Frost, 4.5f);
+                });
                 break;
             case SkillId.TwinEmber:
             {
@@ -157,13 +171,18 @@ public sealed partial class CrystalSurvivor
                 Shoot(Quaternion.Euler(0, -7f, 0) * direction, 19f, true);
                 Shoot(Quaternion.Euler(0, 7f, 0) * direction, 19f, true);
                 Ring(origin, 1.45f, Gold);
+                FxFlash(origin, Gold, 1.2f, .08f);
                 break;
             }
             case SkillId.GuardField:
                 if (Nearest(origin, 4f) == null) return false;
                 shieldUntil = elapsed + 6f;
                 shieldCharge = 24f;
-                PlayEffect("shield", origin, 2.6f, () => Ring(origin, 1.45f, Mint));
+                PlayEffect("shield", origin, 2.6f, () =>
+                {
+                    if (FxReady) FxShield(origin, Mint);
+                    else Ring(origin, 1.45f, Mint);
+                });
                 break;
             case SkillId.MagnetPulse:
             {
@@ -176,6 +195,7 @@ public sealed partial class CrystalSurvivor
                 }
                 if (!pulled) return false;
                 Ring(origin, 4.2f, Mint);
+                FxImplode(origin, 4.2f, 18, Mint, .25f);
                 break;
             }
             case SkillId.MineDrop:
@@ -188,24 +208,41 @@ public sealed partial class CrystalSurvivor
             case SkillId.Overdrive:
                 if (Nearest(origin, 7f) == null) return false;
                 overdriveUntil = elapsed + 3f;
-                PixelBurst(origin, Gold, 10, 1.05f);
+                if (FxReady)
+                {
+                    FxEmbers(origin, 16, Gold, 4f);
+                    FxShockwave(origin, 1.6f, Gold, .25f, .25f);
+                }
+                else PixelBurst(origin, Gold, 10, 1.05f);
                 break;
             case SkillId.RiftBurst:
             {
                 Enemy target = Nearest(origin, 13f);
                 if (target == null) return false;
                 Vector3 center = target.Root.position;
-                Beam(origin, center, violet);
+                FxLightning(origin, center, violet, .1f);
                 AreaHit(center, 3.45f, 50f, violet, showRing: false);
-                PlayEffect("rift", center, 6.9f, () => SpawnImpact(center, ImpactStyle.Rift, 3.45f));
+                PlayEffect("rift", center, 6.9f, () =>
+                {
+                    if (FxReady) FxRift(center, 3.45f, violet);
+                    else SpawnImpact(center, ImpactStyle.Rift, 3.45f);
+                });
                 Shake(.12f, .12f);
                 break;
             }
             case SkillId.LastStand:
                 if (hp > maxHp * .38f) return false;
                 hp = Mathf.Min(maxHp, hp + maxHp * .32f);
-                AreaHit(origin, 4.8f, 53f, violet);
-                PlayEffect("heal", origin, 2.6f, () => PixelBurst(origin, violet, 16, 1.3f));
+                AreaHit(origin, 4.8f, 53f, violet, showRing: !FxReady);
+                PlayEffect("heal", origin, 2.6f, () =>
+                {
+                    if (FxReady)
+                    {
+                        FxHeal(origin, violet);
+                        FxPulse(origin, 4.8f, violet);
+                    }
+                    else PixelBurst(origin, violet, 16, 1.3f);
+                });
                 Shake(.2f, .18f);
                 break;
             default:

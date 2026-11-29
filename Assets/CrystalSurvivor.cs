@@ -228,6 +228,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         killSound = Tone("Kill", 300, 140, .09f);
         LoadEffectSheets();
         CreateParticleSystems();
+        CreateFxKit();
         collectSound = Tone("Crystal", 520, 920, .105f);
         upgradeSound = Tone("Upgrade", 340, 1050, .28f);
         hitSound = Tone("Hit", 150, 65, .21f);
@@ -554,6 +555,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void ResetActors()
     {
         ClearCombatParticles();
+        ClearFxKit();
         ClearImpacts();
         Remove(actor);
         Remove(rescueLift);
@@ -961,7 +963,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         for (int i = 0; i < hitCount; i++)
         {
             Enemy victim = hits[i].Enemy;
-            PixelBurst(victim.Root.position, color, 4, .38f);
+            if (FxReady) EmitHitSparks(victim.Root.position + Vector3.up * .3f, direction, false, color);
+            else PixelBurst(victim.Root.position, color, 4, .38f);
             Hurt(victim, damage);
         }
     }
@@ -994,8 +997,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             AreaHit(center, blast, mine.Damage, color, showRing: false);
             PlayEffect("explosion", center, blast * AreaScale * 2f, () =>
             {
-                Ring(center, blast * AreaScale, color);
-                PixelBurst(center, color, 12, 1.25f);
+                if (FxReady) FxExplosion(center, blast * AreaScale, color);
+                else
+                {
+                    Ring(center, blast * AreaScale, color);
+                    PixelBurst(center, color, 12, 1.25f);
+                }
             });
             Shake(.14f, .13f);
             Remove(mine.Root);
@@ -1040,7 +1047,13 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                     Vector3 position = impact.Root.position;
                     float blast = shot.Radius;
                     AreaHit(position, blast, shot.Hit, shot.Color, showRing: false);
-                    PlayEffect("explosion", position, blast * AreaScale * 2f, () => SpawnImpact(position, ImpactStyle.Ember, blast * AreaScale));
+                    PlayEffect("explosion", position, blast * AreaScale * 2f, () =>
+                    {
+                        SpawnImpact(position, ImpactStyle.Ember, blast * AreaScale);
+                        FxFlash(position, shot.Color, blast * AreaScale * 1.2f, .1f);
+                        FxShockwave(position, blast * AreaScale, shot.Color, .28f, .3f);
+                        FxLater(.06f, () => FxSmoke(position, 4, new Color(.3f, .3f, .25f), blast * .5f));
+                    });
                     Shake(.1f, .1f);
                 }
                 else Hurt(impact, shot.Hit);
@@ -1074,6 +1087,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         {
             Spark(origin, burst, enemy.Kind == 2 ? 2f : .63f);
             EmitKillShards(origin, enemy.Kind, enemy.Elite);
+            FxKill(origin, enemy.Kind, enemy.Elite, burst);
         });
         PlayKillSound();
         DropExperience(origin, enemy.Kind == 2 ? 8 : enemy.Elite ? 5 : enemy.Kind >= RammerKind ? 3 : enemy.Kind == 1 ? 2 : 1);
@@ -1162,7 +1176,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Remove(enemy.WarningRing);
             enemy.WarningRing = null;
             Vector3 slam = enemy.SlamTarget;
-            PlayEffect("slam", slam, 4.7f, () => Ring(slam, 2.35f, Warning));
+            PlayEffect("slam", slam, 4.7f, () =>
+            {
+                if (FxReady) FxSlam(slam, 2.35f, Warning);
+                else Ring(slam, 2.35f, Warning);
+            });
             Shake(.18f, .16f);
             if ((actor.position - enemy.SlamTarget).sqrMagnitude < 2.35f * 2.35f)
                 DamagePlayer(29f);
@@ -1199,7 +1217,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Sound(hitSound);
         Shake(.22f, .2f);
         HitStop(.045f);
-        PlayEffect("player_hurt", actor.position, 1.6f);
+        PlayEffect("player_hurt", actor.position, 1.6f, () =>
+        {
+            FxFlash(actor.position, Coral, 1.4f, .08f);
+            EmitHitSparks(actor.position + Vector3.up * .4f, Vector3.zero, false, Coral);
+        });
         if (hp > 0)
         {
             if (PlayAction(actorMotion, "hurt")) poseLock = .36f;
@@ -1262,7 +1284,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Remove(gem.Root);
             pickups.RemoveAt(i);
             PlayCollectSound();
-            PlayEffect("pickup", actor.position, .9f);
+            PlayEffect("pickup", actor.position, .9f, () => FxSparkle(actor.position, 1, Mint, .3f));
             if (experience < nextExperience || phase == Phase.Upgrade) continue;
             RollOffers();
             phase = Phase.Upgrade;
@@ -1350,7 +1372,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         experience -= nextExperience;
         level++;
         nextExperience += 3 + level / 4;
-        PlayEffect("levelup", actor.position, 3f, () => LevelUpPillar(actor.position));
+        PlayEffect("levelup", actor.position, 3f, () =>
+        {
+            LevelUpPillar(actor.position);
+            FxSparkle(actor.position, 18, Gold, 1.1f);
+            FxLater(.1f, () => FxShockwave(actor.position, 3.2f, Gold, .4f, .35f));
+        });
         if (experience >= nextExperience)
         {
             RollOffers();
@@ -1361,6 +1388,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void Ring(Vector3 position, float radius, Color color)
     {
+        if (FxReady)
+        {
+            FxShockwave(position, radius, color);
+            return;
+        }
         var root = RentCircle(position, color);
         effects.Add(new Effect { Root = root, Life = .28f, MaxLife = .28f, Radius = radius, Ring = true, Pool = "ring" });
     }
@@ -1431,6 +1463,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void MoveEffects(float dt)
     {
         MoveLevelPillar(dt);
+        MoveFxKit(dt);
         MoveWeaponTrails(dt);
         MoveImpacts(dt);
         MoveSpriteEffects(dt);
@@ -1842,14 +1875,14 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 if (Vector3.Dot(actorVisual.TransformDirection(Vector3.left), Vector3.right) < .99f)
                     throw new Exception("The imported model did not face the movement direction");
                 if (!actorMotion.IsPlaying("run")) throw new Exception("Run animation failed for " + Roster[i].Name);
-                if (shots.Count == 0 && effects.Count == 0)
+                if (shots.Count == 0 && ActiveFxCount == 0)
                 {
                     var close = enemies[0];
                     close.Root.position = actor.position + Vector3.right * 1.5f;
                     weaponTimer = 0;
                     Tick(.01f, Vector3.zero);
                 }
-                if (shots.Count == 0 && effects.Count == 0) throw new Exception("Auto attack failed");
+                if (shots.Count == 0 && ActiveFxCount == 0) throw new Exception("Auto attack failed");
             }
             for (int i = 0; i < 4; i++)
             {
@@ -2071,6 +2104,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestProgression();
             TestMoves();
             TestParticles();
+            TestFxKit();
             TestSurvival();
             TestWorkshopAssets(capture);
             Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy warning removal, maps and unlocks");
@@ -2125,7 +2159,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                         throw new Exception("Resonance did not damage and slow a nearby enemy");
                     break;
             }
-            if (!effects.Exists(effect => effect.Root.name == "Pixel spark"))
+            if (!effects.Exists(effect => effect.Root.name == "Pixel spark") && ActiveFxCount == 0)
                 throw new Exception("Specialist pixel effect failed");
             if (capture) SavePreview($"CrystalSurvivor-specialist-{index + 1}.png");
         }

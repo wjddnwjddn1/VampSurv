@@ -73,7 +73,11 @@ public sealed partial class CrystalSurvivor
             if (pillar.TryGetComponent<Renderer>(out var renderer))
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
-        PlayEffect("arena", arenaCenter, ArenaRadius * 2f, () => Ring(arenaCenter, ArenaRadius, Warning));
+        PlayEffect("arena", arenaCenter, ArenaRadius * 2f, () =>
+        {
+            if (FxReady) FxArena(arenaCenter, ArenaRadius, Warning);
+            else Ring(arenaCenter, ArenaRadius, Warning);
+        });
         Shake(.35f, .25f);
 
         Vector3 entry = arenaCenter + Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward * (ArenaRadius - 3f);

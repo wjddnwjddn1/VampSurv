@@ -169,7 +169,11 @@ public sealed partial class CrystalSurvivor
                     foreach (Enemy enemy in enemies)
                         if ((enemy.Root.position - center).sqrMagnitude < radius * radius * AreaScale * AreaScale)
                             enemy.SlowTime = Mathf.Max(enemy.SlowTime, 1.2f);
-                PlayEffect("pulse", center, radius * AreaScale * 2f, () => Ring(center, radius * AreaScale, color));
+                PlayEffect("pulse", center, radius * AreaScale * 2f, () =>
+                {
+                    if (FxReady) FxPulse(center, radius * AreaScale, color);
+                    else Ring(center, radius * AreaScale, color);
+                });
                 break;
             }
             case Attack.Chain:
@@ -180,8 +184,8 @@ public sealed partial class CrystalSurvivor
                 for (int i = 0; i < jumps && target != null; i++)
                 {
                     Vector3 point = target.Root.position;
-                    Beam(origin, point, color);
-                    PlayEffect("lightning", point, 1.3f);
+                    FxLightning(origin, point, color, evolved ? .2f : .14f);
+                    PlayEffect("lightning", point, 1.3f, () => EmitHitSparks(point + Vector3.up * .4f, point - origin, false, color));
                     visited.Add(target);
                     Hurt(target, Mathf.Max(12f, 28f - i * 4f) * power);
                     origin = point;
@@ -210,12 +214,16 @@ public sealed partial class CrystalSurvivor
             {
                 Vector3 center = target.Root.position;
                 float radius = 2.85f * reach * (evolved ? 1.5f : 1f);
-                Beam(actor.position, center, color);
+                FxLightning(actor.position, center, color, .08f);
                 for (int i = 0; i < enemies.Count; i++)
                     if ((enemies[i].Root.position - center).sqrMagnitude < radius * radius)
                         enemies[i].SlowTime = Mathf.Max(enemies[i].SlowTime, 1.1f);
-                AreaHit(center, radius, 26f * power, color);
-                PlayEffect("resonance", center, radius * 2f, () => PixelBurst(center, color, 8, .65f));
+                AreaHit(center, radius, 26f * power, color, showRing: !FxReady);
+                PlayEffect("resonance", center, radius * 2f, () =>
+                {
+                    if (FxReady) FxResonance(center, radius, color);
+                    else PixelBurst(center, color, 8, .65f);
+                });
                 break;
             }
         }
@@ -364,6 +372,8 @@ public sealed partial class CrystalSurvivor
         {
             visual = SpawnModel(chestModel, Vector3.zero, .9f, root, Gold, false);
             Ring(origin, 1.4f, Gold);
+            FxFlash(origin, Gold, 1.8f, .12f);
+            FxSparkle(origin, 8, Gold, .6f);
         }
         else
         {
@@ -384,12 +394,17 @@ public sealed partial class CrystalSurvivor
                 break;
             case PickupKind.Heal:
                 hp = Mathf.Min(maxHp, hp + maxHp * .25f);
-                PlayEffect("heal", actor.position, 2.2f, () => PixelBurst(actor.position, new Color(1f, .36f, .42f), 10, .7f));
+                PlayEffect("heal", actor.position, 2.2f, () =>
+                {
+                    if (FxReady) FxHeal(actor.position, new Color(1f, .36f, .42f));
+                    else PixelBurst(actor.position, new Color(1f, .36f, .42f), 10, .7f);
+                });
                 ShowToast("체력 25% 회복");
                 break;
             case PickupKind.Magnet:
                 foreach (Pickup gem in pickups) if (gem.Kind == PickupKind.Experience) gem.Pulling = true;
                 Ring(actor.position, 4f, new Color(.35f, .62f, 1f));
+                FxImplode(actor.position, 4f, 18, new Color(.35f, .62f, 1f), .25f);
                 ShowToast("모든 수정을 끌어당깁니다");
                 break;
         }

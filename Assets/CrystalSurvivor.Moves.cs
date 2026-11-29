@@ -34,7 +34,11 @@ public sealed partial class CrystalSurvivor
         dashDirection.y = 0f;
         dashUntil = elapsed + DashDuration;
         dashReadyAt = elapsed + DashCooldown;
-        PlayEffect("dash", actor.position, 1.6f, () => PixelBurst(actor.position, Sky, 6, .6f));
+        PlayEffect("dash", actor.position, 1.6f, () =>
+        {
+            if (FxReady) FxDash(actor.position, dashDirection, Sky);
+            else PixelBurst(actor.position, Sky, 6, .6f);
+        });
         return true;
     }
 
@@ -125,7 +129,11 @@ public sealed partial class CrystalSurvivor
         }
         if (choices.Count > 3) choices.RemoveRange(3, choices.Count - 3);
         while (choices.Count < 3) choices.Add(new Offer(OfferKind.Heal, choices.Count));
-        PlayEffect("chest", actor.position, 3f, () => LevelUpPillar(actor.position));
+        PlayEffect("chest", actor.position, 3f, () =>
+        {
+            if (FxReady) FxChest(actor.position);
+            else PixelBurst(actor.position, Gold, 14, 1.2f);
+        });
         Sound(upgradeSound);
 
         if (Random.value < ChestTripleChance && choices.TrueForAll(c => c.Kind != OfferKind.Heal))
