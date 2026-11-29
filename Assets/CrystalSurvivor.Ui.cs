@@ -397,13 +397,13 @@ public sealed partial class CrystalSurvivor
     // The current build, shown under the pause panel: weapons on top, passives below.
     private void DrawPauseBuild()
     {
-        Rect card = new(300, 520, 680, 176);
+        Rect card = new(340, 520, 600, 168);
         Card(card, PanelColor, 22);
         Label(new Rect(card.x + 20, card.y + 8, 300, 26), "현재 빌드", 15, Text, true);
         for (int i = 0; i < weapons.Count; i++)
         {
             Weapon weapon = weapons[i];
-            Rect slot = new(card.x + 20 + i * 160, card.y + 40, 46, 46);
+            Rect slot = new(card.x + 20 + i * 145, card.y + 40, 46, 46);
             string name = weapon.Evolved ? Evolutions[(int)weapon.Attack].Name : WeaponName(weapon.Attack);
             DrawSlot(slot, name.Substring(0, Mathf.Min(2, name.Length)), WeaponColor(weapon), weapon.Level, MaxWeaponLevel, weapon.Evolved,
                 weapon.Evolved ? EvolvedIconId(weapon.Attack) : WeaponIconId(weapon.Attack));
@@ -414,10 +414,10 @@ public sealed partial class CrystalSurvivor
         for (int i = 0; i < passiveRanks.Length; i++)
         {
             if (passiveRanks[i] == 0) continue;
-            Rect slot = new(card.x + 20 + column++ * 160, card.y + 100, 46, 40);
+            Rect slot = new(card.x + 20 + column++ * 145, card.y + 100, 46, 40);
             DrawSlot(slot, PassiveShortNames[i], Sky, passiveRanks[i], MaxPassiveLevel, false, PassiveIconId(i));
             Label(new Rect(slot.xMax + 8, slot.y, 100, 22), PassiveCatalog[i].Name, 13, Text, true);
-            Label(new Rect(slot.xMax + 8, slot.y + 20, 100, 20), PassiveCatalog[i].Effect, 11, Muted);
+            Label(new Rect(slot.xMax + 8, slot.y + 20, 100, 20), PassiveCatalog[i].Effect, 11, Fade(Text, .75f));
         }
         if (column == 0) Label(new Rect(card.x + 20, card.y + 100, 400, 40), "장신구 없음 · 레벨업에서 얻을 수 있어요", 13, Muted);
     }
