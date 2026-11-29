@@ -267,7 +267,7 @@ public sealed partial class CrystalSurvivor
         smokeForceShooter = false;
         SpawnEnemy(2, actor.position + new Vector3(0f, 0f, 7f));
         DropSpecial(PickupKind.Chest, actor.position + new Vector3(22f, 0f, -5f));
-        SpawnCluster(actor.position + new Vector3(-3.5f, 0f, -2.2f));
+        SpawnCluster(actor.position + new Vector3(-6.5f, 0f, -2.8f));
         experience = 3;
         ShowToast("보물상자  ·  충격파 무기 Lv.2");
         yield return new WaitForSecondsRealtime(1.2f);
