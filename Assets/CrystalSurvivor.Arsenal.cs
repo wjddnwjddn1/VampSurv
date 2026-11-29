@@ -193,6 +193,7 @@ public sealed partial class CrystalSurvivor
                     if (FxReady) FxPulse(center, radius * AreaScale, color);
                     else Ring(center, radius * AreaScale, color);
                 });
+                WeaponTierFx(Attack.Pulse, center, radius * AreaScale, level, evolved, color);
                 break;
             }
             case Attack.Chain:
@@ -210,6 +211,7 @@ public sealed partial class CrystalSurvivor
                     visited.Add(target);
                     Hurt(target, Mathf.Max(12f, 28f - i * 4f) * power);
                     ApplyShock(target, evolved ? .8f : .45f);
+                    WeaponTierFx(Attack.Chain, point, 1f, level, evolved, color);
                     origin = point;
                     target = Nearest(origin, 4.0f * reach, visited);
                 }
@@ -246,6 +248,7 @@ public sealed partial class CrystalSurvivor
                     if (FxReady) FxResonance(center, radius, color);
                     else PixelBurst(center, color, 8, .65f);
                 });
+                WeaponTierFx(Attack.Resonance, center, radius, level, evolved, color);
                 break;
             }
         }

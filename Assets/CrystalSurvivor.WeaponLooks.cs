@@ -119,4 +119,39 @@ public sealed partial class CrystalSurvivor
             }
         }
     }
+
+    // Extra layers on area and chain weapons as they level, so a level 5 or evolved weapon looks bigger than level 1.
+    private void WeaponTierFx(Attack attack, Vector3 center, float radius, int level, bool evolved, Color color)
+    {
+        if (!FxReady || level < 3 && !evolved) return;
+        Color accent = evolved ? Gold : Color.Lerp(color, Color.white, .35f);
+        switch (attack)
+        {
+            case Attack.Pulse:
+                // Level 3+: a second, later ripple. Evolved: a frost crown of sparkles on the rim.
+                FxLater(.12f, () => FxShockwave(center, radius * .8f, accent, .3f, .2f));
+                if (evolved)
+                    for (int i = 0; i < 10; i++)
+                    {
+                        Vector3 rim = center + Quaternion.Euler(0f, i * 36f, 0f) * Vector3.forward * radius * .9f + Vector3.up * .3f;
+                        FxSparkle(rim, 2, FrostBlue, .3f);
+                    }
+                break;
+            case Attack.Chain:
+                // Level 3+: small forks crackle off each struck enemy; evolved forks are gold and longer.
+                int forks = evolved ? 3 : level >= 5 ? 2 : 1;
+                Vector3 from = center + Vector3.up * .5f;
+                for (int i = 0; i < forks; i++)
+                {
+                    Vector3 to = from + Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward * (evolved ? 1.6f : 1.1f);
+                    FxLightning(from, to, accent, .06f);
+                }
+                break;
+            case Attack.Resonance:
+                // Level 3+: the field sucks in before it rings. Evolved: an outer gold echo.
+                FxImplode(center + Vector3.up * .4f, radius * .9f, evolved ? 18 : 10, accent, .18f);
+                if (evolved) FxLater(.16f, () => FxShockwave(center, radius * 1.15f, Gold, .36f, .22f));
+                break;
+        }
+    }
 }
