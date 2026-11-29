@@ -264,6 +264,10 @@ public sealed partial class CrystalSurvivor
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-hud.png");
         yield return new WaitForSecondsRealtime(.5f);
 
+        int savedNext = nextExperience;
+        experience = 0;
+        nextExperience = 99999;
+        phase = Phase.Playing;
         Vector3 at = actor.position;
         FxExplosion(at + new Vector3(-4f, 0f, 1.5f), 2.2f, new Color(1f, .45f, .25f));
         FxLightning(at, at + new Vector3(4.5f, 0f, 2f), new Color(.4f, .8f, 1f));
@@ -275,6 +279,7 @@ public sealed partial class CrystalSurvivor
         yield return new WaitForSecondsRealtime(.12f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-fx.png");
         yield return new WaitForSecondsRealtime(.5f);
+        nextExperience = savedNext;
 
         experience = nextExperience;
         RollOffers();
