@@ -206,4 +206,41 @@ public sealed partial class CrystalSurvivor
         SpawnEnemy(2, actor.position + Vector3.forward * 12f);
         if (bannerTitle == null || Time.unscaledTime - bannerShownAt > .5f) throw new System.Exception("Boss banner did not show");
     }
+
+    // Edge markers for bosses and chests that are off screen, so the player knows where to go.
+    private void DrawOffscreenMarkers()
+    {
+        int drawn = 0;
+        foreach (Enemy enemy in enemies)
+            if (enemy.Kind == 2 && drawn < 3 && DrawEdgeMarker(enemy.Root.position, "보스", Warning)) drawn++;
+        foreach (Pickup pickup in pickups)
+            if (pickup.Kind == PickupKind.Chest && drawn < 5 && DrawEdgeMarker(pickup.Root.position, "상자", Gold)) drawn++;
+    }
+
+    private bool DrawEdgeMarker(Vector3 world, string title, Color color)
+    {
+        Vector2 point = WorldToGui(world + Vector3.up * .8f, out bool visible);
+        const float left = 70f, right = 1210f, top = 124f, bottom = 650f;
+        bool inside = visible && point.x > left && point.x < right && point.y > top && point.y < bottom;
+        if (inside) return false;
+        Vector2 center = new(640f, 387f);
+        Vector2 offset = point - center;
+        if (!visible) offset = -offset;
+        if (offset.sqrMagnitude < 1f) offset = Vector2.up;
+        float fit = Mathf.Min(
+            Mathf.Abs(offset.x) > .01f ? ((offset.x > 0 ? right : left) - center.x) / offset.x : float.MaxValue,
+            Mathf.Abs(offset.y) > .01f ? ((offset.y > 0 ? bottom : top) - center.y) / offset.y : float.MaxValue);
+        Vector2 edge = center + offset * Mathf.Max(0f, fit);
+        string arrow = Mathf.Abs(offset.x) * .56f > Mathf.Abs(offset.y)
+            ? (offset.x > 0 ? "▶" : "◀")
+            : (offset.y > 0 ? "▼" : "▲");
+        int meters = Mathf.CeilToInt(Vector3.Distance(actor.position, world));
+        float pulse = .85f + Mathf.Sin(Time.unscaledTime * 6f) * .15f;
+        Rect pill = new(edge.x - 52f, edge.y - 14f, 104f, 28f);
+        Card(pill, Fade(PanelColor, pulse), 14);
+        RoundFill(new Rect(pill.x + 4f, pill.y + 4f, 20f, 20f), color, 10);
+        Label(new Rect(pill.x + 4f, pill.y + 4f, 20f, 20f), arrow, 11, Ink, true, TextAnchor.MiddleCenter);
+        Label(new Rect(pill.x + 28f, pill.y, 72f, 28f), $"{title} {meters}m", 13, Text, true, TextAnchor.MiddleCenter);
+        return true;
+    }
 }
