@@ -299,6 +299,13 @@ public sealed partial class CrystalSurvivor
         FxPulse(at, 3.4f, Mint);
         FxResonance(at + new Vector3(2f, 0f, -3f), 2.4f, new Color(.8f, .55f, 1f));
         FxChest(at + new Vector3(-3f, 0f, -2.5f));
+        shotStyle = ShotStyle.Crystal;
+        for (int i = 0; i < 3; i++) Shoot(Quaternion.Euler(0f, 60f + i * 8f, 0f) * Vector3.forward, 1f, color: Mint);
+        shotStyle = ShotStyle.Blade;
+        for (int i = 0; i < 5; i++) Shoot(Quaternion.Euler(0f, -100f + i * 13f, 0f) * Vector3.forward, 1f, color: Sky);
+        shotStyle = ShotStyle.Fireball;
+        Shoot(Quaternion.Euler(0f, -20f, 0f) * Vector3.forward, 1f, true, color: new Color(1f, .45f, .25f));
+        shotStyle = ShotStyle.Orb;
         Enemy volleyBoss = enemies.Find(e => e.Kind == 2);
         toastText = null;
         if (volleyBoss != null) volleyBoss.Root.position = at + new Vector3(1.5f, 0f, -4f);
