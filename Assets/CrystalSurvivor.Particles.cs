@@ -200,7 +200,7 @@ public sealed partial class CrystalSurvivor
         levelPillar.localScale = new Vector3(1.2f, height, 1f);
         levelPillarTint.SetFloat("_UseVertexTint", 0f);
         levelPillarTint.SetFloat("_Pillar", 1f);
-        levelPillarTint.SetColor("_Color", new Color(Gold.r * 2.5f, Gold.g * 2.5f, Gold.b * 2.5f, 1f - levelPillarAge / .6f));
+        levelPillarTint.SetColor("_Color", new Color(Gold.r * 1.6f, Gold.g * 1.6f, Gold.b * 1.6f, 1f - levelPillarAge / .6f));
         levelPillarRenderer.SetPropertyBlock(levelPillarTint);
         levelPillarLight.intensity = 3f * (1f - Mathf.Clamp01(levelPillarAge / .4f));
         levelPillarLight.enabled = levelPillarAge < .4f;
