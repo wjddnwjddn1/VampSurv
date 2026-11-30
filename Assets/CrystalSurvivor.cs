@@ -506,6 +506,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void Begin(bool endless = false)
     {
         ResetActors();
+        // Clear the menu's and last run's garbage now, while the screen changes, rather than mid-fight.
+        System.GC.Collect();
         view.transform.position = cameraBase = CameraOffset;
         SetTerrainTheme(endless ? Chapters.Length : chapter);
         RefreshTerrain(Vector3.zero);

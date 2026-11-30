@@ -7,14 +7,32 @@ public sealed partial class CrystalSurvivor
     private AudioSource musicCalm, musicBoss;
     private const int MusicRate = 22050;
 
+    // The samples are computed on a worker thread; the clips are made on the main thread once both are ready.
+    private System.Threading.Tasks.Task<float[][]> musicJob;
+
     private void CreateMusic()
     {
-        musicCalm = MakeMusicSource(ComposeLoop("Mine theme", 100f, new[] { 57, 53, 48, 55 }, false));
-        musicBoss = MakeMusicSource(ComposeLoop("Boss theme", 132f, new[] { 50, 46, 45, 45 }, true));
+        musicJob = System.Threading.Tasks.Task.Run(() => new[]
+        {
+            ComposeLoop("Mine theme", 100f, new[] { 57, 53, 48, 55 }, false),
+            ComposeLoop("Boss theme", 132f, new[] { 50, 46, 45, 45 }, true)
+        });
     }
 
-    private AudioSource MakeMusicSource(AudioClip clip)
+    private void FinishMusic()
     {
+        if (musicJob == null || !musicJob.IsCompleted) return;
+        float[][] loops = musicJob.IsFaulted ? null : musicJob.Result;
+        musicJob = null;
+        if (loops == null) return;
+        musicCalm = MakeMusicSource("Mine theme", loops[0]);
+        musicBoss = MakeMusicSource("Boss theme", loops[1]);
+    }
+
+    private AudioSource MakeMusicSource(string label, float[] samples)
+    {
+        var clip = AudioClip.Create(label, samples.Length, 1, MusicRate, false);
+        clip.SetData(samples, 0);
         var source = gameObject.AddComponent<AudioSource>();
         source.clip = clip;
         source.loop = true;
@@ -27,7 +45,7 @@ public sealed partial class CrystalSurvivor
     private static float Midi(int note) => 440f * Mathf.Pow(2f, (note - 69) / 12f);
 
     // Two passes over a four-chord progression (one bar each): bass, soft pad, an arpeggio and light percussion.
-    private static AudioClip ComposeLoop(string label, float bpm, int[] roots, bool boss)
+    private static float[] ComposeLoop(string label, float bpm, int[] roots, bool boss)
     {
         float beat = 60f / bpm;
         int bars = roots.Length * 2;
@@ -73,9 +91,7 @@ public sealed partial class CrystalSurvivor
         }
         // Soft clip so stacked layers never crackle.
         for (int i = 0; i < samples; i++) data[i] = (float)System.Math.Tanh(data[i] * 1.4f) * .7f;
-        var clip = AudioClip.Create(label, samples, 1, MusicRate, false);
-        clip.SetData(data, 0);
-        return clip;
+        return data;
     }
 
     private static void AddNote(float[] data, float start, float length, float frequency, float gain, float attack, Wave wave)
@@ -122,6 +138,7 @@ public sealed partial class CrystalSurvivor
 
     private void UpdateMusic()
     {
+        FinishMusic();
         if (!musicCalm || !musicBoss) return;
         bool playing = phase is Phase.Playing or Phase.Upgrade or Phase.Paused or Phase.Victory;
         bool boss = playing && (BossFight || enemies.Exists(e => e.Kind == 2));
