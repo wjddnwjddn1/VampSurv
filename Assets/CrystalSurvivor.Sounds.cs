@@ -60,7 +60,7 @@ public sealed partial class CrystalSurvivor
             phase += Mathf.Lerp(from, to, t) * Mathf.PI * 2f / rate;
             data[i] = Osc(wave, phase) * Mathf.Min(1f, t * 40f) * (1f - t) * (1f - t) * gain;
         }
-        var clip = AudioClip.Create(label, samples, 1, rate, false);
+        var clip = Owned(AudioClip.Create(label, samples, 1, rate, false));
         clip.SetData(data, 0);
         return clip;
     }
@@ -83,7 +83,7 @@ public sealed partial class CrystalSurvivor
             }
         }
         for (int i = 0; i < samples; i++) data[i] = Mathf.Clamp(data[i], -1f, 1f);
-        var clip = AudioClip.Create(label, samples, 1, rate, false);
+        var clip = Owned(AudioClip.Create(label, samples, 1, rate, false));
         clip.SetData(data, 0);
         return clip;
     }
@@ -99,7 +99,7 @@ public sealed partial class CrystalSurvivor
         b.GetData(part, 0);
         for (int i = 0; i < part.Length; i++) mixed[i] += part[i];
         for (int i = 0; i < samples; i++) mixed[i] = Mathf.Clamp(mixed[i], -1f, 1f);
-        var clip = AudioClip.Create(label, samples, 1, a.frequency, false);
+        var clip = Owned(AudioClip.Create(label, samples, 1, a.frequency, false));
         clip.SetData(mixed, 0);
         return clip;
     }

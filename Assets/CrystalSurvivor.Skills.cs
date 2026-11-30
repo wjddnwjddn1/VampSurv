@@ -27,6 +27,8 @@ public sealed partial class CrystalSurvivor
     private const string SkillPreferencePrefix = "equipped-common-skill-";
     private readonly int[] equippedSkills = { -1, -1 };
     private readonly float[] skillReadyAt = new float[2];
+    // Equipped skills start at rank 1 and can be raised to 3 by level-ups, like skills learned in the run.
+    private readonly byte[] equippedSkillRanks = { 1, 1 };
     private readonly byte[] runSkillRanks = new byte[SkillCatalog.Length];
     private readonly float[] runSkillReadyAt = new float[SkillCatalog.Length];
     private const int RunSkillLimit = 4;
@@ -75,7 +77,11 @@ public sealed partial class CrystalSurvivor
 
     private void ResetRunSkills()
     {
-        for (int i = 0; i < skillReadyAt.Length; i++) skillReadyAt[i] = 1f + i * .7f;
+        for (int i = 0; i < skillReadyAt.Length; i++)
+        {
+            skillReadyAt[i] = 1f + i * .7f;
+            equippedSkillRanks[i] = 1;
+        }
         shieldUntil = shieldCharge = overdriveUntil = 0f;
         System.Array.Clear(runSkillRanks, 0, runSkillRanks.Length);
         System.Array.Clear(runSkillReadyAt, 0, runSkillReadyAt.Length);
@@ -89,7 +95,7 @@ public sealed partial class CrystalSurvivor
             if (index < 0 || elapsed < skillReadyAt[i]) continue;
             damageSource = SkillCatalog[index].Name;
             if (TryCastSkill((SkillId)index))
-                skillReadyAt[i] = elapsed + SkillCatalog[index].Cooldown;
+                skillReadyAt[i] = elapsed + EquippedSkillCooldown(i);
         }
         for (int i = 0; i < runSkillRanks.Length; i++)
         {
@@ -104,8 +110,25 @@ public sealed partial class CrystalSurvivor
 
     private float RunSkillCooldown(int index) => SkillCatalog[index].Cooldown * (1f - (runSkillRanks[index] - 1) * .20f);
 
+    private float EquippedSkillCooldown(int slot) =>
+        SkillCatalog[equippedSkills[slot]].Cooldown * (1f - (equippedSkillRanks[slot] - 1) * .20f);
+
+    // The rank shown on level-up cards: equipped skills use their slot rank.
+    private int SkillRank(int index)
+    {
+        int slot = System.Array.IndexOf(equippedSkills, index);
+        return slot >= 0 ? equippedSkillRanks[slot] : runSkillRanks[index];
+    }
+
     private void ApplySkillUpgrade(int index)
     {
+        int slot = System.Array.IndexOf(equippedSkills, index);
+        if (slot >= 0)
+        {
+            equippedSkillRanks[slot]++;
+            skillReadyAt[slot] = Mathf.Min(skillReadyAt[slot], elapsed + .25f);
+            return;
+        }
         runSkillRanks[index]++;
         runSkillReadyAt[index] = elapsed + .25f;
     }
@@ -300,7 +323,8 @@ public sealed partial class CrystalSurvivor
         {
             int index = equippedSkills[i];
             if (index < 0) continue;
-            DrawSkillChipCasual(row++, SkillCatalog[index].Name, skillReadyAt[i], SkillCatalog[index].Cooldown, Mint);
+            string name = equippedSkillRanks[i] > 1 ? $"{SkillCatalog[index].Name} {equippedSkillRanks[i]}" : SkillCatalog[index].Name;
+            DrawSkillChipCasual(row++, name, skillReadyAt[i], EquippedSkillCooldown(i), Mint);
         }
         for (int i = 0; i < runSkillRanks.Length; i++)
             if (runSkillRanks[i] > 0)

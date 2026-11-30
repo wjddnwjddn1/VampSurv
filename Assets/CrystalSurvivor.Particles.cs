@@ -37,7 +37,7 @@ public sealed partial class CrystalSurvivor
 
     private static Material MakeParticleMaterial(Shader shader, BlendMode destination)
     {
-        var material = new Material(shader);
+        var material = Owned(new Material(shader));
         material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
         material.SetFloat("_DstBlend", (float)destination);
         return material;

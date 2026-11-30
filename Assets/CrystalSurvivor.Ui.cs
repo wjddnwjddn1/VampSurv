@@ -19,11 +19,11 @@ public sealed partial class CrystalSurvivor
     {
         if (roundStyles.TryGetValue(radius, out GUIStyle style) && style.normal.background) return style;
         int size = radius * 2 + 2;
-        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        var texture = Owned(new Texture2D(size, size, TextureFormat.RGBA32, false)
         {
             name = $"Rounded {radius}", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear,
             hideFlags = HideFlags.DontSave
-        };
+        });
         var pixels = new Color32[size * size];
         for (int y = 0; y < size; y++)
         for (int x = 0; x < size; x++)

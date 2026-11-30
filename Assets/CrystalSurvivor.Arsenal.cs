@@ -286,8 +286,7 @@ public sealed partial class CrystalSurvivor
         foreach (byte rank in runSkillRanks) if (rank > 0) learned++;
         for (int i = 0; i < SkillCatalog.Length; i++)
         {
-            if (Array.IndexOf(equippedSkills, i) >= 0) continue;
-            byte rank = runSkillRanks[i];
+            int rank = SkillRank(i);
             if (rank >= 3 || (rank == 0 && learned >= RunSkillLimit)) continue;
             if (i >= 4 && !IsSkillAvailable(i)) continue;
             pool.Add((new Offer(OfferKind.Skill, i), .55f));
@@ -387,7 +386,7 @@ public sealed partial class CrystalSurvivor
                     PassiveCatalog[offer.Index].Effect, new Color(.55f, .8f, 1f));
             case OfferKind.Skill:
             {
-                int rank = runSkillRanks[offer.Index];
+                int rank = SkillRank(offer.Index);
                 return (rank == 0 ? "새 자동 스킬" : $"스킬 Lv.{rank} → {rank + 1}", SkillCatalog[offer.Index].Name,
                     rank == 0 ? SkillCatalog[offer.Index].Effect : "재사용 대기시간을 줄입니다.", Gold);
             }

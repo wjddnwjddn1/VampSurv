@@ -23,7 +23,7 @@ public sealed partial class CrystalSurvivor
             vertices[i] = corners[triangles[i]];
             indices[i] = i;
         }
-        var mesh = new Mesh { name = name, vertices = vertices, triangles = indices };
+        var mesh = Owned(new Mesh { name = name, vertices = vertices, triangles = indices });
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();
         return mesh;

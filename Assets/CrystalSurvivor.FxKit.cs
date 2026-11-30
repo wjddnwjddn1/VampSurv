@@ -47,8 +47,8 @@ public sealed partial class CrystalSurvivor
     {
         if (!additiveParticleMaterial) return;
         Texture2D soft = SoftDot(64);
-        softAdditive = new Material(additiveParticleMaterial) { mainTexture = soft };
-        softAlpha = new Material(alphaParticleMaterial) { mainTexture = soft };
+        softAdditive = Owned(new Material(additiveParticleMaterial) { mainTexture = soft });
+        softAlpha = Owned(new Material(alphaParticleMaterial) { mainTexture = soft });
         softAlpha.SetColor("_Color", Color.white);
 
         flashes = CreateEmitter("Flashes", 120, softAdditive, ParticleSystemRenderMode.Billboard, 0f);
@@ -80,7 +80,7 @@ public sealed partial class CrystalSurvivor
 
     private static Texture2D SoftDot(int size)
     {
-        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "Soft dot", wrapMode = TextureWrapMode.Clamp };
+        var texture = Owned(new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "Soft dot", wrapMode = TextureWrapMode.Clamp });
         var pixels = new Color32[size * size];
         float half = (size - 1) * .5f;
         for (int y = 0; y < size; y++)
@@ -565,7 +565,7 @@ public sealed partial class CrystalSurvivor
             value += (noise - value) * Mathf.Lerp(smoothing, smoothing * .3f, t);
             data[i] = Mathf.Clamp(value * gain * Mathf.Min(1f, t * 60f) * (1f - t) * (1f - t), -1f, 1f) * .6f;
         }
-        var clip = AudioClip.Create(label, samples, 1, sampleRate, false);
+        var clip = Owned(AudioClip.Create(label, samples, 1, sampleRate, false));
         clip.SetData(data, 0);
         return clip;
     }

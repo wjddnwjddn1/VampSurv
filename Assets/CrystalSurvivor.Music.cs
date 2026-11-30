@@ -31,7 +31,7 @@ public sealed partial class CrystalSurvivor
 
     private AudioSource MakeMusicSource(string label, float[] samples)
     {
-        var clip = AudioClip.Create(label, samples.Length, 1, MusicRate, false);
+        var clip = Owned(AudioClip.Create(label, samples.Length, 1, MusicRate, false));
         clip.SetData(samples, 0);
         var source = gameObject.AddComponent<AudioSource>();
         source.clip = clip;

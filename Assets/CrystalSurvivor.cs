@@ -227,7 +227,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         LoadSkills();
         world = new GameObject("Crystal Cavern").transform;
         MakeArena();
-        uiFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Arial" }, 22);
+        uiFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Arial" }, 22);
         audioSource = gameObject.AddComponent<AudioSource>();
         audioSource.playOnAwake = false;
         sfxSource = gameObject.AddComponent<AudioSource>();
@@ -266,7 +266,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             angle += Mathf.Lerp(low, high, t) * Mathf.PI * 2 / sampleRate;
             data[i] = Mathf.Sin(angle) * Mathf.Min(1f, t * 25f) * (1f - t) * (1f - t) * .45f;
         }
-        var clip = AudioClip.Create(label, samples, 1, sampleRate, false);
+        var clip = Owned(AudioClip.Create(label, samples, 1, sampleRate, false));
         clip.SetData(data, 0);
         return clip;
     }
@@ -373,7 +373,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private Material Paint(Color color)
     {
         if (materials.TryGetValue(color, out Material cached)) return cached;
-        var material = new Material(propShader ? propShader : Shader.Find("Standard")) { color = color };
+        var material = Owned(new Material(propShader ? propShader : Shader.Find("Standard")) { color = color });
         if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", .21f);
         materials.Add(color, material);
         return material;
@@ -572,6 +572,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Destroy(root.gameObject);
     }
 
+    private readonly List<Transform> dyingBodies = new();
+
     private void ResetActors()
     {
         ClearCombatParticles();
@@ -588,6 +590,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Remove(e.Root);
         }
         foreach (var gem in pickups) Remove(gem.Root);
+        foreach (var body in dyingBodies) Remove(body);
+        dyingBodies.Clear();
         foreach (var shot in shots) ReleaseShot(shot.Root, ShotPool(shot.Style));
         ClearEnemyShots();
         ClearClusters();
@@ -635,6 +639,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         if (phase == Phase.Loadout)
         {
+            for (int i = 0; i < Gear.Length && i < 9; i++)
+                if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) EquipGear(i);
             if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.Escape)) phase = Phase.Menu;
             return;
         }
@@ -673,6 +679,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         {
             if (Input.GetKeyDown(KeyCode.Return)) NextAfterEnding();
             if (chapter == Chapters.Length - 1 && Input.GetKeyDown(KeyCode.E)) Begin(true);
+            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) ShowMenu();
             return;
         }
         if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7))
@@ -932,9 +939,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             var enemy = enemies[i];
             if ((enemy.Root.position - actor.position).sqrMagnitude <= limit * limit) continue;
             Remove(enemy.WarningRing);
+            enemy.WarningRing = null;
             if (enemy.Kind == 2)
             {
-                enemy.Root.position = OffscreenEntry();
+                enemy.Root.position = FindObjectiveSpace(OffscreenEntry());
                 enemy.Windup = 0;
                 continue;
             }
@@ -1187,7 +1195,13 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Sound(bossSound);
             Shake(.45f, .32f);
             HitStop(.12f);
-            if (PlayAction(enemy.Motion, "fall")) Destroy(enemy.Root.gameObject, .9f);
+            if (PlayAction(enemy.Motion, "fall"))
+            {
+                // Kept in a list so a restart within the fall animation still clears the body.
+                dyingBodies.RemoveAll(body => !body);
+                dyingBodies.Add(enemy.Root);
+                Destroy(enemy.Root.gameObject, .9f);
+            }
             else Remove(enemy.Root);
         }
         else Remove(enemy.Root);
@@ -1206,7 +1220,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (!endlessMode && rescueStep == RescueStep.Guardian)
         {
             if (bossesDefeated >= GuardianGoal) OpenRescueLift();
-            else SpawnEnemy(2, OffscreenEntry());
+            else SpawnEnemy(2, FindObjectiveSpace(OffscreenEntry()));
         }
     }
 
@@ -1444,7 +1458,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         var triangles = new int[vertices.Count];
         for (int i = 0; i < triangles.Length; i++) triangles[i] = i;
-        var mesh = new Mesh { name = "Faceted experience crystal", vertices = vertices.ToArray(), triangles = triangles };
+        var mesh = Owned(new Mesh { name = "Faceted experience crystal", vertices = vertices.ToArray(), triangles = triangles });
         mesh.RecalculateNormals();
         return mesh;
     }
@@ -1725,7 +1739,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 if (Button(row, "", background, Text)) EquipGear(i);
             }
             else Fill(row, background);
-            Label(new(row.x + 14, row.y, 198, row.height), item.Name, 18, available ? Text : Muted, true);
+            Label(new(row.x + 14, row.y, 198, row.height), $"{i + 1}  {item.Name}", 18, available ? Text : Muted, true);
             Label(new(row.x + 215, row.y, 280, row.height), item.Bonus, 16, Muted);
             string status = equipped ? "장착 중" : available ? "장착 가능" : item.Requirement;
             Label(new(row.x + 488, row.y, 277, row.height), status, 15, available ? Mint : Muted,
@@ -1823,12 +1837,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (final)
         {
             if (Button(new(332, 435, 266, 54), "심층 무한 생존   E", Mint, Ink)) Begin(true);
-            if (Button(new(614, 435, 242, 54), "맵 선택   Enter", new(.19f,.24f,.33f), Text)) ShowMenu();
+            if (Button(new(614, 435, 242, 54), "맵 선택   Enter·Esc", new(.19f,.24f,.33f), Text)) ShowMenu();
         }
         else
         {
             if (Button(new(332, 435, 266, 54), $"다음 맵   Enter", Mint, Ink)) NextAfterEnding();
-            if (Button(new(614, 435, 242, 54), "맵 선택", new(.19f,.24f,.33f), Text)) ShowMenu();
+            if (Button(new(614, 435, 242, 54), "맵 선택   Esc", new(.19f,.24f,.33f), Text)) ShowMenu();
         }
     }
 
@@ -2007,9 +2021,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             experience = nextExperience;
             phase = Phase.Upgrade;
             RollOffers();
-            int skillRank = runSkillRanks[1];
+            int skillRank = SkillRank(1);
             ApplySkillUpgrade(1);
-            if (runSkillRanks[1] != skillRank + 1) throw new Exception("The level-up skill was not learned");
+            if (SkillRank(1) != skillRank + 1) throw new Exception("The level-up skill was not learned");
             ChooseUpgrade(0);
             if (phase != Phase.Playing || level != 3) throw new Exception("Upgrade selection failed");
             Begin();

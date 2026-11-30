@@ -140,6 +140,7 @@ public sealed partial class CrystalSurvivor
         if (enemy.Windup > 0f)
         {
             enemy.Windup -= dt;
+            if (!rammer && pull.sqrMagnitude > .005f) enemy.Root.rotation = Quaternion.LookRotation(pull);
             if (enemy.Windup > 0f) return true;
             Remove(enemy.WarningRing);
             enemy.WarningRing = null;
@@ -178,7 +179,11 @@ public sealed partial class CrystalSurvivor
             }
             return true;
         }
-        return !rammer && pull.sqrMagnitude < 6.2f * 6.2f && pull.sqrMagnitude > 1.3f * 1.3f;
+        bool holding = !rammer && pull.sqrMagnitude < 6.2f * 6.2f && pull.sqrMagnitude > 1.3f * 1.3f;
+        // A sentinel that stops to hold its range still turns to keep the player in sight.
+        if (holding && pull.sqrMagnitude > .005f)
+            enemy.Root.rotation = Quaternion.Slerp(enemy.Root.rotation, Quaternion.LookRotation(pull), Mathf.Min(1f, dt * 10f));
+        return holding;
     }
 
     private void TestWorkshopAssets(bool capture)
