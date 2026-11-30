@@ -147,15 +147,15 @@ public sealed partial class CrystalSurvivor
         Part("Nose", ball, new Vector3(0f, .23f, .27f), Vector3.one * .08f, new Color(1f, .66f, .55f), head);
         Part("Helmet", Prism(8, .7f), new Vector3(0f, .4f, 0f), new Vector3(.62f, .26f, .58f), HelmetYellow, head);
         Part("Brim", Prism(8, 1f), new Vector3(0f, .38f, .02f), new Vector3(.7f, .04f, .68f), new Color(.88f, .66f, .2f), head);
-        Transform lamp = Part("Lamp", Prism(8, 1f), new Vector3(0f, .5f, .27f), new Vector3(.14f, .05f, .14f), Mint, head, new Vector3(90f, 0f, 0f));
-        SetShotGlow(lamp, Mint);
-        // Pickaxe strapped across the back.
-        Transform pick = Pivot("Pickaxe", new Vector3(0f, .28f, -.26f), torso);
-        pick.localRotation = Quaternion.Euler(0f, 0f, 40f);
-        Part("Handle", limb, new Vector3(0f, -.4f, 0f), new Vector3(.06f, .8f, .06f), Leather, pick);
-        Part("Head", Prism(4, .2f), new Vector3(.22f, .36f, 0f), new Vector3(.12f, .32f, .1f), Iron, pick, new Vector3(0f, 0f, -90f));
-        Part("Head", Prism(4, .2f), new Vector3(-.22f, .36f, 0f), new Vector3(.12f, .32f, .1f), Iron, pick, new Vector3(0f, 0f, 90f));
-        Part("Tip", ball, new Vector3(0f, .4f, 0f), Vector3.one * .1f, accent, pick);
+        // A plain warm lamp, not glowing, so it does not wash out the face.
+        Part("Lamp", Prism(8, 1f), new Vector3(0f, .5f, .27f), new Vector3(.13f, .05f, .13f), new Color(1f, .95f, .72f), head, new Vector3(90f, 0f, 0f));
+        // Pickaxe held in the right hand, head up and forward so it reads from the top-down camera.
+        Transform pick = Pivot("Pickaxe", new Vector3(0f, -.4f, .02f), rig.RightArm);
+        pick.localRotation = Quaternion.Euler(70f, 0f, 0f);
+        Part("Handle", limb, new Vector3(0f, -.15f, 0f), new Vector3(.08f, .75f, .08f), Leather, pick);
+        Part("Pick head", Prism(4, .25f), new Vector3(.02f, .58f, 0f), new Vector3(.12f, .34f, .1f), Iron, pick, new Vector3(0f, 0f, -90f));
+        Part("Pick head", Prism(4, .25f), new Vector3(-.02f, .58f, 0f), new Vector3(.12f, .3f, .1f), Iron, pick, new Vector3(0f, 0f, 90f));
+        Part("Collar", ball, new Vector3(0f, .58f, 0f), Vector3.one * .12f, accent, pick);
         foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>())
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
         return root;
@@ -203,14 +203,23 @@ public sealed partial class CrystalSurvivor
         var root = new GameObject("Low-poly mine cart").transform;
         root.SetParent(parent, false);
         root.localPosition = position;
-        Part("Tub", Prism(4, 1.3f), new Vector3(0f, .28f, 0f), new Vector3(1.25f, .55f, 1.6f), new Color(.42f, .3f, .2f), root, new Vector3(0f, 45f, 0f));
-        Part("Rim", Prism(4, 1f), new Vector3(0f, .82f, 0f), new Vector3(1.75f, .07f, 2.2f), Iron, root, new Vector3(0f, 45f, 0f));
+        // An open tub: a floor and four walls, so the ore sits inside it.
+        Color wood = new(.42f, .3f, .2f);
+        Mesh slab = Prism(4, 1f);
+        Part("Floor", slab, new Vector3(0f, .28f, 0f), new Vector3(1.3f, .08f, 1.75f), wood * .8f, root, new Vector3(0f, 45f, 0f));
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Part("Side wall", slab, new Vector3(side * .46f, .3f, 0f), new Vector3(.12f, .52f, 1.75f), wood, root, new Vector3(0f, 45f, 0f));
+            Part("End wall", slab, new Vector3(0f, .3f, side * .62f), new Vector3(1.05f, .52f, .12f), wood, root, new Vector3(0f, 45f, 0f));
+            Part("Band", slab, new Vector3(side * .47f, .74f, 0f), new Vector3(.14f, .07f, 1.8f), Iron, root, new Vector3(0f, 45f, 0f));
+            Part("Band", slab, new Vector3(0f, .74f, side * .63f), new Vector3(1.1f, .07f, .14f), Iron, root, new Vector3(0f, 45f, 0f));
+        }
         for (int x = -1; x <= 1; x += 2)
             for (int z = -1; z <= 1; z += 2)
                 Part("Wheel", Prism(8, 1f), new Vector3(x * .5f, .2f, z * .5f), new Vector3(.36f, .1f, .36f), Ink, root, new Vector3(0f, 0f, 90f));
         for (int i = 0; i < 4; i++)
         {
-            Transform ore = Part("Ore", Prism(6, 0f), new Vector3(Random.Range(-.3f, .3f), .8f, Random.Range(-.4f, .4f)),
+            Transform ore = Part("Ore", Prism(6, 0f), new Vector3(Random.Range(-.25f, .25f), .45f, Random.Range(-.35f, .35f)),
                 new Vector3(.25f, .4f, .25f), i % 2 == 0 ? Gold : Mint, root, new Vector3(Random.Range(-25f, 25f), 0f, Random.Range(-25f, 25f)));
             if (i % 2 == 1) SetShotGlow(ore, Mint);
         }
@@ -251,7 +260,10 @@ public sealed partial class CrystalSurvivor
         var stage = new GameObject("Model lineup").transform;
         stage.position = actor.position;
         Transform miner = BuildLowPolyMiner(stage, new Vector3(1.6f, 0f, 0f), Accent);
-        miner.localScale = Vector3.one * 1.78f / 1.6f;
+        // Match the current hero's on-screen height so the two compare fairly.
+        var heroBounds = new Bounds(actorVisual.position, Vector3.zero);
+        foreach (Renderer renderer in actorVisual.GetComponentsInChildren<Renderer>()) heroBounds.Encapsulate(renderer.bounds);
+        miner.localScale = Vector3.one * Mathf.Clamp(heroBounds.size.y / 1.75f, .3f, 1.2f);
         miner.localRotation = Quaternion.Euler(0f, 200f, 0f);
         BuildLowPolyCart(stage, new Vector3(-3.4f, 0f, 1.2f)).localRotation = Quaternion.Euler(0f, 30f, 0f);
         BuildLowPolyCrystals(stage, new Vector3(3.8f, 0f, 1.6f), Mint, 5);
@@ -262,7 +274,7 @@ public sealed partial class CrystalSurvivor
         float savedSize = view.orthographicSize;
         Vector3 savedCamera = view.transform.position;
         view.orthographicSize = 4.2f;
-        view.transform.position = actor.position + CameraOffset * .6f + Vector3.up * .4f;
+        view.transform.position = actor.position + CameraOffset * .6f + new Vector3(0f, .4f, 1.3f);
         yield return new WaitForSecondsRealtime(.6f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-models.png");
         yield return new WaitForSecondsRealtime(.6f);
