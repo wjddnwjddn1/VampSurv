@@ -117,8 +117,8 @@ public sealed partial class CrystalSurvivor
         }
         else
         {
-            rock.Body = PooledShape("rock", "Falling rock", PrimitiveType.Cube, at + Vector3.up * 9f,
-                new Vector3(.9f, .75f, .85f), new Color(.36f, .33f, .38f));
+            rock.Body = Rent("rock_lp", () => BuildLowPolyRock(null, Vector3.zero, 1f, new Color(.4f, .36f, .4f), Random.Range(0, 9999)));
+            rock.Body.position = at + Vector3.up * 9f;
             rock.Body.rotation = Random.rotation;
         }
         rocks.Add(rock);
@@ -175,7 +175,7 @@ public sealed partial class CrystalSurvivor
     private void ReleaseRock(FallingRock rock)
     {
         Release("rock_shadow", rock.Shadow);
-        Release(rock.Spike ? "spike" : "rock", rock.Body);
+        Release(rock.Spike ? "spike" : "rock_lp", rock.Body);
     }
 
     private void TestHazards()

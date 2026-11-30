@@ -88,6 +88,8 @@ PixelFX에서 스프라이트 시트(PNG)로 내보내 `Assets/Resources/Effects
 
 ## 아트 에셋
 
+맵 소품(떨어지는 바위, 폭주 광차)은 `CrystalSurvivor.LowPoly.cs`에서 코드로 만든 로우폴리 모델입니다. 같은 파일에 시험용 로우폴리 광부 캐릭터가 있고, `--crystal-model-capture`로 실행하면 기존 캐릭터와 나란히 세운 비교 화면(`CrystalSurvivor-models.png`)을 저장합니다. 아직 게임 캐릭터로는 쓰지 않습니다.
+
 UI 아이콘 37종은 `python3 Tools/make_icons.py`로 다시 만들 수 있는 자작 도트 아이콘입니다. 외부 에셋이나 라이선스가 필요한 그림은 쓰지 않았습니다.
 
 아이콘, 캐릭터 얼굴, 이펙트 시트 목록과 파일 이름 규칙은 [docs/ART_REQUESTS.md](docs/ART_REQUESTS.md)에 있습니다. 파일이 없으면 기본 도형과 글자로 대신 그립니다.

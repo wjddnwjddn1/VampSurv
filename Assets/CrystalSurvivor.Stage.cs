@@ -168,19 +168,20 @@ public sealed partial class CrystalSurvivor
             cart.Lane.gameObject.SetActive(true);
             if (!cart.Body)
             {
-                cart.Body = PooledShape("cart", "Mine cart", PrimitiveType.Cube, cart.From, new Vector3(1.3f, .9f, 1.7f), new Color(.42f, .3f, .2f));
+                cart.Body = Rent("cart_lp", () => BuildLowPolyCart(null, Vector3.zero));
+                cart.Body.position = cart.From;
                 cart.Body.rotation = Quaternion.LookRotation(cart.Direction);
                 PlaySfx(rumbleSound, .55f, .3f);
             }
             float travelled = (cart.Clock - CartWarn) * CartSpeed;
             Vector3 at = cart.From + cart.Direction * travelled;
-            cart.Body.position = at + Vector3.up * .5f;
+            cart.Body.position = at;
             if (FxReady && Random.value < dt * 40f) FxEmbers(at + Vector3.up * .1f - cart.Direction * .8f, 1, Gold, 2f, .4f);
             RunOver(cart, at);
             if (phase != Phase.Playing) return;
             if (travelled < CartLength) continue;
             Release("cart_lane", cart.Lane);
-            Release("cart", cart.Body);
+            Release("cart_lp", cart.Body);
             carts.RemoveAt(i);
         }
     }
@@ -240,7 +241,7 @@ public sealed partial class CrystalSurvivor
         foreach (Cart cart in carts)
         {
             Release("cart_lane", cart.Lane);
-            if (cart.Body) Release("cart", cart.Body);
+            if (cart.Body) Release("cart_lp", cart.Body);
         }
         carts.Clear();
         nextCartTime = endlessMode ? 0f : 35f;

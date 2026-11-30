@@ -1,0 +1,286 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+// Low-poly models built in code: flat-shaded meshes (faceted spheres, prisms) put together into
+// a trial miner character and map props (rocks, mine carts, crystal clumps).
+// The miner is a trial next to the existing heroes; run --crystal-model-capture to compare them.
+public sealed partial class CrystalSurvivor
+{
+    private readonly Dictionary<string, Mesh> lowPolyMeshes = new();
+
+    // ---------- meshes ----------
+
+    // Every triangle gets its own vertices so normals are per face: that is what makes it look low-poly.
+    private static Mesh FlatMesh(string name, List<Vector3> corners, List<int> triangles)
+    {
+        var vertices = new Vector3[triangles.Count];
+        var indices = new int[triangles.Count];
+        for (int i = 0; i < triangles.Count; i++)
+        {
+            vertices[i] = corners[triangles[i]];
+            indices[i] = i;
+        }
+        var mesh = new Mesh { name = name, vertices = vertices, triangles = indices };
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    // Icosahedron, optionally with each corner pushed in or out for a rough rock.
+    private Mesh FacetBall(float roughness, int seed)
+    {
+        string key = $"ball{roughness:F2}_{seed}";
+        if (lowPolyMeshes.TryGetValue(key, out Mesh cached)) return cached;
+        float t = (1f + Mathf.Sqrt(5f)) / 2f;
+        var corners = new List<Vector3>
+        {
+            new(-1, t, 0), new(1, t, 0), new(-1, -t, 0), new(1, -t, 0),
+            new(0, -1, t), new(0, 1, t), new(0, -1, -t), new(0, 1, -t),
+            new(t, 0, -1), new(t, 0, 1), new(-t, 0, -1), new(-t, 0, 1)
+        };
+        var random = new System.Random(seed);
+        for (int i = 0; i < corners.Count; i++)
+            corners[i] = corners[i].normalized * .5f * (1f + ((float)random.NextDouble() - .5f) * roughness);
+        var triangles = new List<int>
+        {
+            0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+            3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1
+        };
+        return lowPolyMeshes[key] = FlatMesh(key, corners, triangles);
+    }
+
+    // An n-sided prism from y=0 to y=1, with the top scaled by taper (taper 0 makes a cone).
+    private Mesh Prism(int sides, float taper)
+    {
+        string key = $"prism{sides}_{taper:F2}";
+        if (lowPolyMeshes.TryGetValue(key, out Mesh cached)) return cached;
+        var corners = new List<Vector3>();
+        for (int i = 0; i < sides; i++)
+        {
+            float a = i * Mathf.PI * 2f / sides;
+            corners.Add(new Vector3(Mathf.Cos(a) * .5f, 0f, Mathf.Sin(a) * .5f));
+        }
+        for (int i = 0; i < sides; i++)
+        {
+            float a = i * Mathf.PI * 2f / sides;
+            corners.Add(new Vector3(Mathf.Cos(a) * .5f * taper, 1f, Mathf.Sin(a) * .5f * taper));
+        }
+        int bottom = corners.Count; corners.Add(Vector3.zero);
+        int top = corners.Count; corners.Add(Vector3.up);
+        var triangles = new List<int>();
+        for (int i = 0; i < sides; i++)
+        {
+            int j = (i + 1) % sides;
+            triangles.AddRange(new[] { i, sides + i, j, j, sides + i, sides + j });
+            triangles.AddRange(new[] { bottom, i, j });
+            triangles.AddRange(new[] { top, sides + j, sides + i });
+        }
+        return lowPolyMeshes[key] = FlatMesh(key, corners, triangles);
+    }
+
+    private Transform Part(string name, Mesh mesh, Vector3 position, Vector3 scale, Color color, Transform parent, Vector3 euler = default)
+    {
+        var part = new GameObject(name).transform;
+        part.SetParent(parent, false);
+        part.localPosition = position;
+        part.localRotation = Quaternion.Euler(euler);
+        part.localScale = scale;
+        part.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+        part.gameObject.AddComponent<MeshRenderer>().sharedMaterial = Paint(color);
+        return part;
+    }
+
+    private static Transform Pivot(string name, Vector3 position, Transform parent)
+    {
+        var pivot = new GameObject(name).transform;
+        pivot.SetParent(parent, false);
+        pivot.localPosition = position;
+        return pivot;
+    }
+
+    // ---------- trial character: chibi miner ----------
+
+    private static readonly Color Skin = new(1f, .8f, .64f);
+    private static readonly Color Overall = new(.27f, .45f, .78f);
+    private static readonly Color Leather = new(.45f, .29f, .18f);
+    private static readonly Color HelmetYellow = new(1f, .78f, .25f);
+
+    // About 1.75 m tall like the other heroes; big head, short limbs, helmet lamp and a pickaxe on the back.
+    private Transform BuildLowPolyMiner(Transform parent, Vector3 position, Color accent)
+    {
+        var root = new GameObject("Low-poly miner").transform;
+        root.SetParent(parent, false);
+        root.localPosition = position;
+        var rig = root.gameObject.AddComponent<LowPolyRig>();
+
+        Mesh limb = Prism(6, .85f), body = Prism(8, .78f), ball = FacetBall(0f, 1);
+        // Legs swing from the hips.
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Transform hip = Pivot(side < 0 ? "Left hip" : "Right hip", new Vector3(side * .15f, .55f, 0f), root);
+            Part("Leg", limb, new Vector3(0f, -.42f, 0f), new Vector3(.2f, .42f, .22f), Overall, hip);
+            Part("Boot", Prism(6, .9f), new Vector3(0f, -.55f, .04f), new Vector3(.26f, .16f, .34f), Leather, hip);
+            if (side < 0) rig.LeftLeg = hip; else rig.RightLeg = hip;
+        }
+        Transform torso = Pivot("Torso", new Vector3(0f, .52f, 0f), root);
+        rig.Torso = torso;
+        Part("Body", body, Vector3.zero, new Vector3(.56f, .52f, .44f), Overall, torso);
+        Part("Belt", Prism(8, 1f), new Vector3(0f, .08f, 0f), new Vector3(.6f, .08f, .48f), Leather, torso);
+        Part("Buckle", Prism(4, 1f), new Vector3(0f, .1f, .23f), new Vector3(.09f, .05f, .03f), Gold, torso, new Vector3(0f, 45f, 0f));
+        Part("Scarf", Prism(8, .9f), new Vector3(0f, .46f, 0f), new Vector3(.46f, .08f, .4f), accent, torso);
+        // Arms swing from the shoulders, opposite to the legs.
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Transform shoulder = Pivot(side < 0 ? "Left shoulder" : "Right shoulder", new Vector3(side * .34f, .44f, 0f), torso);
+            Part("Arm", limb, new Vector3(0f, -.36f, 0f), new Vector3(.15f, .36f, .16f), Overall, shoulder);
+            Part("Glove", ball, new Vector3(0f, -.4f, 0f), Vector3.one * .17f, Leather, shoulder);
+            if (side < 0) rig.LeftArm = shoulder; else rig.RightArm = shoulder;
+        }
+        Transform head = Pivot("Head", new Vector3(0f, .56f, 0f), torso);
+        rig.Head = head;
+        Part("Face", ball, new Vector3(0f, .27f, 0f), new Vector3(.56f, .5f, .52f), Skin, head);
+        for (int side = -1; side <= 1; side += 2)
+            Part("Eye", Prism(6, 1f), new Vector3(side * .1f, .29f, .245f), new Vector3(.06f, .04f, .03f), Ink, head, new Vector3(90f, 0f, 0f));
+        Part("Nose", ball, new Vector3(0f, .23f, .27f), Vector3.one * .08f, new Color(1f, .66f, .55f), head);
+        Part("Helmet", Prism(8, .7f), new Vector3(0f, .4f, 0f), new Vector3(.62f, .26f, .58f), HelmetYellow, head);
+        Part("Brim", Prism(8, 1f), new Vector3(0f, .38f, .02f), new Vector3(.7f, .04f, .68f), new Color(.88f, .66f, .2f), head);
+        Transform lamp = Part("Lamp", Prism(8, 1f), new Vector3(0f, .5f, .27f), new Vector3(.14f, .05f, .14f), Mint, head, new Vector3(90f, 0f, 0f));
+        SetShotGlow(lamp, Mint);
+        // Pickaxe strapped across the back.
+        Transform pick = Pivot("Pickaxe", new Vector3(0f, .28f, -.26f), torso);
+        pick.localRotation = Quaternion.Euler(0f, 0f, 40f);
+        Part("Handle", limb, new Vector3(0f, -.4f, 0f), new Vector3(.06f, .8f, .06f), Leather, pick);
+        Part("Head", Prism(4, .2f), new Vector3(.22f, .36f, 0f), new Vector3(.12f, .32f, .1f), Iron, pick, new Vector3(0f, 0f, -90f));
+        Part("Head", Prism(4, .2f), new Vector3(-.22f, .36f, 0f), new Vector3(.12f, .32f, .1f), Iron, pick, new Vector3(0f, 0f, 90f));
+        Part("Tip", ball, new Vector3(0f, .4f, 0f), Vector3.one * .1f, accent, pick);
+        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>())
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        return root;
+    }
+
+    // Walk cycle from how fast the model moves, idle bob when still.
+    private sealed class LowPolyRig : MonoBehaviour
+    {
+        public Transform LeftLeg, RightLeg, LeftArm, RightArm, Torso, Head;
+        private Vector3 last;
+        private float phase, speed;
+
+        private void Start() => last = transform.position;
+
+        private void Update()
+        {
+            float dt = Mathf.Max(Time.deltaTime, .0001f);
+            Vector3 moved = transform.position - last;
+            moved.y = 0f;
+            last = transform.position;
+            speed = Mathf.Lerp(speed, Mathf.Clamp01(moved.magnitude / dt / 4f), dt * 10f);
+            phase += dt * Mathf.Lerp(2f, 11f, speed);
+            float swing = Mathf.Sin(phase) * 38f * speed;
+            if (LeftLeg) LeftLeg.localRotation = Quaternion.Euler(swing, 0f, 0f);
+            if (RightLeg) RightLeg.localRotation = Quaternion.Euler(-swing, 0f, 0f);
+            if (LeftArm) LeftArm.localRotation = Quaternion.Euler(-swing * .8f, 0f, -8f);
+            if (RightArm) RightArm.localRotation = Quaternion.Euler(swing * .8f, 0f, 8f);
+            float bob = Mathf.Abs(Mathf.Sin(phase)) * .05f * speed + Mathf.Sin(phase * .5f) * .012f * (1f - speed);
+            if (Torso) Torso.localPosition = new Vector3(0f, .52f + bob, 0f);
+            if (Head) Head.localRotation = Quaternion.Euler(Mathf.Sin(phase * .5f) * 3f, 0f, 0f);
+        }
+    }
+
+    // ---------- props ----------
+
+    private Transform BuildLowPolyRock(Transform parent, Vector3 position, float size, Color color, int seed)
+    {
+        Transform rock = Part("Low-poly rock", FacetBall(.45f, seed), position + Vector3.up * size * .3f,
+            new Vector3(size, size * .75f, size * .9f), color, parent, new Vector3(0f, seed * 37f % 360f, 0f));
+        return rock;
+    }
+
+    private Transform BuildLowPolyCart(Transform parent, Vector3 position)
+    {
+        var root = new GameObject("Low-poly mine cart").transform;
+        root.SetParent(parent, false);
+        root.localPosition = position;
+        Part("Tub", Prism(4, 1.3f), new Vector3(0f, .28f, 0f), new Vector3(1.25f, .55f, 1.6f), new Color(.42f, .3f, .2f), root, new Vector3(0f, 45f, 0f));
+        Part("Rim", Prism(4, 1f), new Vector3(0f, .82f, 0f), new Vector3(1.75f, .07f, 2.2f), Iron, root, new Vector3(0f, 45f, 0f));
+        for (int x = -1; x <= 1; x += 2)
+            for (int z = -1; z <= 1; z += 2)
+                Part("Wheel", Prism(8, 1f), new Vector3(x * .5f, .2f, z * .5f), new Vector3(.36f, .1f, .36f), Ink, root, new Vector3(0f, 0f, 90f));
+        for (int i = 0; i < 4; i++)
+        {
+            Transform ore = Part("Ore", Prism(6, 0f), new Vector3(Random.Range(-.3f, .3f), .8f, Random.Range(-.4f, .4f)),
+                new Vector3(.25f, .4f, .25f), i % 2 == 0 ? Gold : Mint, root, new Vector3(Random.Range(-25f, 25f), 0f, Random.Range(-25f, 25f)));
+            if (i % 2 == 1) SetShotGlow(ore, Mint);
+        }
+        return root;
+    }
+
+    private Transform BuildLowPolyCrystals(Transform parent, Vector3 position, Color color, int count)
+    {
+        var root = new GameObject("Low-poly crystals").transform;
+        root.SetParent(parent, false);
+        root.localPosition = position;
+        for (int i = 0; i < count; i++)
+        {
+            float a = i * 137f;
+            float height = Random.Range(.6f, 1.3f);
+            Part("Shard", Prism(6, .15f), Quaternion.Euler(0f, a, 0f) * Vector3.forward * (i == 0 ? 0f : .28f),
+                new Vector3(.32f, height, .32f), color, root, new Vector3(i == 0 ? 0f : 22f, a, 0f));
+        }
+        BuildLowPolyRock(root, Vector3.zero, .7f, new Color(.25f, .27f, .33f), count);
+        return root;
+    }
+
+    // ---------- comparison capture ----------
+
+    // --crystal-model-capture: one screenshot with the current hero beside the trial miner, plus the new props.
+    private IEnumerator CaptureModels()
+    {
+        capturingUi = true;
+        audioEnabled = false;
+        yield return new WaitForSecondsRealtime(.6f);
+        Begin(true);
+        enemies.ForEach(e => Remove(e.Root));
+        enemies.Clear();
+        nextBossTime = nextTreasureTime = nextRockfall = float.MaxValue;
+        phase = Phase.Paused;
+        var stage = new GameObject("Model lineup").transform;
+        stage.position = actor.position;
+        Transform miner = BuildLowPolyMiner(stage, new Vector3(1.6f, 0f, 0f), Accent);
+        miner.localScale = Vector3.one * 1.78f / 1.6f;
+        miner.localRotation = Quaternion.Euler(0f, 200f, 0f);
+        BuildLowPolyCart(stage, new Vector3(-3.4f, 0f, 1.2f)).localRotation = Quaternion.Euler(0f, 30f, 0f);
+        BuildLowPolyCrystals(stage, new Vector3(3.8f, 0f, 1.6f), Mint, 5);
+        BuildLowPolyCrystals(stage, new Vector3(-1.4f, 0f, 2.6f), new Color(.78f, .45f, 1f), 4);
+        for (int i = 0; i < 3; i++)
+            BuildLowPolyRock(stage, new Vector3(-4.5f + i * 1.2f, 0f, -1.8f), .7f + i * .25f, new Color(.36f, .33f, .38f), i + 3);
+        actorVisual.localRotation = Quaternion.Euler(0f, 160f, 0f);
+        float savedSize = view.orthographicSize;
+        Vector3 savedCamera = view.transform.position;
+        view.orthographicSize = 4.2f;
+        view.transform.position = actor.position + CameraOffset * .6f + Vector3.up * .4f;
+        yield return new WaitForSecondsRealtime(.6f);
+        ScreenCapture.CaptureScreenshot("CrystalSurvivor-models.png");
+        yield return new WaitForSecondsRealtime(.6f);
+        Debug.Log("CRYSTAL_MODELS_PASS");
+        view.orthographicSize = savedSize;
+        view.transform.position = savedCamera;
+        Destroy(stage.gameObject);
+        Application.Quit(0);
+    }
+
+    private void TestLowPoly()
+    {
+        var root = new GameObject("Low-poly test").transform;
+        Transform miner = BuildLowPolyMiner(root, Vector3.zero, Accent);
+        int parts = miner.GetComponentsInChildren<MeshRenderer>().Length;
+        if (parts < 20) throw new System.Exception("Low-poly miner is missing parts");
+        var bounds = new Bounds(miner.position, Vector3.zero);
+        foreach (Renderer renderer in miner.GetComponentsInChildren<Renderer>()) bounds.Encapsulate(renderer.bounds);
+        if (bounds.size.y < 1.3f || bounds.size.y > 2.1f) throw new System.Exception($"Low-poly miner height is off: {bounds.size.y:F2}");
+        if (FacetBall(.45f, 3).triangles.Length != 60) throw new System.Exception("Facet ball mesh is wrong");
+        BuildLowPolyCart(root, Vector3.right * 3f);
+        Destroy(root.gameObject);
+    }
+}
