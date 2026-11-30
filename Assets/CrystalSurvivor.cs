@@ -608,6 +608,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void Update()
     {
+        if (modelShowcase) return; // the model capture holds the camera and hides the UI
         Time.timeScale = phase is Phase.Paused or Phase.Upgrade or Phase.Victory ? 0f : (Time.unscaledTime < hitStopUntil ? .06f : 1f) * (botActive ? 4f : 1f);
         view.orthographicSize = Mathf.Max(9.9f, 14.6f / view.aspect);
         if (Input.GetKeyDown(KeyCode.M)) audioEnabled = !audioEnabled;
@@ -1591,6 +1592,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void OnGUI()
     {
+        if (modelShowcase) return;
         float scale = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
         float offsetX = (Screen.width - 1280f * scale) / 2f;
         float offsetY = (Screen.height - 720f * scale) / 2f;

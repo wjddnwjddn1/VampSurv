@@ -9,6 +9,7 @@ using Random = UnityEngine.Random;
 public sealed partial class CrystalSurvivor
 {
     private readonly Dictionary<string, Mesh> lowPolyMeshes = new();
+    private bool modelShowcase;
 
     // ---------- meshes ----------
 
@@ -245,6 +246,8 @@ public sealed partial class CrystalSurvivor
         enemies.Clear();
         nextBossTime = nextTreasureTime = nextRockfall = float.MaxValue;
         phase = Phase.Paused;
+        modelShowcase = true;
+        Time.timeScale = 1f;
         var stage = new GameObject("Model lineup").transform;
         stage.position = actor.position;
         Transform miner = BuildLowPolyMiner(stage, new Vector3(1.6f, 0f, 0f), Accent);
@@ -264,6 +267,7 @@ public sealed partial class CrystalSurvivor
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-models.png");
         yield return new WaitForSecondsRealtime(.6f);
         Debug.Log("CRYSTAL_MODELS_PASS");
+        modelShowcase = false;
         view.orthographicSize = savedSize;
         view.transform.position = savedCamera;
         Destroy(stage.gameObject);
