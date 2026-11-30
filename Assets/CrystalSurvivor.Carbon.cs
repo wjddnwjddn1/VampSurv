@@ -95,6 +95,7 @@ public sealed partial class CrystalSurvivor
             model.localRotation = Quaternion.Euler(0f, i == 0 ? 90f : 0f, 0f) * Quaternion.Euler(0f, -25f, 0f);
             PlayLoop(model.GetComponentInChildren<Animation>(), row[i].Clip);
         }
+        modelShowcase = true; // keeps Update from resetting the zoom
         float savedSize = view.orthographicSize;
         Vector3 savedCamera = view.transform.position;
         view.orthographicSize = 4.4f;
@@ -103,6 +104,7 @@ public sealed partial class CrystalSurvivor
         yield return new WaitForEndOfFrame();
         SavePreview("CrystalSurvivor-carbon-lineup.png");
         Debug.Log("CRYSTAL_CARBON_PASS");
+        modelShowcase = false;
         view.orthographicSize = savedSize;
         view.transform.position = savedCamera;
         Application.Quit(0);
