@@ -327,8 +327,12 @@ def s07():  # 수정 흡인
 def s08():  # 공방 지뢰
     img = w_mine(False)
     d = ImageDraw.Draw(img)
-    d.rectangle([22, 2, 29, 9], fill=GOLD)
-    d.point((25, 5), fill=INK)
+    # A small gold cog in the corner marks it as the workshop version.
+    for k in range(0, 360, 60):
+        r = math.radians(k)
+        d.rectangle([25 + math.cos(r) * 4 - 1, 6 + math.sin(r) * 4 - 1, 25 + math.cos(r) * 4 + 1, 6 + math.sin(r) * 4 + 1], fill=GOLD_D)
+    d.ellipse([21, 2, 29, 10], fill=GOLD)
+    d.ellipse([24, 5, 26, 7], fill=INK)
     return img
 
 
