@@ -105,7 +105,7 @@ public sealed partial class CrystalSurvivor
     {
         // Shock blinks so it reads by rhythm, not just colour; burn chars the body dark.
         bool shockBlink = enemy.ShockTime > 0f && Mathf.Repeat(Time.time * 14f, 1f) < .5f;
-        int tint = shockBlink ? 3 : enemy.BurnTime > 0f ? 2 : enemy.SlowTime > 0f ? 1 : 0;
+        int tint = shockBlink ? 3 : enemy.BurnTime > 0f ? 2 : enemy.SlowTime > 0f ? 1 : enemy.Treasure ? 4 : 0;
         if (tint == enemy.StatusTint) return;
         enemy.StatusTint = tint;
         EnsureRenderers(enemy);
@@ -113,7 +113,7 @@ public sealed partial class CrystalSurvivor
         {
             statusBlock ??= new MaterialPropertyBlock();
             statusBlock.Clear();
-            statusBlock.SetColor("_Color", tint == 3 ? new Color(1.6f, 1.6f, 1.2f) : tint == 2 ? new Color(.42f, .3f, .26f) : new Color(.48f, .7f, .92f));
+            statusBlock.SetColor("_Color", tint == 4 ? new Color(1.6f, 1.25f, .45f) : tint == 3 ? new Color(1.6f, 1.6f, 1.2f) : tint == 2 ? new Color(.42f, .3f, .26f) : new Color(.48f, .7f, .92f));
         }
         foreach (Renderer renderer in enemy.Renderers)
             if (renderer) renderer.SetPropertyBlock(tint == 0 ? null : statusBlock);

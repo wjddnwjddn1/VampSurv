@@ -453,6 +453,11 @@ public sealed partial class CrystalSurvivor
 
     private void DropLoot(Enemy enemy, Vector3 origin)
     {
+        if (enemy.Treasure)
+        {
+            DropTreasure(origin);
+            return;
+        }
         if (enemy.Elite || (enemy.Kind == 2 && endlessMode))
         {
             DropSpecial(PickupKind.Chest, origin + Vector3.right * .6f);

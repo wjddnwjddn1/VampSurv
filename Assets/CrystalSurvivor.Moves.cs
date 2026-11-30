@@ -215,6 +215,7 @@ public sealed partial class CrystalSurvivor
         int drawn = 0;
         foreach (Enemy enemy in enemies)
             if (enemy.Kind == 2 && drawn < 3 && DrawEdgeMarker(enemy.Root.position, "보스", Warning)) drawn++;
+            else if (enemy.Treasure && drawn < 4 && DrawEdgeMarker(enemy.Root.position, "보물", Gold)) drawn++;
         foreach (Pickup pickup in pickups)
             if (pickup.Kind == PickupKind.Chest && drawn < 5 && DrawEdgeMarker(pickup.Root.position, "상자", Gold)) drawn++;
     }

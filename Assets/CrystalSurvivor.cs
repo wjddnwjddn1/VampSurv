@@ -145,7 +145,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public Vector3 Knock;
         public float Flash, FlashReadyAt;
         public int StatusTint;
-        public bool Elite, Shooter, Enraged;
+        public bool Elite, Shooter, Enraged, Treasure;
+        public float TreasureLeft;
         public float ShotCooldown, VolleyWindup, TraitTimer;
         public EliteTrait Trait;
         public float BurnTime, BurnDps, BurnClock, ShockTime;
@@ -236,6 +237,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         CreateFxKit();
         CreateEffectSounds();
         CreateMoreSounds();
+        CreateMusic();
         AudioListener.volume = MasterVolume;
         collectSound = Tone("Crystal", 520, 920, .105f);
         upgradeSound = Tone("Upgrade", 340, 1050, .28f);
@@ -551,6 +553,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         ResetArsenal();
         ApplyMeta();
         ResetHazards();
+        ResetTreasure();
         if (!endlessMode && (chapter == 1 || chapter == 4)) PlaceRelay();
         phase = Phase.Playing;
         SpawnEnemy(0, new(3.5f, 0, 2.3f));
@@ -602,6 +605,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Time.timeScale = phase is Phase.Paused or Phase.Upgrade or Phase.Victory ? 0f : (Time.unscaledTime < hitStopUntil ? .06f : 1f) * (botActive ? 4f : 1f);
         view.orthographicSize = Mathf.Max(9.9f, 14.6f / view.aspect);
         if (Input.GetKeyDown(KeyCode.M)) audioEnabled = !audioEnabled;
+        UpdateMusic();
         if (phase == Phase.Menu)
         {
             RefreshTerrain(Vector3.zero);
@@ -723,6 +727,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         UpdateWaves(dt);
         UpdateClusters(dt);
         UpdateHazards(dt);
+        UpdateTreasure(dt);
         if (phase != Phase.Playing) return;
         UpdateEliteTraits(dt);
         UpdateWeapons(dt);
@@ -1210,7 +1215,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 if (phase == Phase.Defeat) return;
                 continue;
             }
-            Vector3 direction = enemy.Shooter ? ShooterSteer(enemy, pull, dt) : pull.normalized;
+            Vector3 direction = enemy.Treasure ? TreasureSteer(enemy, pull) : enemy.Shooter ? ShooterSteer(enemy, pull, dt) : pull.normalized;
             for (int j = 0; j < enemies.Count; j++)
             {
                 if (i == j) continue;
@@ -1231,6 +1236,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 enemy.Visual.localPosition = Vector3.up * (Mathf.Abs(Mathf.Sin(enemy.Step)) * .095f + (enemy.Kind == 1 ? .13f : 0f));
                 enemy.Visual.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(enemy.Step) * 6f);
             }
+            if (enemy.Treasure) continue;
             enemy.AttackCooldown -= dt;
             float contact = enemy.Size + .45f;
             if (pull.sqrMagnitude > contact * contact || enemy.AttackCooldown > 0 || hitFlash > .09f) continue;
@@ -2203,6 +2209,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestStatuses();
             TestMeta();
             TestHazards();
+            TestTreasure();
             TestParticles();
             TestFxKit();
             TestSurvival();
