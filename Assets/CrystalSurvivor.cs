@@ -1099,7 +1099,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                     PlayEffect("explosion", position, blast * AreaScale * 2f, () =>
                     {
                         SpawnImpact(position, ImpactStyle.Ember, blast * AreaScale);
-                        FxFlash(position, shot.Color, blast * AreaScale * 1.2f, .1f);
+                        FxFlash(position, shot.Color, blast * AreaScale * .70f, .075f);
                         FxShockwave(position, blast * AreaScale, shot.Color, .28f, .3f);
                         FxLater(.06f, () => FxSmoke(position, 4, new Color(.3f, .3f, .25f), blast * .5f));
                     });
@@ -1228,31 +1228,35 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private bool UpdateBossSlam(Enemy enemy, Vector3 pull, float dt)
     {
+        const float radius = 2.35f, windup = .83f;
         enemy.SlamCooldown -= dt;
         if (enemy.Windup > 0)
         {
             enemy.Windup -= dt;
-            if (enemy.Windup > 0) return true;
+            if (enemy.Windup > 0)
+            {
+                UpdateWarning(enemy.WarningRing, 1f - enemy.Windup / windup, false);
+                return true;
+            }
             Remove(enemy.WarningRing);
             enemy.WarningRing = null;
             Vector3 slam = enemy.SlamTarget;
-            PlayEffect("slam", slam, 4.7f, () =>
+            PlayEffect("slam", slam, radius * 2f, () =>
             {
-                if (FxReady) FxSlam(slam, 2.35f, Warning);
-                else Ring(slam, 2.35f, Warning);
+                if (FxReady) FxSlam(slam, radius, Warning);
+                else Ring(slam, radius, Warning);
             });
             Shake(.18f, .16f);
-            if ((actor.position - enemy.SlamTarget).sqrMagnitude < 2.35f * 2.35f)
+            if ((actor.position - enemy.SlamTarget).sqrMagnitude < radius * radius)
                 DamagePlayer(29f);
             return true;
         }
         if (enemy.SlamCooldown > 0 || pull.sqrMagnitude > 7f * 7f) return false;
         enemy.SlamCooldown = 4.3f;
-        enemy.Windup = .83f;
+        enemy.Windup = windup;
         enemy.SlamTarget = actor.position;
-        enemy.WarningRing = MakeCircle(enemy.SlamTarget, Warning);
+        enemy.WarningRing = CreateTargetWarning(enemy.SlamTarget, radius, false);
         Sound(bossWarningSound);
-        enemy.WarningRing.localScale = new Vector3(2.35f, 1, 2.35f);
         PlayAction(enemy.Motion, "slash");
         return true;
     }
@@ -2184,7 +2188,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestFxKit();
             TestSurvival();
             TestWorkshopAssets(capture);
-            Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy warning removal, maps and unlocks");
+            Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy projectile flight and impact bounds, enemy warning removal, maps and unlocks");
             Application.Quit(0);
         }
         catch (Exception exception)

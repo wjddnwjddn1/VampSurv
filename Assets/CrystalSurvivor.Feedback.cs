@@ -111,21 +111,9 @@ public sealed partial class CrystalSurvivor
         if (enemy.Flash > 0f || elapsed < enemy.FlashReadyAt) return;
         enemy.FlashReadyAt = elapsed + .07f + .14f;
         EnsureRenderers(enemy);
-        {
-            Material white = Paint(FlashWhite);
-            for (int i = 0; i < enemy.Renderers.Length; i++)
-            {
-                Renderer renderer = enemy.Renderers[i];
-                if (!renderer) continue;
-                var flash = new Material[enemy.Materials[i].Length];
-                for (int j = 0; j < flash.Length; j++) flash[j] = white;
-                renderer.sharedMaterials = flash;
-            }
-        }
         enemy.Flash = .07f;
+        ApplyEnemyBodyTint(enemy);
     }
-
-    private static readonly Color FlashWhite = new(.86f, .86f, .86f);
 
     private static void EnsureRenderers(Enemy enemy)
     {
@@ -138,13 +126,6 @@ public sealed partial class CrystalSurvivor
         }
     }
 
-    private static void RestoreEnemyMaterials(Enemy enemy)
-    {
-        if (enemy.Renderers == null) return;
-        for (int i = 0; i < enemy.Renderers.Length; i++)
-            if (enemy.Renderers[i]) enemy.Renderers[i].sharedMaterials = enemy.Materials[i];
-    }
-
     // Runs for every enemy each frame, before any per-kind behaviour, so flashes,
     // knockback, slows and the hit squash recover even while an enemy is winding up.
     private void UpdateEnemyFeedback(Enemy enemy, float dt)
@@ -154,9 +135,10 @@ public sealed partial class CrystalSurvivor
         if (enemy.Flash > 0f)
         {
             enemy.Flash -= dt;
-            if (enemy.Flash <= 0f) RestoreEnemyMaterials(enemy);
+            if (enemy.Flash <= 0f) ApplyEnemyBodyTint(enemy);
         }
-        if (enemy.Knock.sqrMagnitude > .0004f)
+        bool chargeLocked = enemy.Kind == RammerKind && (enemy.Windup > 0f || enemy.DashRemaining > 0f);
+        if (!chargeLocked && enemy.Knock.sqrMagnitude > .0004f)
         {
             enemy.Root.position = MoveAroundProps(enemy.Root.position, enemy.Knock * dt, enemy.Size * .68f);
             enemy.Knock *= Mathf.Exp(-9f * dt);

@@ -48,10 +48,12 @@ public sealed partial class CrystalSurvivor
         if (!additiveParticleMaterial) return;
         Texture2D soft = SoftDot(64);
         softAdditive = new Material(additiveParticleMaterial) { mainTexture = soft };
+        var flashMaterial = new Material(softAdditive);
+        flashMaterial.SetColor("_Color", new Color(1.35f, 1.35f, 1.35f, .72f));
         softAlpha = new Material(alphaParticleMaterial) { mainTexture = soft };
         softAlpha.SetColor("_Color", Color.white);
 
-        flashes = CreateEmitter("Flashes", 120, softAdditive, ParticleSystemRenderMode.Billboard, 0f);
+        flashes = CreateEmitter("Flashes", 120, flashMaterial, ParticleSystemRenderMode.Billboard, 0f);
         smoke = CreateEmitter("Smoke", 240, softAlpha, ParticleSystemRenderMode.Billboard, -.03f);
         var grow = smoke.sizeOverLifetime;
         grow.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, .55f, 1f, 1.6f));
@@ -107,7 +109,7 @@ public sealed partial class CrystalSurvivor
         flashes.Emit(new ParticleSystem.EmitParams
         {
             position = position + Vector3.up * .45f, velocity = Vector3.zero, startLifetime = life,
-            startSize = size, startColor = Color.Lerp(color, Color.white, .3f)
+            startSize = size, startColor = Color.Lerp(color, Color.white, .12f)
         }, 1);
     }
 
@@ -417,7 +419,7 @@ public sealed partial class CrystalSurvivor
 
     private void FxExplosion(Vector3 center, float radius, Color color)
     {
-        FxFlash(center, Color.white, radius * 1.1f, .07f);
+        FxFlash(center, color, radius * .66f, .07f);
         FxFireball(center, radius, 7);
         FxShockwave(center, radius * 1.1f, color, .22f, .22f);
         FxEmbers(center, 12, color, 6f);
