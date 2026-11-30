@@ -14,4 +14,11 @@
   - `Survival`: 15분 런과 보스
   - `Particles`, `WeaponTrails`, `FxKit`, `CrystalBloom.cs`: 코드 이펙트
   - `Ui`: HUD와 카드
+  - `Ranged`, `Elites`, `Clusters`, `Treasure`: 원거리 위습, 엘리트 특성, 수정 덩어리, 보물 위습
+  - `Status`, `WeaponLooks`: 상태이상(빙결·화상·감전)과 무기별 탄 모양
+  - `Stage`, `Hazards`: 맵별 기믹(웅덩이, 광차, 수정 가시, 낙석)
+  - `Meta`: 영구 강화와 수정 조각
+  - `Sounds`, `Music`: 합성 효과음과 배경음악
+  - `Stress`, `Balance`: `--crystal-stress-test`, `--crystal-balance-test`
+- UI 아이콘은 `Tools/make_icons.py`로 생성합니다. 고친 뒤 다시 실행하세요.
 - 수정한 뒤에는 빌드하고 `--crystal-smoke-test`를 실행해 `CRYSTAL_SMOKE_PASS`를 확인합니다.
