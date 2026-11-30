@@ -14,17 +14,18 @@ public static class BuildCrystalSurvivor
     public static void Prepare()
     {
         var names = new[] { "scout", "mage", "warden", "spark", "ember" };
-        foreach (string name in names.Concat(names.Select(name => $"actions-{name}")).Append("golem"))
+        var carbon = new[] { "miner-hero", "cave-bat", "crystal-beetle", "scene-33-mine-lantern-post" };
+        foreach (string name in names.Concat(names.Select(name => $"actions-{name}")).Append("golem").Concat(carbon))
             ImportLegacyAnimation(name);
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var game = new GameObject("Crystal Survivor").AddComponent<CrystalSurvivor>();
         var config = new SerializedObject(game);
         config.FindProperty("propShader").objectReferenceValue = Shader.Find("Standard");
-        SetModels(config, "heroes", "scout", "mage", "warden", "spark", "ember");
+        SetModels(config, "heroes", "scout", "mage", "warden", "spark", "ember", "miner-hero");
         SetModels(config, "enemyModels", "mite", "wisp", "golem");
-        SetModels(config, "miteVariants", "mite-amber", "mite-ice", "mite-jade");
-        SetModels(config, "wispVariants", "wisp-gold", "wisp-red");
+        SetModels(config, "miteVariants", "mite-amber", "mite-ice", "mite-jade", "crystal-beetle");
+        SetModels(config, "wispVariants", "wisp-gold", "wisp-red", "cave-bat");
         var motions = config.FindProperty("actionClips");
         motions.arraySize = names.Length;
         for (int i = 0; i < names.Length; i++)
@@ -79,7 +80,7 @@ public static class BuildCrystalSurvivor
     {
         var field = config.FindProperty(key);
         names = names.Where(name => Model(name) != null).ToArray();
-        if (key.EndsWith("Variants") || key == "sceneryModels") field.arraySize = names.Length;
+        if (key.EndsWith("Variants") || key == "sceneryModels" || key == "heroes") field.arraySize = names.Length;
         for (int i = 0; i < names.Length; i++)
             field.GetArrayElementAtIndex(i).objectReferenceValue = Model(names[i]);
     }

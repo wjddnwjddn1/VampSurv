@@ -159,6 +159,7 @@ public sealed partial class CrystalSurvivor
     {
         Transform prop = SpawnModel(prefab, position + Vector3.down * .06f, height, parent, color, false);
         prop.localRotation = Quaternion.Euler(0, random.Next(360), 0);
+        PlayLoop(prop.GetComponentInChildren<Animation>(), "idle");
         if (solid) RegisterSolidProp(parent, prop);
     }
 

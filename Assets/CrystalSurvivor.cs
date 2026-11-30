@@ -87,12 +87,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     };
     private static readonly int[][] ThemeProps =
     {
-        new[] { 0, 1, 2, 3, 4, 5, 7, 14, 15, 20, 21, 28 },
-        new[] { 6, 8, 9, 12, 16, 17, 18, 19, 22, 26, 27 },
-        new[] { 10, 11, 12, 13, 17, 18, 23, 24, 25, 29 },
-        new[] { 1, 4, 5, 6, 7, 14, 15, 21, 22, 25, 28, 29 },
-        new[] { 8, 11, 12, 13, 18, 22, 23, 24, 25, 27, 29 },
-        new[] { 8, 10, 11, 12, 13, 19, 23, 24, 25, 29 }
+        new[] { 0, 1, 2, 3, 4, 5, 7, 14, 15, 20, 21, 28, 31, 32 },
+        new[] { 6, 8, 9, 12, 16, 17, 18, 19, 22, 26, 27, 30 },
+        new[] { 10, 11, 12, 13, 17, 18, 23, 24, 25, 29, 30 },
+        new[] { 1, 4, 5, 6, 7, 14, 15, 21, 22, 25, 28, 29, 31, 32 },
+        new[] { 8, 11, 12, 13, 18, 22, 23, 24, 25, 27, 29, 30, 32 },
+        new[] { 8, 10, 11, 12, 13, 19, 23, 24, 25, 29, 30 }
     };
     private static readonly (string Name, string Bonus, string Requirement)[] Gear =
     {
@@ -130,7 +130,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         new("화로 대장장이", "화염 폭발", "탄환이 닿은 곳에서 범위 폭발", new Color(1f, .45f, .35f), 112, 5.15f, .75f, Attack.Burst, 4),
         new("수정 사수", "관통 사격", "일직선에 있는 적을 최대 네 마리까지 타격", new Color(.40f, .93f, 1f), 94, 5.6f, .79f, Attack.Pierce, 0, 2),
         new("공방 공병", "설치 지뢰", "적이 밟으면 주변까지 폭발", new Color(.98f, .82f, .30f), 126, 5.05f, 1.12f, Attack.Mine, 4, 4),
-        new("균열 감시자", "공명 파동", "표적 주변의 적에게 피해를 주고 둔화", new Color(.85f, .62f, 1f), 118, 5.25f, .94f, Attack.Resonance, 2, 0, true)
+        new("균열 감시자", "공명 파동", "표적 주변의 적에게 피해를 주고 둔화", new Color(.85f, .62f, 1f), 118, 5.25f, .94f, Attack.Resonance, 2, 0, true),
+        new("꼬마 광부", "충격파", "곡괭이를 휘둘러 가까운 적 모두를 타격", new Color(1f, .78f, .36f), 124, 5.2f, .84f, Attack.Pulse, 5)
     };
 
     private sealed class Enemy
@@ -252,6 +253,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-stress-test") >= 0) StartCoroutine(StressTest());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-balance-test") >= 0) StartCoroutine(BalanceTest());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-model-capture") >= 0) StartCoroutine(CaptureModels());
+        else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-carbon-capture") >= 0) StartCoroutine(CaptureCarbon());
     }
 
     private static AudioClip Tone(string label, float low, float high, float seconds)
@@ -417,6 +419,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
 
         GameObject model = Instantiate(prefab, root);
+        float carbonYaw = CarbonYaw(prefab.name);
+        if (carbonYaw != 0f) model.transform.localRotation = Quaternion.Euler(0f, carbonYaw, 0f) * model.transform.localRotation;
+        AliasCarbonClips(model.GetComponentInChildren<Animation>(true));
         var renderers = model.GetComponentsInChildren<Renderer>(true);
         if (renderers.Length == 0) return root;
         Bounds bounds = renderers[0].bounds;
@@ -431,7 +436,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private Transform SpawnHero(Vector3 position, float height)
     {
         Hero hero = Roster[selection];
-        Transform visual = SpawnModel(heroes[hero.SourceModel], position, height, actor, Accent, true);
+        Transform visual = SpawnModel(hero.SourceModel < heroes.Length ? heroes[hero.SourceModel] : null,
+            position, height, actor, Accent, true);
         if (hero.MapsRequired == 0 && !hero.NeedsDeepMedal) return visual;
 
         var properties = new MaterialPropertyBlock();
@@ -967,7 +973,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             : ((kind == 1 ? 29 : 22) + Mathf.Floor(elapsed / 24f) * 3) * (endlessMode ? 1f + elapsed / 300f : 1f);
         float size = boss ? 1.1f : .41f;
         GameObject[] variants = kind == 0 ? miteVariants : wispVariants;
-        GameObject prefab = !boss && variants.Length > 0 && Random.value < .62f
+        GameObject prefab = !boss && enemyPrefabOverride ? enemyPrefabOverride
+            : !boss && variants.Length > 0 && Random.value < .62f
             ? variants[Random.Range(0, variants.Length)]
             : enemyModels[kind];
         Transform visual = SpawnModel(prefab, Vector3.zero, boss ? 3.1f : kind == 1 ? .92f : .79f, root,
@@ -1668,7 +1675,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Hero h = Roster[i];
             bool available = IsHeroAvailable(i);
             bool selected = selection == i;
-            Rect row = new(62, 244 + i * 39, 562, 34);
+            Rect row = new(62, 240 + i * 35, 562, 31);
             Color background = selected ? h.Color : new Color(.10f,.14f,.21f);
             Color foreground = selected ? Ink : available ? Text : Muted;
             if (available)
@@ -2255,6 +2262,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         EquipGear(0);
         for (int index = 5; index < Roster.Length; index++)
         {
+            if (Roster[index].SourceModel == 5) continue; // the Carbon miner is a starter hero, not a specialist
             Select(index);
             Begin();
             if (selection != index || !actorMotion || !actorMotion.IsPlaying("idle") || !actorMotion.GetClip("shoot") ||
