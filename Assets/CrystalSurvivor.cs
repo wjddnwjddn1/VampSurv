@@ -147,6 +147,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public int StatusTint;
         public bool Elite, Shooter, Enraged, Treasure;
         public float TreasureLeft;
+        public bool InWater;
         public float ShotCooldown, VolleyWindup, TraitTimer;
         public EliteTrait Trait;
         public float BurnTime, BurnDps, BurnClock, ShockTime;
@@ -555,6 +556,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         ResetArsenal();
         ApplyMeta();
         ResetHazards();
+        ResetStage();
         ResetTreasure();
         if (!endlessMode && (chapter == 1 || chapter == 4)) PlaceRelay();
         phase = Phase.Playing;
@@ -589,6 +591,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         ClearEnemyShots();
         ClearClusters();
         ResetHazards();
+        ResetStage();
         pendingSplits.Clear();
         ClearWeaponTrails();
         foreach (var mine in mines) Remove(mine.Root);
@@ -703,7 +706,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (movement.sqrMagnitude > .01f)
         {
             float boost = (elapsed < overdriveUntil ? 1.25f : 1f) * dash;
-            actor.position = MoveAroundProps(actor.position, movement * (Roster[selection].Speed * MoveScale * boost * dt), .33f);
+            actor.position = MoveAroundProps(actor.position, movement * (Roster[selection].Speed * MoveScale * playerWaterFactor * boost * dt), .33f);
             actor.rotation = Quaternion.LookRotation(movement);
             stepClock += dt * 15f;
         }
@@ -729,6 +732,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         UpdateWaves(dt);
         UpdateClusters(dt);
         UpdateHazards(dt);
+        UpdateStage(dt);
         UpdateTreasure(dt);
         if (phase != Phase.Playing) return;
         UpdateEliteTraits(dt);
@@ -1227,7 +1231,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 if (d > .0001f && d < limit * limit) direction += away.normalized * .55f * (1f - Mathf.Sqrt(d) / limit);
             }
 
-            float speed = enemy.Speed * StatusSpeedFactor(enemy) * EliteSpeedFactor(enemy, dt);
+            float speed = enemy.Speed * StatusSpeedFactor(enemy) * EliteSpeedFactor(enemy, dt) * (enemy.InWater ? .7f : 1f);
             enemy.Root.position = MoveAroundProps(enemy.Root.position,
                 Vector3.ClampMagnitude(direction, 1.1f) * speed * dt, enemy.Size * .68f);
             if (pull.sqrMagnitude > .005f) enemy.Root.rotation = Quaternion.LookRotation(pull);
@@ -1734,7 +1738,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Label(new(302, 192, 676, 34), $"{chapter + 1}맵  {CurrentChapter.Map}   ·   관제 무전", 19, Mint, true);
         Label(new(300, 224, 680, 66), CurrentChapter.Title, 46, Text, true);
         Label(new(302, 304, 676, 48), CurrentChapter.Opening, 22, Text, wrap: true);
-        Label(new(302, 360, 676, 58), CurrentChapter.Reply, 21, Muted, wrap: true);
+        Label(new(302, 360, 676, 50), CurrentChapter.Reply, 21, Muted, wrap: true);
+        Label(new(302, 410, 676, 38), HazardBriefing(chapter), 16, Gold, wrap: true);
         if (Button(new(302, 454, 250, 56), "갱도 진입   Enter", Mint, Ink)) Begin();
         if (Button(new(570, 454, 160, 56), "돌아가기", new(.19f,.24f,.33f), Text)) phase = Phase.Menu;
     }
@@ -2212,6 +2217,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestMeta();
             TestHazards();
             TestTreasure();
+            TestStage();
             TestParticles();
             TestFxKit();
             TestSurvival();

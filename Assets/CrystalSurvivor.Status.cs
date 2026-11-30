@@ -28,6 +28,7 @@ public sealed partial class CrystalSurvivor
         bool fresh = enemy.ShockTime <= 0f;
         enemy.ShockTime = Mathf.Max(enemy.ShockTime, enemy.Kind == 2 ? duration * .3f : duration);
         if (fresh && FxReady) FxFlash(enemy.Root.position + Vector3.up * .5f, ShockYellow, enemy.Size * 2.2f, .07f);
+        if (fresh) SpreadShockThroughWater(enemy, duration);
     }
 
     // Speed multiplier from statuses: shocked enemies stop briefly, frozen ones crawl.

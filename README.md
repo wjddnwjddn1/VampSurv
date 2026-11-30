@@ -32,7 +32,7 @@ PixelFX에서 스프라이트 시트(PNG)로 내보내 `Assets/Resources/Effects
 - 빛나는(가산) 이펙트는 `_add`를 붙입니다. 예: `rift_add_6x3.png`
 - 재생 속도는 초당 18프레임입니다.
 
-게임이 재생하는 이름: `hit`, `crit`, `kill`, `boss_kill`, `explosion`, `pulse`, `lightning`, `resonance`, `frost`, `rift`, `slam`, `pickup`, `levelup`, `chest`, `dash`, `arena`, `player_hurt`, `heal`, `shield`, `cluster`, `enemy_hit`, `volley`, `enrage`, `revive`, `rockfall`
+게임이 재생하는 이름: `hit`, `crit`, `kill`, `boss_kill`, `explosion`, `pulse`, `lightning`, `resonance`, `frost`, `rift`, `slam`, `pickup`, `levelup`, `chest`, `dash`, `arena`, `player_hurt`, `heal`, `shield`, `cluster`, `enemy_hit`, `volley`, `enrage`, `revive`, `rockfall`, `spike`
 
 시트가 없는 이름은 기존 도형 이펙트로 대신 표시되므로 하나씩 추가해도 됩니다.
 
@@ -60,7 +60,14 @@ PixelFX에서 스프라이트 시트(PNG)로 내보내 `Assets/Resources/Effects
   - 감전: 연쇄 번개와 전류 창에 맞은 적이 잠깐 멈춥니다. 몸에 작은 전기가 튑니다. 보스는 느려지기만 합니다.
 - 판이 끝나면 결과 화면에 무기와 스킬별 피해 기여도가 나옵니다.
 - 2분(무한 모드는 1분 30초)이 지나면 가끔 금빛 보물 위습이 나타납니다. 플레이어를 피해 다니다가 15초 뒤 도망치고, 그 전에 잡으면 보물상자와 경험치를 떨어뜨립니다. 화면 밖에 있으면 가장자리에 "보물"로 표시됩니다.
-- 3맵부터와 무한 모드 2분부터는 천장에서 돌이 떨어집니다. 바닥에 그림자가 커지다가 1.3초 뒤 돌이 떨어지고, 플레이어와 적 모두 피해를 받습니다. 적을 그림자 아래로 유인할 수 있습니다.
+- 맵마다 현장 기믹이 다릅니다. 출발 전 무전 화면에 금색 경고로 나옵니다.
+  - 1맵 입구 갱도: 기믹 없이 조작을 익힙니다.
+  - 2맵 침수 갱도: 물웅덩이에서는 플레이어와 적 모두 느려집니다. 물에 잠긴 적이 감전되면 같은 웅덩이의 적에게 전부 번집니다.
+  - 3맵 수정 심장: 바닥이 보랏빛으로 빛난 뒤 수정 가시가 솟습니다.
+  - 4맵 폐기 공방: 붉은 선이 깜빡인 뒤 폭주 광차가 지나가며 선 위의 모든 것을 칩니다.
+  - 5맵 균열 제어실: 그림자가 커지는 곳에 돌이 떨어집니다.
+  - 무한 모드: 2분부터 낙석, 수정 가시, 광차가 3분마다 번갈아 나옵니다.
+  - 가시, 광차, 낙석은 적에게도 피해를 주니, 적을 유인해서 쓸 수 있습니다.
 
 ## 영구 강화
 
