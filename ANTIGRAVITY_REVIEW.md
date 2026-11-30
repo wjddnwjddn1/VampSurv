@@ -102,3 +102,21 @@
   - 런타임에 생성된 `materials` 딕셔너리의 `Material`, `experienceCrystalMesh`, 절차적 `AudioClip`, 지형 `Mesh` 등이 컴포넌트 파괴 시(`OnDestroy`) 해제되지 않아 Unity 에디터에서 반복 Play 시 메모리에 누적될 수 있습니다.
 - **개선안**:
   - `OnDestroy()`를 구현하여 동적 생성된 `Material`, `Mesh`, `AudioClip`을 정리합니다.
+
+---
+
+## 반영 결과 (claude/project-thread-3985ld)
+
+| 항목 | 상태 | 비고 |
+|---|---|---|
+| 1.1 다중 레벨업 | 이미 수정됨 | `ChooseUpgrade`가 남은 경험치로 바로 다음 선택지를 띄움 |
+| 1.2 특수 몬스터 상태 갱신 | 반영 | 크기·둔화는 이미 공통 처리(`UpdateEnemyFeedback`), 감시기가 정지·조준 중에도 플레이어를 바라보게 추가 |
+| 1.3 두 번째 보스 소환 위치 | 반영 | 두 번째 골렘과 재배치 보스 모두 `FindObjectiveSpace` 사용, 경고 링 참조 초기화 |
+| 1.4 보스 사망 중 재시작 | 반영 | 쓰러지는 보스를 따로 추적해 `ResetActors`에서 즉시 정리 |
+| 2.1 5맵 무전 문구 | 이미 수정됨 | 5맵 전용 문구 사용 |
+| 2.2 장착 스킬 강화 | 반영 | 장착 스킬도 레벨업 카드로 Lv.3까지 강화 |
+| 2.3 단축키 | 반영 | 장비 화면 숫자키, 작전 종료 화면 Esc |
+| 2.4 고정 시드 | 이미 수정됨 | 스모크 테스트에서만 고정 |
+| 3.1 폰트 폴백 | 반영 | 전처리기 없이 배열 폴백, Apple SD Gothic Neo 추가 |
+| 3.2 GUIStyle 할당 | 이미 수정됨 | 스타일 캐싱 |
+| 3.3 동적 리소스 해제 | 반영 | 런타임 생성 Material·Mesh·Texture·AudioClip을 `OnDestroy`에서 정리 |
