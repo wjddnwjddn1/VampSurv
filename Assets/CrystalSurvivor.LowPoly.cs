@@ -81,6 +81,24 @@ public sealed partial class CrystalSurvivor
         return lowPolyMeshes[key] = FlatMesh(key, corners, triangles);
     }
 
+    // A unit box (side 1, y from 0 to 1) whose faces line up with the local axes, so non-uniform scale keeps it square.
+    private Mesh Box()
+    {
+        if (lowPolyMeshes.TryGetValue("box", out Mesh cached)) return cached;
+        var corners = new List<Vector3>();
+        for (int y = 0; y <= 1; y++)
+        {
+            corners.Add(new Vector3(-.5f, y, -.5f)); corners.Add(new Vector3(.5f, y, -.5f));
+            corners.Add(new Vector3(.5f, y, .5f)); corners.Add(new Vector3(-.5f, y, .5f));
+        }
+        var triangles = new List<int>
+        {
+            0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6,
+            0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0
+        };
+        return lowPolyMeshes["box"] = FlatMesh("box", corners, triangles);
+    }
+
     private Transform Part(string name, Mesh mesh, Vector3 position, Vector3 scale, Color color, Transform parent, Vector3 euler = default)
     {
         var part = new GameObject(name).transform;
@@ -129,7 +147,7 @@ public sealed partial class CrystalSurvivor
         rig.Torso = torso;
         Part("Body", body, Vector3.zero, new Vector3(.56f, .52f, .44f), Overall, torso);
         Part("Belt", Prism(8, 1f), new Vector3(0f, .08f, 0f), new Vector3(.6f, .08f, .48f), Leather, torso);
-        Part("Buckle", Prism(4, 1f), new Vector3(0f, .1f, .23f), new Vector3(.09f, .05f, .03f), Gold, torso, new Vector3(0f, 45f, 0f));
+        Part("Buckle", Box(), new Vector3(0f, .1f, .23f), new Vector3(.09f, .05f, .03f), Gold, torso);
         Part("Scarf", Prism(8, .9f), new Vector3(0f, .46f, 0f), new Vector3(.46f, .08f, .4f), accent, torso);
         // Arms swing from the shoulders, opposite to the legs.
         for (int side = -1; side <= 1; side += 2)
@@ -153,8 +171,9 @@ public sealed partial class CrystalSurvivor
         Transform pick = Pivot("Pickaxe", new Vector3(0f, -.4f, .02f), rig.RightArm);
         pick.localRotation = Quaternion.Euler(70f, 0f, 0f);
         Part("Handle", limb, new Vector3(0f, -.15f, 0f), new Vector3(.08f, .75f, .08f), Leather, pick);
-        Part("Pick head", Prism(4, .25f), new Vector3(.02f, .58f, 0f), new Vector3(.12f, .34f, .1f), Iron, pick, new Vector3(0f, 0f, -90f));
-        Part("Pick head", Prism(4, .25f), new Vector3(-.02f, .58f, 0f), new Vector3(.12f, .3f, .1f), Iron, pick, new Vector3(0f, 0f, 90f));
+        // Two short, thick, curved-down prongs read as a pickaxe rather than a spear.
+        Part("Pick head", Prism(6, .35f), new Vector3(.03f, .6f, 0f), new Vector3(.16f, .26f, .15f), Iron, pick, new Vector3(0f, 0f, -110f));
+        Part("Pick head", Prism(6, .35f), new Vector3(-.03f, .6f, 0f), new Vector3(.16f, .22f, .15f), Iron, pick, new Vector3(0f, 0f, 110f));
         Part("Collar", ball, new Vector3(0f, .58f, 0f), Vector3.one * .12f, accent, pick);
         foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>())
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
@@ -205,14 +224,14 @@ public sealed partial class CrystalSurvivor
         root.localPosition = position;
         // An open tub: a floor and four walls, so the ore sits inside it.
         Color wood = new(.42f, .3f, .2f);
-        Mesh slab = Prism(4, 1f);
-        Part("Floor", slab, new Vector3(0f, .28f, 0f), new Vector3(1.3f, .08f, 1.75f), wood * .8f, root, new Vector3(0f, 45f, 0f));
+        Mesh slab = Box();
+        Part("Floor", slab, new Vector3(0f, .28f, 0f), new Vector3(1.05f, .08f, 1.4f), wood * .8f, root);
         for (int side = -1; side <= 1; side += 2)
         {
-            Part("Side wall", slab, new Vector3(side * .46f, .3f, 0f), new Vector3(.12f, .52f, 1.75f), wood, root, new Vector3(0f, 45f, 0f));
-            Part("End wall", slab, new Vector3(0f, .3f, side * .62f), new Vector3(1.05f, .52f, .12f), wood, root, new Vector3(0f, 45f, 0f));
-            Part("Band", slab, new Vector3(side * .47f, .74f, 0f), new Vector3(.14f, .07f, 1.8f), Iron, root, new Vector3(0f, 45f, 0f));
-            Part("Band", slab, new Vector3(0f, .74f, side * .63f), new Vector3(1.1f, .07f, .14f), Iron, root, new Vector3(0f, 45f, 0f));
+            Part("Side wall", slab, new Vector3(side * .47f, .3f, 0f), new Vector3(.1f, .5f, 1.4f), wood, root);
+            Part("End wall", slab, new Vector3(0f, .3f, side * .65f), new Vector3(1.04f, .5f, .1f), wood, root);
+            Part("Band", slab, new Vector3(side * .48f, .78f, 0f), new Vector3(.13f, .06f, 1.44f), Iron, root);
+            Part("Band", slab, new Vector3(0f, .78f, side * .66f), new Vector3(1.08f, .06f, .13f), Iron, root);
         }
         for (int x = -1; x <= 1; x += 2)
             for (int z = -1; z <= 1; z += 2)
@@ -263,7 +282,8 @@ public sealed partial class CrystalSurvivor
         // Match the current hero's on-screen height so the two compare fairly.
         var heroBounds = new Bounds(actorVisual.position, Vector3.zero);
         foreach (Renderer renderer in actorVisual.GetComponentsInChildren<Renderer>()) heroBounds.Encapsulate(renderer.bounds);
-        miner.localScale = Vector3.one * Mathf.Clamp(heroBounds.size.y / 1.75f, .3f, 1.2f);
+        // The current heroes are drawn smaller than their bounds suggest (big helmet seen from above), so trim a little more.
+        miner.localScale = Vector3.one * Mathf.Clamp(heroBounds.size.y / 1.75f * .72f, .3f, 1.2f);
         miner.localRotation = Quaternion.Euler(0f, 200f, 0f);
         BuildLowPolyCart(stage, new Vector3(-3.4f, 0f, 1.2f)).localRotation = Quaternion.Euler(0f, 30f, 0f);
         BuildLowPolyCrystals(stage, new Vector3(3.8f, 0f, 1.6f), Mint, 5);
