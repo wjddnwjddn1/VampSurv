@@ -14,7 +14,8 @@ public static class BuildCrystalSurvivor
     public static void Prepare()
     {
         var names = new[] { "scout", "mage", "warden", "spark", "ember" };
-        var carbon = new[] { "miner-hero", "cave-bat", "crystal-beetle", "scene-33-mine-lantern-post" };
+        var carbon = new[] { "miner-hero", "cave-bat", "crystal-beetle", "scene-33-mine-lantern-post",
+            "dwarf-engineer", "crystal-golem", "crystal-spider", "crystal-boar" };
         foreach (string name in names.Concat(names.Select(name => $"actions-{name}")).Append("golem").Concat(carbon))
             ImportLegacyAnimation(name);
 
@@ -22,9 +23,10 @@ public static class BuildCrystalSurvivor
         var game = new GameObject("Crystal Survivor").AddComponent<CrystalSurvivor>();
         var config = new SerializedObject(game);
         config.FindProperty("propShader").objectReferenceValue = Shader.Find("Standard");
-        SetModels(config, "heroes", "scout", "mage", "warden", "spark", "ember", "miner-hero");
+        SetModels(config, "heroes", "scout", "mage", "warden", "spark", "ember", "miner-hero", "dwarf-engineer");
         SetModels(config, "enemyModels", "mite", "wisp", "golem");
-        SetModels(config, "miteVariants", "mite-amber", "mite-ice", "mite-jade", "crystal-beetle");
+        SetModels(config, "miteVariants", "mite-amber", "mite-ice", "mite-jade", "crystal-beetle",
+            "crystal-golem", "crystal-spider", "crystal-boar");
         SetModels(config, "wispVariants", "wisp-gold", "wisp-red", "cave-bat");
         var motions = config.FindProperty("actionClips");
         motions.arraySize = names.Length;

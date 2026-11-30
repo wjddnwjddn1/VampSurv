@@ -10,14 +10,17 @@ public sealed partial class CrystalSurvivor
     private GameObject enemyPrefabOverride;
 
     // The Carbon files face +Z; the Tripo heroes face -X, so the hero gets turned to match.
-    private static float CarbonYaw(string model) => model == CarbonHero ? -90f : 0f;
+    // The Tripo dwarf (made later through the Tripo MCP) is exported the same way.
+    private static float CarbonYaw(string model) => model is CarbonHero or "dwarf-engineer" ? -90f : 0f;
 
     // The Carbon clips are named "Idle", "Run", "Fly"…; the game asks for "idle", "run", "walk", "shoot", "hurt".
     private static readonly (string From, string To)[] CarbonClipAliases =
     {
         ("Idle", "idle"), ("Run", "run"), ("Walk", "walk"), ("Fly", "walk"),
         ("Mine_Swing", "shoot"), ("Mine_Swing", "hurt"),
-        ("Attack_Swoop", "attack"), ("Horn_Charge", "attack"), ("Lantern_Sway", "idle")
+        ("Attack_Swoop", "attack"), ("Horn_Charge", "attack"), ("Lantern_Sway", "idle"),
+        // Tripo MCP clips
+        ("Slash", "shoot"), ("Slash", "attack"), ("Idle", "hurt")
     };
 
     private static void AliasCarbonClips(Animation motion)
@@ -87,18 +90,24 @@ public sealed partial class CrystalSurvivor
         {
             (heroes.Length > 5 ? heroes[5] : null, 1.6f, "run"), (bat, 1.1f, "walk"), (beetle, 1f, "walk"),
             (FindModel(sceneryModels, props[0]), 1.3f, "idle"), (FindModel(sceneryModels, props[1]), 1f, "idle"),
-            (FindModel(sceneryModels, props[2]), 2.1f, "idle")
+            (FindModel(sceneryModels, props[2]), 2.1f, "idle"),
+            (heroes.Length > 6 ? heroes[6] : null, 1.6f, "run"), (FindModel(miteVariants, "crystal-golem"), 1.2f, "walk"),
+            (FindModel(miteVariants, "crystal-spider"), .9f, "walk"), (FindModel(miteVariants, "crystal-boar"), 1f, "walk"),
+            (FindModel(sceneryModels, "scene-34-crystal-obelisk"), 1.8f, "idle"),
+            (FindModel(sceneryModels, "scene-35-crystal-crate"), 1f, "idle")
         };
         for (int i = 0; i < row.Length; i++)
         {
-            Transform model = SpawnModel(row[i].Model, new Vector3(-5f + i * 2f, 0f, 0f), row[i].Height, lineup, Mint, i == 0);
-            model.localRotation = Quaternion.Euler(0f, i == 0 ? 90f : 0f, 0f) * Quaternion.Euler(0f, -25f, 0f);
+            bool hero = i == 0 || i == 6;
+            Vector3 slot = new(-5f + i % 6 * 2f, 0f, i < 6 ? 1.4f : -1.4f);
+            Transform model = SpawnModel(row[i].Model, slot, row[i].Height, lineup, Mint, hero);
+            model.localRotation = Quaternion.Euler(0f, hero ? 90f : 0f, 0f) * Quaternion.Euler(0f, -25f, 0f);
             PlayLoop(model.GetComponentInChildren<Animation>(), row[i].Clip);
         }
         modelShowcase = true; // keeps Update from resetting the zoom
         float savedSize = view.orthographicSize;
         Vector3 savedCamera = view.transform.position;
-        view.orthographicSize = 4.4f;
+        view.orthographicSize = 5.2f;
         view.transform.position = actor.position + CameraOffset * .6f + new Vector3(0f, .4f, 1.3f);
         yield return new WaitForSecondsRealtime(.5f);
         yield return new WaitForEndOfFrame();

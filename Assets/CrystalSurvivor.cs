@@ -87,12 +87,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     };
     private static readonly int[][] ThemeProps =
     {
-        new[] { 0, 1, 2, 3, 4, 5, 7, 14, 15, 20, 21, 28, 31, 32 },
-        new[] { 6, 8, 9, 12, 16, 17, 18, 19, 22, 26, 27, 30 },
-        new[] { 10, 11, 12, 13, 17, 18, 23, 24, 25, 29, 30 },
-        new[] { 1, 4, 5, 6, 7, 14, 15, 21, 22, 25, 28, 29, 31, 32 },
-        new[] { 8, 11, 12, 13, 18, 22, 23, 24, 25, 27, 29, 30, 32 },
-        new[] { 8, 10, 11, 12, 13, 19, 23, 24, 25, 29, 30 }
+        new[] { 0, 1, 2, 3, 4, 5, 7, 14, 15, 20, 21, 28, 31, 32, 34 },
+        new[] { 6, 8, 9, 12, 16, 17, 18, 19, 22, 26, 27, 30, 33 },
+        new[] { 10, 11, 12, 13, 17, 18, 23, 24, 25, 29, 30, 33 },
+        new[] { 1, 4, 5, 6, 7, 14, 15, 21, 22, 25, 28, 29, 31, 32, 34 },
+        new[] { 8, 11, 12, 13, 18, 22, 23, 24, 25, 27, 29, 30, 32, 33 },
+        new[] { 8, 10, 11, 12, 13, 19, 23, 24, 25, 29, 30, 33, 34 }
     };
     private static readonly (string Name, string Bonus, string Requirement)[] Gear =
     {
@@ -131,7 +131,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         new("수정 사수", "관통 사격", "일직선에 있는 적을 최대 네 마리까지 타격", new Color(.40f, .93f, 1f), 94, 5.6f, .79f, Attack.Pierce, 0, 2),
         new("공방 공병", "설치 지뢰", "적이 밟으면 주변까지 폭발", new Color(.98f, .82f, .30f), 126, 5.05f, 1.12f, Attack.Mine, 4, 4),
         new("균열 감시자", "공명 파동", "표적 주변의 적에게 피해를 주고 둔화", new Color(.85f, .62f, 1f), 118, 5.25f, .94f, Attack.Resonance, 2, 0, true),
-        new("꼬마 광부", "충격파", "곡괭이를 휘둘러 가까운 적 모두를 타격", new Color(1f, .78f, .36f), 124, 5.2f, .84f, Attack.Pulse, 5)
+        new("꼬마 광부", "충격파", "곡괭이를 휘둘러 가까운 적 모두를 타격", new Color(1f, .78f, .36f), 124, 5.2f, .84f, Attack.Pulse, 5),
+        new("드워프 기술자", "연쇄 번개", "수정 배낭의 전류를 최대 세 마리에게 전달", new Color(.55f, .85f, 1f), 132, 4.9f, .76f, Attack.Chain, 6)
     };
 
     private sealed class Enemy
@@ -1675,7 +1676,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Hero h = Roster[i];
             bool available = IsHeroAvailable(i);
             bool selected = selection == i;
-            Rect row = new(62, 240 + i * 35, 562, 31);
+            Rect row = new(62, 238 + i * 32, 562, 29);
             Color background = selected ? h.Color : new Color(.10f,.14f,.21f);
             Color foreground = selected ? Ink : available ? Text : Muted;
             if (available)
@@ -2262,7 +2263,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         EquipGear(0);
         for (int index = 5; index < Roster.Length; index++)
         {
-            if (Roster[index].SourceModel == 5) continue; // the Carbon miner is a starter hero, not a specialist
+            if (Roster[index].SourceModel >= 5) continue; // the Carbon miner and Tripo dwarf are starter heroes, not specialists
             Select(index);
             Begin();
             if (selection != index || !actorMotion || !actorMotion.IsPlaying("idle") || !actorMotion.GetClip("shoot") ||
