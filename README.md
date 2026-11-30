@@ -88,4 +88,6 @@ PixelFX에서 스프라이트 시트(PNG)로 내보내 `Assets/Resources/Effects
 
 ## 아트 에셋
 
+UI 아이콘 37종은 `python3 Tools/make_icons.py`로 다시 만들 수 있는 자작 도트 아이콘입니다. 외부 에셋이나 라이선스가 필요한 그림은 쓰지 않았습니다.
+
 아이콘, 캐릭터 얼굴, 이펙트 시트 목록과 파일 이름 규칙은 [docs/ART_REQUESTS.md](docs/ART_REQUESTS.md)에 있습니다. 파일이 없으면 기본 도형과 글자로 대신 그립니다.

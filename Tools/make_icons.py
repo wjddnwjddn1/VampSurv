@@ -1,0 +1,386 @@
+"""Draws the UI icons for Crystal Survivor as 32x32 pixel art and saves them 4x upscaled (128x128).
+
+Run from the repository root:  python3 Tools/make_icons.py
+Output: Assets/Resources/UI/Icons/*.png  (made from scratch for this project, no outside art)
+"""
+import math
+import os
+from PIL import Image, ImageDraw, ImageFilter
+
+OUT = os.path.join("Assets", "Resources", "UI", "Icons")
+S = 32  # working grid
+
+INK = (22, 26, 44, 255)
+WHITE = (255, 255, 255, 255)
+MINT = (100, 242, 196, 255)
+MINT_D = (40, 170, 140, 255)
+SKY = (115, 199, 255, 255)
+SKY_D = (55, 120, 210, 255)
+GOLD = (255, 196, 80, 255)
+GOLD_D = (205, 130, 40, 255)
+CORAL = (255, 115, 120, 255)
+CORAL_D = (200, 60, 75, 255)
+PURPLE = (200, 140, 255, 255)
+PURPLE_D = (125, 80, 205, 255)
+ORANGE = (255, 150, 60, 255)
+ORANGE_D = (215, 80, 40, 255)
+YELLOW = (255, 240, 110, 255)
+GREEN = (120, 220, 110, 255)
+GREEN_D = (55, 150, 70, 255)
+STEEL = (165, 180, 205, 255)
+STEEL_D = (95, 110, 140, 255)
+BROWN = (170, 110, 70, 255)
+BROWN_D = (110, 65, 45, 255)
+
+
+def canvas():
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    return img, ImageDraw.Draw(img)
+
+
+def finish(img, name, outline=INK, sparkle=False):
+    """Adds a 1px dark outline, optional gold sparkles, and saves at 4x with nearest scaling."""
+    alpha = img.split()[3].point(lambda a: 255 if a > 0 else 0)
+    grown = alpha.filter(ImageFilter.MaxFilter(3))
+    ring = Image.new("RGBA", (S, S), outline)
+    base = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    base.paste(ring, (0, 0), grown)
+    base.alpha_composite(img)
+    if sparkle:
+        d = ImageDraw.Draw(base)
+        for (x, y) in ((5, 6), (26, 25)):
+            d.point([(x, y - 1), (x - 1, y), (x, y), (x + 1, y), (x, y + 1)], fill=GOLD)
+            d.point((x, y), fill=WHITE)
+    base.resize((S * 4, S * 4), Image.NEAREST).save(os.path.join(OUT, name + ".png"))
+
+
+def gem(d, cx, cy, w, h, light, dark, tilt=0.0):
+    """A pointed crystal: two-tone so it reads as faceted."""
+    def rot(px, py):
+        a = math.radians(tilt)
+        x, y = px - cx, py - cy
+        return (cx + x * math.cos(a) - y * math.sin(a), cy + x * math.sin(a) + y * math.cos(a))
+    top, bottom = rot(cx, cy - h / 2), rot(cx, cy + h / 2)
+    left, right = rot(cx - w / 2, cy - h / 6), rot(cx + w / 2, cy - h / 6)
+    mid = rot(cx, cy - h / 6)
+    d.polygon([top, right, bottom, left], fill=light)
+    d.polygon([mid, right, bottom], fill=dark)
+    d.line([top, mid], fill=WHITE)
+
+
+def ring(d, cx, cy, r, color, width=2):
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=color, width=width)
+
+
+def bolt(d, x, y, scale, color):
+    pts = [(0, 0), (6, 0), (3, 6), (7, 6), (-1, 16), (2, 8), (-2, 8)]
+    d.polygon([(x + px * scale, y + py * scale) for px, py in pts], fill=color)
+
+
+def flame(d, cx, cy, r, outer, inner):
+    d.polygon([(cx - r, cy), (cx - r * .4, cy - r * 1.3), (cx, cy - r * .7), (cx + r * .3, cy - r * 1.7),
+               (cx + r, cy - r * .2), (cx + r, cy + r * .4), (cx, cy + r), (cx - r, cy + r * .5)], fill=outer)
+    d.ellipse([cx - r * .55, cy - r * .3, cx + r * .55, cy + r * .75], fill=inner)
+
+
+# ---------- weapons (evo = evolved version: gold accents and sparkles) ----------
+
+def w_bolt(evo):
+    img, d = canvas()
+    light, dark = (GOLD, GOLD_D) if evo else (SKY, SKY_D)
+    for i, off in enumerate((-7, 0, 7) if evo else (0,)):
+        gem(d, 18 + off * .3, 15 + off, 8, 18, light, dark, tilt=45)
+    for y in (9, 14, 19):
+        d.line([(3, y + 4), (8, y)], fill=MINT if not evo else WHITE)
+    return img
+
+
+def w_fan(evo):
+    img, d = canvas()
+    light, dark = (GOLD, GOLD_D) if evo else (MINT, MINT_D)
+    angles = (-60, -30, 0, 30, 60) if evo else (-35, 0, 35)
+    for a in angles:
+        r = math.radians(a - 90)
+        gem(d, 16 + math.cos(r) * 9, 22 + math.sin(r) * 9, 6, 12, light, dark, tilt=a)
+    d.ellipse([13, 22, 19, 28], fill=STEEL)
+    return img
+
+
+def w_pulse(evo):
+    img, d = canvas()
+    c = GOLD if evo else MINT
+    ring(d, 16, 16, 13, c, 2)
+    ring(d, 16, 16, 8, SKY if not evo else ORANGE, 2)
+    d.ellipse([12, 12, 20, 20], fill=WHITE)
+    if evo:
+        for a in range(0, 360, 45):
+            r = math.radians(a)
+            d.point((16 + math.cos(r) * 15, 16 + math.sin(r) * 15), fill=GOLD)
+    return img
+
+
+def w_chain(evo):
+    img, d = canvas()
+    bolt(d, 13, 3, 1.6, GOLD if evo else YELLOW)
+    if evo:
+        bolt(d, 4, 10, .9, YELLOW)
+        bolt(d, 22, 10, .9, YELLOW)
+    for x, y in ((5, 26), (26, 6), (27, 25)):
+        d.ellipse([x - 2, y - 2, x + 2, y + 2], fill=SKY)
+    return img
+
+
+def w_burst(evo):
+    img, d = canvas()
+    flame(d, 16, 18, 10 if evo else 8, ORANGE_D if not evo else ORANGE, YELLOW)
+    if evo:
+        ring(d, 16, 19, 13, GOLD, 1)
+    for x, y in ((6, 8), (25, 9), (27, 20)):
+        d.point((x, y), fill=ORANGE)
+    return img
+
+
+def w_pierce(evo):
+    img, d = canvas()
+    c = GOLD if evo else SKY
+    d.line([(3, 28), (24, 7)], fill=c, width=4 if evo else 3)
+    d.line([(3, 28), (24, 7)], fill=WHITE, width=1)
+    d.polygon([(29, 2), (18, 7), (24, 13)], fill=c)
+    if evo:
+        d.line([(8, 30), (28, 10)], fill=SKY, width=1)
+    return img
+
+
+def w_mine(evo):
+    img, d = canvas()
+    for a in range(0, 360, 45):
+        r = math.radians(a)
+        d.line([(16, 17), (16 + math.cos(r) * 12, 17 + math.sin(r) * 12)], fill=STEEL_D, width=2)
+    d.ellipse([7, 8, 25, 26], fill=STEEL_D if not evo else GOLD_D)
+    d.ellipse([9, 10, 23, 24], fill=STEEL if not evo else GOLD)
+    d.ellipse([13, 14, 19, 20], fill=CORAL)
+    d.point((15, 15), fill=WHITE)
+    return img
+
+
+def w_resonance(evo):
+    img, d = canvas()
+    gem(d, 16, 17, 10, 18, PURPLE if not evo else GOLD, PURPLE_D if not evo else GOLD_D)
+    for r in (11, 14) if not evo else (10, 13, 15):
+        d.arc([16 - r, 17 - r, 16 + r, 17 + r], 200, 340, fill=PURPLE, width=1)
+        d.arc([16 - r, 17 - r, 16 + r, 17 + r], 20, 160, fill=PURPLE, width=1)
+    return img
+
+
+WEAPONS = {"bolt": w_bolt, "fan": w_fan, "pulse": w_pulse, "chain": w_chain,
+           "burst": w_burst, "pierce": w_pierce, "mine": w_mine, "resonance": w_resonance}
+
+# ---------- passives ----------
+
+def p_might():
+    img, d = canvas()
+    gem(d, 16, 16, 16, 24, CORAL, CORAL_D)
+    d.rectangle([24, 4, 26, 12], fill=GOLD); d.rectangle([21, 7, 29, 9], fill=GOLD)
+    return img
+
+
+def p_gears():
+    img, d = canvas()
+    for a in range(0, 360, 45):
+        r = math.radians(a)
+        x, y = 16 + math.cos(r) * 11, 16 + math.sin(r) * 11
+        d.rectangle([x - 2, y - 2, x + 2, y + 2], fill=STEEL_D)
+    d.ellipse([6, 6, 26, 26], fill=STEEL)
+    d.ellipse([12, 12, 20, 20], fill=STEEL_D)
+    d.ellipse([14, 14, 18, 18], fill=(0, 0, 0, 0))
+    d.arc([8, 8, 24, 24], 200, 260, fill=WHITE)
+    return img
+
+
+def p_boots():
+    img, d = canvas()
+    d.polygon([(9, 4), (19, 4), (19, 19), (27, 21), (28, 27), (7, 27), (7, 20)], fill=BROWN)
+    d.rectangle([7, 25, 28, 28], fill=BROWN_D)
+    d.rectangle([9, 4, 19, 7], fill=GOLD)
+    d.line([(3, 12), (6, 12)], fill=SKY); d.line([(2, 17), (6, 17)], fill=SKY)
+    return img
+
+
+def p_lantern():
+    img, d = canvas()
+    d.ellipse([3, 6, 29, 30], fill=(255, 210, 110, 70))
+    d.rectangle([13, 3, 19, 6], fill=STEEL_D)
+    d.rectangle([9, 7, 23, 26], fill=STEEL_D)
+    d.rectangle([11, 9, 21, 24], fill=GOLD)
+    d.ellipse([13, 12, 19, 21], fill=YELLOW)
+    d.rectangle([8, 26, 24, 28], fill=STEEL)
+    return img
+
+
+def p_armor():
+    img, d = canvas()
+    d.polygon([(16, 3), (27, 7), (26, 18), (16, 29), (6, 18), (5, 7)], fill=SKY)
+    d.polygon([(16, 3), (27, 7), (26, 18), (16, 29)], fill=SKY_D)
+    d.line([(16, 6), (16, 26)], fill=WHITE)
+    d.line([(9, 13), (23, 13)], fill=WHITE)
+    return img
+
+
+def p_moss():
+    img, d = canvas()
+    d.ellipse([5, 6, 25, 22], fill=GREEN)
+    d.polygon([(5, 14), (25, 14), (15, 26)], fill=GREEN)
+    d.line([(6, 27), (22, 10)], fill=GREEN_D, width=2)
+    d.rectangle([23, 20, 25, 28], fill=CORAL); d.rectangle([20, 23, 28, 25], fill=CORAL)
+    return img
+
+
+def p_lens():
+    img, d = canvas()
+    d.line([(20, 20), (28, 28)], fill=BROWN, width=4)
+    d.ellipse([3, 3, 22, 22], fill=STEEL_D)
+    d.ellipse([6, 6, 19, 19], fill=(170, 230, 255, 255))
+    d.arc([7, 7, 17, 17], 190, 260, fill=WHITE, width=2)
+    return img
+
+
+def p_luck():
+    img, d = canvas()
+    for x, y in ((10, 10), (22, 10), (10, 22), (22, 22)):
+        d.ellipse([x - 6, y - 6, x + 6, y + 6], fill=GREEN)
+    d.ellipse([12, 12, 20, 20], fill=GOLD)
+    d.point((15, 14), fill=WHITE)
+    return img
+
+
+PASSIVES = {"might": p_might, "gears": p_gears, "boots": p_boots, "lantern": p_lantern,
+            "armor": p_armor, "moss": p_moss, "lens": p_lens, "luck": p_luck}
+
+# ---------- skills ----------
+
+def s00():  # 수정 연사
+    img, d = canvas()
+    for i in range(3):
+        gem(d, 9 + i * 7, 22 - i * 6, 6, 12, SKY if i < 2 else MINT, SKY_D, tilt=45)
+    return img
+
+
+def s01():  # 응급 수리
+    img, d = canvas()
+    d.ellipse([4, 4, 28, 28], fill=GREEN_D)
+    d.rectangle([13, 8, 19, 24], fill=WHITE); d.rectangle([8, 13, 24, 19], fill=WHITE)
+    return img
+
+
+def s02():  # 채굴 충격파
+    img, d = canvas()
+    ring(d, 16, 22, 11, MINT, 1)
+    d.line([(9, 25), (22, 8)], fill=BROWN, width=3)
+    d.polygon([(14, 5), (28, 9), (26, 12), (16, 9)], fill=STEEL)
+    return img
+
+
+def s03():  # 전류 창
+    img, d = canvas()
+    d.line([(4, 28), (22, 10)], fill=STEEL_D, width=3)
+    d.polygon([(28, 4), (19, 8), (24, 13)], fill=YELLOW)
+    bolt(d, 5, 4, .8, YELLOW)
+    return img
+
+
+def s04():  # 한기 장막
+    img, d = canvas()
+    for a in (0, 60, 120):
+        r = math.radians(a)
+        dx, dy = math.cos(r) * 12, math.sin(r) * 12
+        d.line([(16 - dx, 16 - dy), (16 + dx, 16 + dy)], fill=SKY, width=2)
+    d.ellipse([12, 12, 20, 20], fill=WHITE)
+    return img
+
+
+def s05():  # 쌍성 탄환
+    img, d = canvas()
+    for x, y in ((10, 20), (22, 11)):
+        d.ellipse([x - 6, y - 6, x + 6, y + 6], fill=ORANGE)
+        d.ellipse([x - 3, y - 3, x + 2, y + 2], fill=YELLOW)
+    d.line([(3, 28), (6, 25)], fill=ORANGE); d.line([(15, 19), (18, 16)], fill=ORANGE)
+    return img
+
+
+def s06():  # 비상 보호막
+    img, d = canvas()
+    d.ellipse([3, 3, 29, 29], fill=(100, 242, 196, 90))
+    ring(d, 16, 16, 13, MINT, 2)
+    d.arc([7, 7, 21, 21], 190, 250, fill=WHITE, width=2)
+    return img
+
+
+def s07():  # 수정 흡인
+    img, d = canvas()
+    d.arc([5, 5, 27, 27], 0, 180, fill=CORAL, width=6)
+    d.rectangle([5, 6, 10, 16], fill=CORAL); d.rectangle([22, 6, 27, 16], fill=CORAL)
+    d.rectangle([5, 3, 10, 6], fill=STEEL); d.rectangle([22, 3, 27, 6], fill=STEEL)
+    gem(d, 16, 9, 5, 8, SKY, SKY_D)
+    return img
+
+
+def s08():  # 공방 지뢰
+    img = w_mine(False)
+    d = ImageDraw.Draw(img)
+    d.rectangle([22, 2, 29, 9], fill=GOLD)
+    d.point((25, 5), fill=INK)
+    return img
+
+
+def s09():  # 과열 가속
+    img, d = canvas()
+    flame(d, 13, 18, 8, ORANGE_D, YELLOW)
+    d.polygon([(24, 4), (30, 12), (26, 12), (26, 22), (22, 22), (22, 12), (18, 12)], fill=MINT)
+    return img
+
+
+def s10():  # 균열 붕괴
+    img, d = canvas()
+    d.ellipse([4, 9, 28, 25], fill=PURPLE_D)
+    d.line([(8, 17), (12, 13), (15, 19), (19, 12), (22, 18), (25, 15)], fill=WHITE, width=2)
+    d.point([(6, 5), (26, 4), (28, 27)], fill=PURPLE)
+    return img
+
+
+def s11():  # 심층 역전
+    img, d = canvas()
+    d.arc([4, 4, 28, 28], 200, 340, fill=PURPLE, width=3)
+    d.arc([4, 4, 28, 28], 20, 160, fill=GOLD, width=3)
+    d.polygon([(25, 4), (29, 11), (22, 11)], fill=PURPLE)
+    d.polygon([(7, 28), (3, 21), (10, 21)], fill=GOLD)
+    d.ellipse([13, 13, 19, 19], fill=WHITE)
+    return img
+
+
+SKILLS = [s00, s01, s02, s03, s04, s05, s06, s07, s08, s09, s10, s11]
+
+
+def heal():
+    img, d = canvas()
+    d.rectangle([4, 10, 28, 27], fill=CORAL)
+    d.rectangle([4, 10, 28, 14], fill=CORAL_D)
+    d.rectangle([12, 6, 20, 10], fill=STEEL_D)
+    d.rectangle([14, 16, 18, 25], fill=WHITE); d.rectangle([11, 19, 21, 22], fill=WHITE)
+    return img
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    for key, draw in WEAPONS.items():
+        finish(draw(False), f"weapon_{key}")
+        finish(draw(True), f"evolved_{key}", outline=(70, 40, 10, 255), sparkle=True)
+    for key, draw in PASSIVES.items():
+        finish(draw(), f"passive_{key}")
+    for i, draw in enumerate(SKILLS):
+        finish(draw(), f"skill_{i:02d}")
+    finish(heal(), "heal")
+    print("icons written to", OUT)
+
+
+if __name__ == "__main__":
+    main()
