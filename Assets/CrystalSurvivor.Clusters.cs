@@ -46,6 +46,7 @@ public sealed partial class CrystalSurvivor
 
     private void SpawnCluster(Vector3 position)
     {
+        StressMark("cluster");
         position.y = 0f;
         var root = new GameObject("Crystal cluster").transform;
         root.position = position;
@@ -91,6 +92,7 @@ public sealed partial class CrystalSurvivor
 
     private void BreakCluster(int index)
     {
+        StressMark("break");
         Cluster cluster = clusters[index];
         clusters.RemoveAt(index);
         Vector3 origin = cluster.Root.position;

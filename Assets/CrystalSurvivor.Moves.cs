@@ -153,6 +153,7 @@ public sealed partial class CrystalSurvivor
     // A chest offers three cards; sometimes it is a jackpot and grants all three.
     private void OpenChest()
     {
+        StressMark("chest");
         var choices = new List<Offer>();
         foreach (Weapon weapon in weapons)
         {

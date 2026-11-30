@@ -49,6 +49,7 @@ public sealed partial class CrystalSurvivor
                 ShowToast("낙석 주의! 그림자를 피하고, 적을 그 아래로 유인하세요");
             }
             PlaySfx(rumbleSound, .5f, .5f);
+            StressMark("rockfall");
             Shake(.12f, .5f);
         }
 
@@ -83,6 +84,7 @@ public sealed partial class CrystalSurvivor
     private void LandRock(FallingRock rock)
     {
         Vector3 at = rock.At;
+        StressMark("rockland");
         PlaySfx(boomSound, .45f, .08f);
         PlayEffect("rockfall", at, RockRadius * 2.4f, () =>
         {

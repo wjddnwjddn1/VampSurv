@@ -259,6 +259,7 @@ public sealed partial class CrystalSurvivor
 
     private void RollOffers()
     {
+        StressMark("offers");
         upgradeShownAt = Time.unscaledTime;
         offerCursor = -1;
         offers.Clear();
@@ -472,6 +473,7 @@ public sealed partial class CrystalSurvivor
 
     private void SpawnElite(Vector3 position)
     {
+        StressMark("elite");
         int kind = Random.value < .5f ? 0 : 1;
         SpawnEnemy(kind, position);
         Enemy elite = enemies[^1];

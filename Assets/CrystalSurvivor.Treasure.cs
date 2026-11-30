@@ -42,6 +42,7 @@ public sealed partial class CrystalSurvivor
 
     private void SpawnTreasure(Vector3 position)
     {
+        StressMark("treasure");
         spawningTreasure = true;
         SpawnEnemy(1, position);
         spawningTreasure = false;
