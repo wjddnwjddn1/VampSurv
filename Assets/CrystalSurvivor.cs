@@ -425,8 +425,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         AliasCarbonClips(model.GetComponentInChildren<Animation>(true));
         var renderers = model.GetComponentsInChildren<Renderer>(true);
         if (renderers.Length == 0) return root;
-        Bounds bounds = renderers[0].bounds;
-        foreach (var renderer in renderers) bounds.Encapsulate(renderer.bounds);
+        height *= ModelHeightScale(prefab.name);
+        bool meshBounds = UsesMeshBounds(prefab.name);
+        Bounds bounds = ModelBounds(renderers[0], meshBounds);
+        foreach (var renderer in renderers) bounds.Encapsulate(ModelBounds(renderer, meshBounds));
         float scale = height / Mathf.Max(.01f, bounds.size.y);
         Vector3 offset = bounds.center - root.position;
         model.transform.localScale *= scale;

@@ -10,8 +10,31 @@ public sealed partial class CrystalSurvivor
     private GameObject enemyPrefabOverride;
 
     // The Carbon files face +Z; the Tripo heroes face -X, so the hero gets turned to match.
-    // The Tripo dwarf (made later through the Tripo MCP) is exported the same way.
-    private static float CarbonYaw(string model) => model is CarbonHero or "dwarf-engineer" ? -90f : 0f;
+    // The Tripo MCP dwarf already faces like the older Tripo heroes, so it needs no turn.
+    private static float CarbonYaw(string model) => model == CarbonHero ? -90f : 0f;
+
+    // Tripo MCP rigs report skinned bounds far larger than the mesh, which shrank them on screen,
+    // so those models are sized from their mesh instead.
+    private static bool UsesMeshBounds(string model) =>
+        model is "dwarf-engineer" or "crystal-golem" or "crystal-spider" or "crystal-boar";
+
+    // The golem minion should read as the heavy one among the small enemies.
+    private static float ModelHeightScale(string model) => model == "crystal-golem" ? 1.4f : 1f;
+
+    private static Bounds ModelBounds(Renderer renderer, bool fromMesh)
+    {
+        if (!fromMesh || renderer is not SkinnedMeshRenderer skinned || !skinned.sharedMesh) return renderer.bounds;
+        Bounds local = skinned.sharedMesh.bounds;
+        Transform space = skinned.transform;
+        var world = new Bounds(space.TransformPoint(local.center), Vector3.zero);
+        for (int corner = 0; corner < 8; corner++)
+        {
+            Vector3 offset = Vector3.Scale(local.extents,
+                new Vector3((corner & 1) == 0 ? -1 : 1, (corner & 2) == 0 ? -1 : 1, (corner & 4) == 0 ? -1 : 1));
+            world.Encapsulate(space.TransformPoint(local.center + offset));
+        }
+        return world;
+    }
 
     // The Carbon clips are named "Idle", "Run", "Fly"…; the game asks for "idle", "run", "walk", "shoot", "hurt".
     private static readonly (string From, string To)[] CarbonClipAliases =
