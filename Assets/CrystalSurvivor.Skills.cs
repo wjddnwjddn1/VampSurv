@@ -5,7 +5,8 @@ public sealed partial class CrystalSurvivor
     private enum SkillId
     {
         CrystalVolley, RepairKit, ShockRing, SparkLance, FrostCloud, TwinEmber,
-        GuardField, MagnetPulse, MineDrop, Overdrive, RiftBurst, LastStand
+        GuardField, MagnetPulse, MineDrop, Overdrive, RiftBurst, LastStand,
+        SpinningPicks, CrystalStorm, LavaTrail, GravityCrystal
     }
 
     private static readonly (string Name, string Effect, float Cooldown, int Maps)[] SkillCatalog =
@@ -21,7 +22,11 @@ public sealed partial class CrystalSurvivor
         ("공방 지뢰", "가까운 적 쪽에 접근 감지 지뢰 설치", 7f, 4),
         ("과열 가속", "교전 시 잠시 이동 속도와 공격 빈도 증가", 14f, 4),
         ("균열 붕괴", "멀리 있는 표적 주변에 강한 범위 피해", 13f, 5),
-        ("심층 역전", "빈사 상태에서 회복하고 주변 적에게 피해", 30f, -1)
+        ("심층 역전", "빈사 상태에서 회복하고 주변 적에게 피해", 30f, -1),
+        ("회전 곡괭이", "곡괭이 세 자루가 5초간 주위를 돌며 타격", 12f, 0),
+        ("수정 낙뢰", "주변 적들에게 번개 다섯 줄기를 떨어뜨림", 10f, 1),
+        ("용암 발자국", "5초간 지나간 자리에 불길을 남김", 14f, 2),
+        ("중력 수정", "적을 한곳으로 빨아들인 뒤 폭발", 15f, 3)
     };
 
     private const string SkillPreferencePrefix = "equipped-common-skill-";
@@ -276,6 +281,26 @@ public sealed partial class CrystalSurvivor
                 });
                 Shake(.2f, .18f);
                 break;
+            case SkillId.SpinningPicks:
+                if (Nearest(origin, 6f) == null) return false;
+                StartOrbit(3, 2.5f, 17f, 5f, 260f, Gold, false);
+                break;
+            case SkillId.CrystalStorm:
+                if (CastCrystalStorm(origin, 5) == 0) return false;
+                break;
+            case SkillId.LavaTrail:
+                if (Nearest(origin, 6.5f) == null) return false;
+                lavaUntil = elapsed + 5f;
+                nextLavaDrop = elapsed;
+                if (FxReady) FxEmbers(origin, 14, Lava, 3f);
+                break;
+            case SkillId.GravityCrystal:
+            {
+                Enemy target = Nearest(origin, 11f);
+                if (target == null) return false;
+                StartGravityWell(target.Root.position);
+                break;
+            }
             default:
                 return false;
         }
@@ -294,7 +319,7 @@ public sealed partial class CrystalSurvivor
         for (int i = 0; i < SkillCatalog.Length; i++)
         {
             var skill = SkillCatalog[i];
-            Rect row = new(150 + (i % 2) * 493, 174 + (i / 2) * 70, 479, 62);
+            Rect row = new(150 + (i % 2) * 493, 170 + (i / 2) * 53, 479, 49);
             bool available = IsSkillAvailable(i);
             bool equipped = System.Array.IndexOf(equippedSkills, i) >= 0;
             Color background = equipped ? new(.19f, .33f, .36f) : new(.10f, .15f, .23f);
@@ -303,12 +328,12 @@ public sealed partial class CrystalSurvivor
                 if (Button(row, "", background, Text)) ToggleSkill(i);
             }
             else Fill(row, background);
-            Label(new(row.x + 13, row.y + 4, 241, 28), skill.Name, 20, available ? Text : Muted, true);
+            Label(new(row.x + 13, row.y + 2, 241, 24), skill.Name, 18, available ? Text : Muted, true);
             string status = equipped ? "장착 중" : available ? $"{skill.Cooldown:0}초" :
                 skill.Maps < 0 ? "무한 모드 골렘 3마리" : $"{skill.Maps}맵 클리어";
-            Label(new(row.x + 259, row.y + 4, 206, 28), status, 15, available ? Mint : Muted,
+            Label(new(row.x + 259, row.y + 2, 206, 24), status, 14, available ? Mint : Muted,
                 false, TextAnchor.MiddleRight);
-            Label(new(row.x + 13, row.y + 31, 452, 25), skill.Effect, 15, Muted);
+            Label(new(row.x + 13, row.y + 25, 452, 22), skill.Effect, 14, Muted);
         }
 
         if (Button(new(151, 608, 178, 40), "돌아가기   T", Mint, Ink)) phase = Phase.Menu;

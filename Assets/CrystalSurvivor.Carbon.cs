@@ -11,7 +11,7 @@ public sealed partial class CrystalSurvivor
 
     // The Carbon files face +Z; the Tripo heroes face -X, so the hero gets turned to match.
     // The Tripo dwarf (made later through the Tripo MCP) is exported the same way.
-    private static float CarbonYaw(string model) => model is CarbonHero or "dwarf-engineer" ? -90f : 0f;
+    private static float CarbonYaw(string model) => model is CarbonHero or "dwarf-engineer" || model.StartsWith("toon-") && model is not ("toon-mushroom" or "toon-lizard" or "toon-ghost-miner") ? -90f : 0f;
 
     // The Carbon clips are named "Idle", "Run", "Fly"…; the game asks for "idle", "run", "walk", "shoot", "hurt".
     private static readonly (string From, string To)[] CarbonClipAliases =
@@ -20,7 +20,8 @@ public sealed partial class CrystalSurvivor
         ("Mine_Swing", "shoot"), ("Mine_Swing", "hurt"),
         ("Attack_Swoop", "attack"), ("Horn_Charge", "attack"), ("Lantern_Sway", "idle"),
         // Tripo MCP clips
-        ("Slash", "shoot"), ("Slash", "attack"), ("Idle", "hurt")
+        ("Slash", "shoot"), ("Slash", "attack"), ("Slash", "slash"), ("Idle", "hurt"),
+        ("Attack", "shoot"), ("Attack", "slash"), ("Attack", "attack"), ("Cast", "shoot"), ("Cast", "slash")
     };
 
     private static void AliasCarbonClips(Animation motion)

@@ -16,23 +16,29 @@ public static class BuildCrystalSurvivor
         var names = new[] { "scout", "mage", "warden", "spark", "ember" };
         var carbon = new[] { "miner-hero", "cave-bat", "crystal-beetle", "scene-33-mine-lantern-post",
             "dwarf-engineer", "crystal-golem", "crystal-spider", "crystal-boar" };
-        foreach (string name in names.Concat(names.Select(name => $"actions-{name}")).Append("golem").Concat(carbon))
+        // Cartoon remakes (Tripo MCP) replace the original five heroes when present.
+        var toon = names.Select(name => $"toon-{name}").ToArray();
+        var cartoon = toon.Concat(new[] { "toon-hunter", "toon-druid", "toon-mushroom", "toon-lizard", "toon-ghost-miner" }).ToArray();
+        var heroModels = names.Select(name => Model($"toon-{name}") != null ? $"toon-{name}" : name).ToArray();
+        foreach (string name in names.Concat(names.Select(name => $"actions-{name}")).Append("golem").Concat(carbon).Concat(cartoon))
             ImportLegacyAnimation(name);
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var game = new GameObject("Crystal Survivor").AddComponent<CrystalSurvivor>();
         var config = new SerializedObject(game);
         config.FindProperty("propShader").objectReferenceValue = Shader.Find("Standard");
-        SetModels(config, "heroes", "scout", "mage", "warden", "spark", "ember", "miner-hero", "dwarf-engineer");
+        SetModels(config, "heroes", heroModels.Concat(new[] { "miner-hero", "dwarf-engineer", "toon-hunter", "toon-druid" }).ToArray());
         SetModels(config, "enemyModels", "mite", "wisp", "golem");
         SetModels(config, "miteVariants", "mite-amber", "mite-ice", "mite-jade", "crystal-beetle",
-            "crystal-golem", "crystal-spider", "crystal-boar");
-        SetModels(config, "wispVariants", "wisp-gold", "wisp-red", "cave-bat");
+            "crystal-golem", "crystal-spider", "crystal-boar", "toon-mushroom", "toon-lizard");
+        SetModels(config, "wispVariants", "wisp-gold", "wisp-red", "cave-bat", "toon-ghost-miner");
         var motions = config.FindProperty("actionClips");
         motions.arraySize = names.Length;
         for (int i = 0; i < names.Length; i++)
         {
-            var clips = AssetDatabase.LoadAllAssetsAtPath($"Assets/Models/actions-{names[i]}.glb").OfType<AnimationClip>().ToArray();
+            // A cartoon remake has its own skeleton and clips; the old action clips would not bind to it.
+            var clips = heroModels[i] != names[i] ? Array.Empty<AnimationClip>()
+                : AssetDatabase.LoadAllAssetsAtPath($"Assets/Models/actions-{names[i]}.glb").OfType<AnimationClip>().ToArray();
             var field = motions.GetArrayElementAtIndex(i).FindPropertyRelative("clips");
             field.arraySize = clips.Length;
             for (int j = 0; j < clips.Length; j++)

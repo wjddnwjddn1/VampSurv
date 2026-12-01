@@ -55,7 +55,9 @@ public sealed partial class CrystalSurvivor
         ("용광로", Passive.Might),        // Burst
         ("섬광 관통", Passive.Boots),     // Pierce
         ("연쇄 지뢰", Passive.Lantern),   // Mine
-        ("공명 붕괴", Passive.Moss)       // Resonance
+        ("공명 붕괴", Passive.Moss),      // Resonance
+        ("폭풍 채찍", Passive.Luck),      // Whip
+        ("수정 은하", Passive.Lens)       // Orbit
     };
 
     private readonly List<Weapon> weapons = new();
@@ -89,7 +91,7 @@ public sealed partial class CrystalSurvivor
     private static float WeaponInterval(Attack attack) => Array.Find(Roster, hero => hero.Attack == attack).Interval;
     private static float WeaponRange(Attack attack) => attack switch
     {
-        Attack.Pulse => 3.4f, Attack.Pierce => 14f, Attack.Mine => 8f, _ => 12f
+        Attack.Pulse => 3.4f, Attack.Pierce => 14f, Attack.Mine => 8f, Attack.Whip => 4.4f, Attack.Orbit => 6f, _ => 12f
     };
 
     private Color WeaponColor(Weapon weapon) =>
@@ -154,7 +156,7 @@ public sealed partial class CrystalSurvivor
         float reach = (1f + .08f * (level - 1)) * (evolved ? 1.3f : 1f);
         if (weapon.Primary)
         {
-            bool closeAttack = weapon.Attack is Attack.Pulse or Attack.Burst or Attack.Mine;
+            bool closeAttack = weapon.Attack is Attack.Pulse or Attack.Burst or Attack.Mine or Attack.Whip or Attack.Orbit;
             if (poseLock <= 0 && PlayAction(actorMotion, closeAttack ? "slash" : "shoot"))
                 poseLock = .19f;
         }
@@ -252,6 +254,12 @@ public sealed partial class CrystalSurvivor
                 WeaponTierFx(Attack.Resonance, center, radius, level, evolved, color);
                 break;
             }
+            case Attack.Whip:
+                FireWhip(direction, level, evolved, power, reach, color);
+                break;
+            case Attack.Orbit:
+                FireOrbit(level, evolved, power, reach, color);
+                break;
         }
     }
 

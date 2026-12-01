@@ -104,7 +104,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         ("균열 조율기", "공격력 +20%", "5맵 클리어"),
         ("심층 탐사 훈장", "최대 체력 +12 · 공격 빈도 +10%", "무한 모드 한 판에서 골렘 3마리 처치")
     };
-    private enum Attack { Bolt, Fan, Pulse, Chain, Burst, Pierce, Mine, Resonance }
+    private enum Attack { Bolt, Fan, Pulse, Chain, Burst, Pierce, Mine, Resonance, Whip, Orbit }
     private sealed class Hero
     {
         public readonly string Name, Power, Description;
@@ -132,7 +132,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         new("공방 공병", "설치 지뢰", "적이 밟으면 주변까지 폭발", new Color(.98f, .82f, .30f), 126, 5.05f, 1.12f, Attack.Mine, 4, 4),
         new("균열 감시자", "공명 파동", "표적 주변의 적에게 피해를 주고 둔화", new Color(.85f, .62f, 1f), 118, 5.25f, .94f, Attack.Resonance, 2, 0, true),
         new("꼬마 광부", "충격파", "곡괭이를 휘둘러 가까운 적 모두를 타격", new Color(1f, .78f, .36f), 124, 5.2f, .84f, Attack.Pulse, 5),
-        new("드워프 기술자", "연쇄 번개", "수정 배낭의 전류를 최대 세 마리에게 전달", new Color(.55f, .85f, 1f), 132, 4.9f, .76f, Attack.Chain, 6)
+        new("드워프 기술자", "연쇄 번개", "수정 배낭의 전류를 최대 세 마리에게 전달", new Color(.55f, .85f, 1f), 132, 4.9f, .76f, Attack.Chain, 6),
+        new("동굴 사냥꾼", "수정 채찍", "앞쪽의 적을 넓게 휩쓸어 밀어냄", new Color(1f, .55f, .62f), 118, 5.35f, .95f, Attack.Whip, 7),
+        new("수정 드루이드", "궤도 수정", "주위를 도는 수정이 닿는 적을 계속 타격", new Color(.50f, 1f, .70f), 104, 5.2f, 4.4f, Attack.Orbit, 8, 1)
     };
 
     private sealed class Enemy
@@ -255,6 +257,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-balance-test") >= 0) StartCoroutine(BalanceTest());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-model-capture") >= 0) StartCoroutine(CaptureModels());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-carbon-capture") >= 0) StartCoroutine(CaptureCarbon());
+        else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-cartoon-capture") >= 0) StartCoroutine(CaptureCartoon());
     }
 
     private static AudioClip Tone(string label, float low, float high, float seconds)
@@ -420,6 +423,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
 
         GameObject model = Instantiate(prefab, root);
+        ApplyToon(model.transform);
         float carbonYaw = CarbonYaw(prefab.name);
         if (carbonYaw != 0f) model.transform.localRotation = Quaternion.Euler(0f, carbonYaw, 0f) * model.transform.localRotation;
         AliasCarbonClips(model.GetComponentInChildren<Animation>(true));
@@ -439,7 +443,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Hero hero = Roster[selection];
         Transform visual = SpawnModel(hero.SourceModel < heroes.Length ? heroes[hero.SourceModel] : null,
             position, height, actor, Accent, true);
-        if (hero.MapsRequired == 0 && !hero.NeedsDeepMedal) return visual;
+        AddBlobShadow(visual, height);
+        if (hero.MapsRequired == 0 && !hero.NeedsDeepMedal || hero.SourceModel >= 7) return visual;
 
         var properties = new MaterialPropertyBlock();
         Color tint = Color.Lerp(Color.white, Accent, .52f);
@@ -521,7 +526,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         SetTerrainTheme(endless ? Chapters.Length : chapter);
         RefreshTerrain(Vector3.zero);
         actor = new GameObject("Player").transform;
-        actorVisual = SpawnHero(Vector3.zero, 1.78f);
+        actorVisual = SpawnHero(Vector3.zero, HeroHeight);
         actorVisual.localRotation = Quaternion.Euler(0f, 90f, 0f);
         Transform marker = MakeCircle(Vector3.zero, Accent);
         marker.name = "Player marker";
@@ -586,6 +591,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         ClearCombatParticles();
         ClearFxKit();
         ClearImpacts();
+        ClearCartoon();
         Remove(actor);
         Remove(rescueLift);
         rescueLift = null;
@@ -754,6 +760,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         UpdateEliteTraits(dt);
         UpdateWeapons(dt);
         UpdateSkills();
+        UpdateCartoon(dt);
         MoveShots(dt);
         MoveEnemyShots(dt);
         if (phase != Phase.Playing) return;
@@ -1676,7 +1683,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Hero h = Roster[i];
             bool available = IsHeroAvailable(i);
             bool selected = selection == i;
-            Rect row = new(62, 238 + i * 32, 562, 29);
+            Rect row = new(62, 236 + i * 27, 562, 25);
             Color background = selected ? h.Color : new Color(.10f,.14f,.21f);
             Color foreground = selected ? Ink : available ? Text : Muted;
             if (available)
@@ -2232,6 +2239,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestSpecialistCombat(capture);
             TestCommonSkills();
             TestCombatImpacts(capture);
+            TestCartoonContent();
             TestFeedbackAndPixelFx();
             TestProgression();
             TestMoves();
