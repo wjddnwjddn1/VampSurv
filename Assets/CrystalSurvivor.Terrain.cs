@@ -9,6 +9,7 @@ public sealed partial class CrystalSurvivor
     {
         var random = new System.Random(unchecked((62167 + terrainTheme * 32719 + key.x * 73856093) ^ key.y * 19349663));
         BuildBedrock(chunk, key, random);
+        if (terrainTheme == FloodgateChapter && key == Vector2Int.zero) BuildSpillway(chunk);
         if (terrainTheme == 1) BuildDrainage(chunk);
         if (terrainTheme == 0 || terrainTheme == 3) BuildRailBed(chunk, random);
 
