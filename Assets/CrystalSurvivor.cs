@@ -6,7 +6,7 @@ using Random = UnityEngine.Random;
 public sealed partial class CrystalSurvivor : MonoBehaviour
 {
     [SerializeField] private Shader propShader;
-    [SerializeField] private GameObject[] heroes = new GameObject[5];
+    [SerializeField] private GameObject[] heroes = new GameObject[6];
     [SerializeField] private GameObject[] enemyModels = new GameObject[3];
     [SerializeField] private GameObject[] miteVariants = Array.Empty<GameObject>();
     [SerializeField] private GameObject[] wispVariants = Array.Empty<GameObject>();
@@ -105,6 +105,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         ("심층 탐사 훈장", "최대 체력 +12 · 공격 빈도 +10%", "무한 모드 한 판에서 골렘 3마리 처치")
     };
     private enum Attack { Bolt, Fan, Pulse, Chain, Burst, Pierce, Mine, Resonance }
+    private const int DwarfModel = 5;
     private sealed class Hero
     {
         public readonly string Name, Power, Description;
@@ -130,7 +131,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         new("화로 대장장이", "화염 폭발", "탄환이 닿은 곳에서 범위 폭발", new Color(1f, .45f, .35f), 112, 5.15f, .75f, Attack.Burst, 4),
         new("수정 사수", "관통 사격", "일직선에 있는 적을 최대 네 마리까지 타격", new Color(.40f, .93f, 1f), 94, 5.6f, .79f, Attack.Pierce, 0, 2),
         new("공방 공병", "설치 지뢰", "적이 밟으면 주변까지 폭발", new Color(.98f, .82f, .30f), 126, 5.05f, 1.12f, Attack.Mine, 4, 4),
-        new("균열 감시자", "공명 파동", "표적 주변의 적에게 피해를 주고 둔화", new Color(.85f, .62f, 1f), 118, 5.25f, .94f, Attack.Resonance, 2, 0, true)
+        new("균열 감시자", "공명 파동", "표적 주변의 적에게 피해를 주고 둔화", new Color(.85f, .62f, 1f), 118, 5.25f, .94f, Attack.Resonance, 2, 0, true),
+        new("수정 드워프", "충격파", "가까이 다가온 적 모두를 타격", new Color(.34f, .80f, .94f), 142, 4.7f, .87f, Attack.Pulse, DwarfModel)
     };
 
     private sealed class Enemy
@@ -426,7 +428,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private Transform SpawnHero(Vector3 position, float height)
     {
         Hero hero = Roster[selection];
-        Transform visual = SpawnModel(heroes[hero.SourceModel], position, height, actor, Accent, true);
+        GameObject model = hero.SourceModel < heroes.Length ? heroes[hero.SourceModel] : null;
+        Transform visual = SpawnModel(model, position, height, actor, Accent, true);
+        if (model && hero.SourceModel == DwarfModel)
+            visual.GetChild(0).localRotation = Quaternion.Euler(0f, -90f, 0f);
         if (hero.MapsRequired == 0 && !hero.NeedsDeepMedal) return visual;
 
         var properties = new MaterialPropertyBlock();
@@ -571,6 +576,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         rescueLift = null;
         Remove(relay);
         relay = null;
+        relayIsland = null;
+        ClearSupply();
         foreach (var e in enemies)
         {
             Remove(e.WarningRing);
@@ -711,6 +718,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         RemoveDistantEnemies();
         if (endlessMode) UpdateSurvival();
         UpdateWaves(dt);
+        UpdateSupply(dt);
         UpdateClusters(dt);
         UpdateEliteTraits(dt);
         UpdateWeapons(dt);
@@ -785,8 +793,17 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         relay = MakeCircle(FindObjectiveSpace(SignalLocations[relaysRestored]), new(.27f, .36f, .42f));
         relay.name = $"Relay {relaysRestored + 1}";
         relay.localScale = new Vector3(1.8f, 1f, 1.8f);
-        Shape("Relay post", PrimitiveType.Cylinder, new(0, .62f, 0), new(.48f, .62f, .48f), Ink, relay);
-        relayCore = Shape("Relay beacon", PrimitiveType.Sphere, new(0, 1.35f, 0), Vector3.one * .46f, Iron, relay);
+        relayIsland = null;
+        if (chapter == 4 && riftIslandModel)
+        {
+            relayIsland = SpawnModel(riftIslandModel, Vector3.up * .85f, 1.3f, relay, Sky, false);
+            relayCore = Shape("Rift beacon", PrimitiveType.Sphere, Vector3.up * 1.44f, Vector3.one * .35f, Iron, relayIsland);
+        }
+        else
+        {
+            Shape("Relay post", PrimitiveType.Cylinder, new(0, .62f, 0), new(.48f, .62f, .48f), Ink, relay);
+            relayCore = Shape("Relay beacon", PrimitiveType.Sphere, new(0, 1.35f, 0), Vector3.one * .46f, Iron, relay);
+        }
     }
 
     private bool UpdateRelay(float dt)
@@ -819,6 +836,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         SetProgressRing(relay, progress);
         relayCore.GetComponent<Renderer>().sharedMaterial = Paint(progress > 0f ? Mint : Iron);
         relayCore.localScale = Vector3.one * (.46f + progress * .24f);
+        if (relayIsland)
+            relayIsland.localPosition = Vector3.up * (.85f + Mathf.Sin(elapsed * 2.5f) * .07f - progress * .46f);
     }
 
     private void SetProgressRing(Transform ring, float progress)
@@ -1624,7 +1643,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Hero h = Roster[i];
             bool available = IsHeroAvailable(i);
             bool selected = selection == i;
-            Rect row = new(62, 244 + i * 39, 562, 34);
+            Rect row = new(62, 244 + i * 35, 562, 31);
             Color background = selected ? h.Color : new Color(.10f,.14f,.21f);
             Color foreground = selected ? Ink : available ? Text : Muted;
             if (available)
@@ -1937,9 +1956,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             SelectChapter(4);
             EquipGear(6);
             if (chapter != 0 || equippedGear != 0) throw new Exception("Locked map or gear selection failed");
+            TestDwarfRig(capture);
             for (int i = 0; i < Roster.Length; i++)
             {
-                if (!IsHeroAvailable(i)) continue;
+                if (!IsHeroAvailable(i) || Roster[i].SourceModel == DwarfModel) continue;
                 Select(i);
                 Begin();
                 if (!actorVisual || hp != Roster[i].Health) throw new Exception("Character selection failed");
@@ -2188,6 +2208,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestFxKit();
             TestSurvival();
             TestWorkshopAssets(capture);
+            TestSampleModels(capture);
             Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy projectile flight and impact bounds, enemy warning removal, maps and unlocks");
             Application.Quit(0);
         }
@@ -2198,11 +2219,51 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
     }
 
+    private void TestDwarfRig(bool capture)
+    {
+        int index = Array.FindIndex(Roster, hero => hero.SourceModel == DwarfModel);
+        Select(index);
+        Begin();
+        var skin = actorVisual.GetComponentInChildren<SkinnedMeshRenderer>();
+        if (selection != index || !skin || skin.bones.Length != 17 || !actorMotion ||
+            !actorMotion.IsPlaying("idle") || !actorMotion.GetClip("hurt") || !actorMotion.GetClip("jump"))
+            throw new Exception("Dwarf selection, rig or idle failed");
+
+        weaponTimer = 1f;
+        Tick(.10f, Vector3.right);
+        if (!actorMotion.IsPlaying("run") || actor.position.x <= 0f)
+            throw new Exception("Dwarf run failed");
+        Enemy target = enemies[0];
+        target.Root.position = actor.position + Vector3.right * 1.5f;
+        float enemyHealth = target.Health;
+        Fire(target);
+        if (!actorMotion.IsPlaying("slash") || target.Health >= enemyHealth)
+            throw new Exception("Dwarf attack did not animate and damage the target");
+        Transform arm = Array.Find(skin.bones, bone => bone.name.StartsWith("UpperArm.R", StringComparison.Ordinal));
+        if (!arm) throw new Exception("Dwarf arm bone was missing");
+        actorMotion["slash"].time = .22f;
+        actorMotion["slash"].weight = 1f;
+        actorMotion.Sample();
+        if (Quaternion.Angle(arm.localRotation, Quaternion.identity) < 25f)
+            throw new Exception("Dwarf attack did not move the arm");
+        if (capture)
+        {
+            Vector3 cameraPosition = view.transform.position;
+            float cameraSize = view.orthographicSize;
+            view.transform.position = actor.position + Vector3.up * .85f + CameraOffset.normalized * 8f;
+            view.orthographicSize = 2.6f;
+            SavePreview("CrystalSurvivor-dwarf-attack.png");
+            view.orthographicSize = cameraSize;
+            view.transform.position = cameraPosition;
+        }
+    }
+
     private void TestSpecialistCombat(bool capture)
     {
         EquipGear(0);
         for (int index = 5; index < Roster.Length; index++)
         {
+            if (Roster[index].SourceModel == DwarfModel) continue;
             Select(index);
             Begin();
             if (selection != index || !actorMotion || !actorMotion.IsPlaying("idle") || !actorMotion.GetClip("shoot") ||

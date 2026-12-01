@@ -213,6 +213,7 @@ public sealed partial class CrystalSurvivor
     // Edge markers for bosses and chests that are off screen, so the player knows where to go.
     private void DrawOffscreenMarkers()
     {
+        DrawSupplyMarker();
         int drawn = 0;
         foreach (Enemy enemy in enemies)
             if (enemy.Kind == 2 && drawn < 3 && DrawEdgeMarker(enemy.Root.position, "보스", Warning)) drawn++;

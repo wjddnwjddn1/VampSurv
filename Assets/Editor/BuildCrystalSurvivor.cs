@@ -14,14 +14,14 @@ public static class BuildCrystalSurvivor
     public static void Prepare()
     {
         var names = new[] { "scout", "mage", "warden", "spark", "ember" };
-        foreach (string name in names.Concat(names.Select(name => $"actions-{name}")).Append("golem"))
+        foreach (string name in names.Concat(names.Select(name => $"actions-{name}")).Append("golem").Append("crystal-dwarf"))
             ImportLegacyAnimation(name);
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var game = new GameObject("Crystal Survivor").AddComponent<CrystalSurvivor>();
         var config = new SerializedObject(game);
         config.FindProperty("propShader").objectReferenceValue = Shader.Find("Standard");
-        SetModels(config, "heroes", "scout", "mage", "warden", "spark", "ember");
+        SetModels(config, "heroes", "scout", "mage", "warden", "spark", "ember", "crystal-dwarf");
         SetModels(config, "enemyModels", "mite", "wisp", "golem");
         SetModels(config, "miteVariants", "mite-amber", "mite-ice", "mite-jade");
         SetModels(config, "wispVariants", "wisp-gold", "wisp-red");
@@ -39,6 +39,9 @@ public static class BuildCrystalSurvivor
         config.FindProperty("depositModel").objectReferenceValue = Model("deposit");
         config.FindProperty("lanternModel").objectReferenceValue = Model("lantern");
         config.FindProperty("chestModel").objectReferenceValue = Model("chest");
+        config.FindProperty("supplyFoxModel").objectReferenceValue = Model("low_poly_fox");
+        config.FindProperty("supplyCartModel").objectReferenceValue = Model("offroad_car");
+        config.FindProperty("riftIslandModel").objectReferenceValue = Model("floating_island");
         var props = Directory.Exists("Assets/Models")
             ? Directory.GetFiles("Assets/Models", "scene-*.glb").OrderBy(path => path).Select(Path.GetFileNameWithoutExtension).ToArray()
             : Array.Empty<string>();
