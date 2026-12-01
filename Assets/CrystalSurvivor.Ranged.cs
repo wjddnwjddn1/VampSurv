@@ -13,6 +13,7 @@ public sealed partial class CrystalSurvivor
     private const float EnemyShotSpeed = 6.2f;
     private const float EnemyShotDamage = 8f;
     private const float EnemyShotLife = 3.2f;
+    private const float EnemyShotHitRadius = .55f;
     private const int MaxEnemyShots = 40;
 
     private sealed class EnemyShot { public Transform Root; public Vector3 Direction; public float Life; }
@@ -75,12 +76,13 @@ public sealed partial class CrystalSurvivor
     {
         if (enemyShots.Count >= MaxEnemyShots) return;
         Vector3 origin = enemy.Root.position + direction * (enemy.Size + .1f) + Vector3.up * .55f;
-        Transform root = PooledShape("shot", "Enemy Shot", PrimitiveType.Sphere, origin, Vector3.one * .3f, Coral);
+        Transform root = PooledShape("shot", "Enemy Shot", PrimitiveType.Sphere, origin, new Vector3(.27f, .27f, .48f), Coral);
+        root.rotation = Quaternion.LookRotation(direction);
         SetupShotTrail(root, Coral, false);
         SetShotGlow(root, Coral);
         enemyShots.Add(new EnemyShot { Root = root, Direction = direction, Life = EnemyShotLife });
         PlaySfx(enemyShotSound, .22f, .12f);
-        if (FxReady) FxFlash(origin, Coral, .7f);
+        if (enemy.Kind != 2) FxFlash(origin, Coral, .62f, .07f);
     }
 
     private void MoveEnemyShots(float dt)
@@ -88,22 +90,26 @@ public sealed partial class CrystalSurvivor
         for (int i = enemyShots.Count - 1; i >= 0; i--)
         {
             EnemyShot shot = enemyShots[i];
+            Vector3 from = shot.Root.position;
+            Vector3 travel = shot.Direction * (EnemyShotSpeed * Mathf.Min(dt, shot.Life));
             shot.Life -= dt;
-            shot.Root.position += shot.Direction * EnemyShotSpeed * dt;
-            Vector3 delta = shot.Root.position - actor.position;
-            delta.y = 0f;
-            bool hit = delta.sqrMagnitude < .55f * .55f;
+            Vector3 toward = actor.position - from;
+            toward.y = 0f;
+            float along = Vector3.Dot(toward, shot.Direction);
+            float closest = Mathf.Clamp(along, 0f, travel.magnitude);
+            bool hit = (toward - shot.Direction * closest).sqrMagnitude <= EnemyShotHitRadius * EnemyShotHitRadius;
+            shot.Root.position = from + travel;
             if (!hit && shot.Life > 0f) continue;
             if (hit)
             {
-                Vector3 at = shot.Root.position;
+                Vector3 at = from + shot.Direction * closest;
+                DamagePlayer(EnemyShotDamage);
                 PlayEffect("enemy_hit", at, 1.2f, () =>
                 {
                     if (!FxReady) return;
-                    FxFlash(at, Coral, 1f);
-                    FxEmbers(at, 6, Coral, 3f);
+                    FxFlash(at, Coral, .72f, .065f);
+                    FxEmbers(at, 5, Coral, 2.6f);
                 });
-                DamagePlayer(EnemyShotDamage);
             }
             else if (FxReady) FxSparkle(shot.Root.position, 3, Coral, .3f);
             ReleaseShot(shot.Root);
@@ -196,8 +202,8 @@ public sealed partial class CrystalSurvivor
         if (enemyShots.Count != 1) throw new System.Exception("Shooter did not fire");
         float health = hp;
         hitFlash = 0f;
-        enemyShots[0].Root.position = actor.position + enemyShots[0].Direction * -.1f;
-        MoveEnemyShots(.01f);
+        enemyShots[0].Root.position = actor.position - enemyShots[0].Direction;
+        MoveEnemyShots(.35f);
         if (enemyShots.Count != 0 || hp >= health) throw new System.Exception("Enemy shot did not hit the player");
         shooter.ShotCooldown = .01f;
         MoveEnemies(.05f);

@@ -9,6 +9,7 @@ public sealed partial class CrystalSurvivor
     {
         var random = new System.Random(unchecked((62167 + terrainTheme * 32719 + key.x * 73856093) ^ key.y * 19349663));
         BuildBedrock(chunk, key, random);
+        if (terrainTheme == FloodgateChapter && key == Vector2Int.zero) BuildSpillway(chunk);
         if (terrainTheme == 1) BuildDrainage(chunk);
         if (terrainTheme == 0 || terrainTheme == 3) BuildRailBed(chunk, random);
 
@@ -178,7 +179,7 @@ public sealed partial class CrystalSurvivor
 
     private float PropOverlap(Vector3 point, float radius)
     {
-        float overlap = 0f;
+        float overlap = supplyCart ? OverlapWith(supplyCartBounds, point, radius) : 0f;
         Vector2Int key = ChunkAt(point);
         for (int z = -1; z <= 1; z++)
         for (int x = -1; x <= 1; x++)
@@ -186,13 +187,16 @@ public sealed partial class CrystalSurvivor
             if (!terrain.TryGetValue(key + new Vector2Int(x, z), out Transform chunk) ||
                 !propObstacles.TryGetValue(chunk, out var shapes)) continue;
             foreach (Bounds shape in shapes)
-            {
-                float px = shape.extents.x + radius - Mathf.Abs(shape.center.x - point.x);
-                float pz = shape.extents.z + radius - Mathf.Abs(shape.center.z - point.z);
-                if (px > 0f && pz > 0f) overlap = Mathf.Max(overlap, Mathf.Min(px, pz));
-            }
+                overlap = Mathf.Max(overlap, OverlapWith(shape, point, radius));
         }
         return overlap;
+    }
+
+    private static float OverlapWith(Bounds shape, Vector3 point, float radius)
+    {
+        float px = shape.extents.x + radius - Mathf.Abs(shape.center.x - point.x);
+        float pz = shape.extents.z + radius - Mathf.Abs(shape.center.z - point.z);
+        return Mathf.Max(0f, Mathf.Min(px, pz));
     }
 
     private Vector3 MoveAroundProps(Vector3 position, Vector3 movement, float radius)

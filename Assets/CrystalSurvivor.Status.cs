@@ -109,15 +109,44 @@ public sealed partial class CrystalSurvivor
         int tint = shockBlink ? 3 : enemy.BurnTime > 0f ? 2 : enemy.SlowTime > 0f ? 1 : enemy.Treasure ? 4 : 0;
         if (tint == enemy.StatusTint) return;
         enemy.StatusTint = tint;
+        ApplyEnemyBodyTint(enemy);
+    }
+
+    private void ApplyEnemyBodyTint(Enemy enemy)
+    {
         EnsureRenderers(enemy);
-        if (tint != 0)
+        Color tint = enemy.StatusTint switch
         {
-            statusBlock ??= new MaterialPropertyBlock();
-            statusBlock.Clear();
-            statusBlock.SetColor("_Color", tint == 4 ? new Color(1.6f, 1.25f, .45f) : tint == 3 ? new Color(1.6f, 1.6f, 1.2f) : tint == 2 ? new Color(.42f, .3f, .26f) : new Color(.48f, .7f, .92f));
+            4 => new(1.45f, 1.2f, .55f),
+            3 => new(1.12f, 1.08f, .84f),
+            2 => new(.59f, .44f, .37f),
+            1 => new(.66f, .81f, 1f),
+            _ => Color.white
+        };
+        bool flashing = enemy.Flash > 0f;
+        statusBlock ??= new MaterialPropertyBlock();
+        for (int i = 0; i < enemy.Renderers.Length; i++)
+        {
+            Renderer renderer = enemy.Renderers[i];
+            if (!renderer) continue;
+            for (int j = 0; j < enemy.Materials[i].Length; j++)
+            {
+                var material = enemy.Materials[i][j];
+                if (!material) continue;
+                if (!flashing && enemy.StatusTint == 0)
+                {
+                    renderer.SetPropertyBlock(null, j);
+                    continue;
+                }
+                string property = material.HasProperty("_BaseColor") ? "_BaseColor" : "_Color";
+                if (!material.HasProperty(property)) continue;
+                Color body = material.GetColor(property) * tint;
+                if (flashing) body = Color.Lerp(body, Color.white, .23f);
+                statusBlock.Clear();
+                statusBlock.SetColor(property, body);
+                renderer.SetPropertyBlock(statusBlock, j);
+            }
         }
-        foreach (Renderer renderer in enemy.Renderers)
-            if (renderer) renderer.SetPropertyBlock(tint == 0 ? null : statusBlock);
     }
 
     private void TestStatuses()

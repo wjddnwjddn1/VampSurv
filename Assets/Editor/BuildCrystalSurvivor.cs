@@ -20,14 +20,14 @@ public static class BuildCrystalSurvivor
         var toon = names.Select(name => $"toon-{name}").ToArray();
         var cartoon = toon.Concat(new[] { "toon-hunter", "toon-druid", "toon-mushroom", "toon-lizard", "toon-ghost-miner" }).ToArray();
         var heroModels = names.Select(name => Model($"toon-{name}") != null ? $"toon-{name}" : name).ToArray();
-        foreach (string name in names.Concat(names.Select(name => $"actions-{name}")).Append("golem").Concat(carbon).Concat(cartoon))
+        foreach (string name in names.Concat(names.Select(name => $"actions-{name}")).Append("golem").Append("crystal-dwarf").Concat(carbon).Concat(cartoon))
             ImportLegacyAnimation(name);
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var game = new GameObject("Crystal Survivor").AddComponent<CrystalSurvivor>();
         var config = new SerializedObject(game);
         config.FindProperty("propShader").objectReferenceValue = Shader.Find("Standard");
-        SetModels(config, "heroes", heroModels.Concat(new[] { "miner-hero", "dwarf-engineer", "toon-hunter", "toon-druid" }).ToArray());
+        SetModels(config, "heroes", heroModels.Concat(new[] { "miner-hero", "dwarf-engineer", "toon-hunter", "toon-druid", "crystal-dwarf" }).ToArray());
         SetModels(config, "enemyModels", "mite", "wisp", "golem");
         SetModels(config, "miteVariants", "mite-amber", "mite-ice", "mite-jade", "crystal-beetle",
             "crystal-golem", "crystal-spider", "crystal-boar", "toon-mushroom", "toon-lizard");
@@ -48,6 +48,9 @@ public static class BuildCrystalSurvivor
         config.FindProperty("depositModel").objectReferenceValue = Model("deposit");
         config.FindProperty("lanternModel").objectReferenceValue = Model("lantern");
         config.FindProperty("chestModel").objectReferenceValue = Model("chest");
+        config.FindProperty("supplyFoxModel").objectReferenceValue = Model("low_poly_fox");
+        config.FindProperty("supplyCartModel").objectReferenceValue = Model("offroad_car");
+        config.FindProperty("riftIslandModel").objectReferenceValue = Model("floating_island");
         var props = Directory.Exists("Assets/Models")
             ? Directory.GetFiles("Assets/Models", "scene-*.glb").OrderBy(path => path).Select(Path.GetFileNameWithoutExtension).ToArray()
             : Array.Empty<string>();

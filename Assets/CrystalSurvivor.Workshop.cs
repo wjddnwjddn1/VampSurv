@@ -4,6 +4,8 @@ public sealed partial class CrystalSurvivor
 {
     private const int RammerKind = 3;
     private const int SentinelKind = 4;
+    private const float ChargeSpeed = 9.5f, ChargeDuration = .43f, ChargeRadius = 1.04f, ChargeWindup = .58f;
+    private const float SentinelRadius = 1.65f, SentinelWindup = .82f;
     private static readonly Color Copper = new(.69f, .34f, .19f);
     private static readonly Color Iron = new(.23f, .29f, .36f);
     private static readonly Color RelayBlue = new(.37f, .78f, .94f);
@@ -125,12 +127,12 @@ public sealed partial class CrystalSurvivor
             float step = Mathf.Min(dt, enemy.DashRemaining);
             enemy.DashRemaining -= step;
             Vector3 from = enemy.Root.position;
-            Vector3 movement = enemy.DashDirection * (9.5f * step);
-            enemy.Root.position = MoveAroundProps(from, movement, enemy.Size * .68f);
-            if ((enemy.Root.position - from - movement).sqrMagnitude > .04f) enemy.DashRemaining = 0f;
+            Vector3 movement = enemy.DashDirection * (ChargeSpeed * step);
+            enemy.Root.position = MoveAlongChargeLane(from, movement, enemy.Size * .68f);
+            if ((enemy.Root.position - from - movement).sqrMagnitude > .0001f) enemy.DashRemaining = 0f;
             movement = enemy.Root.position - from;
             float along = Mathf.Clamp01(Vector3.Dot(actor.position - from, movement) / Mathf.Max(.001f, movement.sqrMagnitude));
-            if ((actor.position - (from + movement * along)).sqrMagnitude < 1.08f && enemy.AttackCooldown <= 0f)
+            if ((actor.position - (from + movement * along)).sqrMagnitude < ChargeRadius * ChargeRadius && enemy.AttackCooldown <= 0f)
             {
                 enemy.AttackCooldown = .62f;
                 DamagePlayer(17f);
@@ -141,40 +143,65 @@ public sealed partial class CrystalSurvivor
         {
             enemy.Windup -= dt;
             if (!rammer && pull.sqrMagnitude > .005f) enemy.Root.rotation = Quaternion.LookRotation(pull);
-            if (enemy.Windup > 0f) return true;
+            if (enemy.Windup > 0f)
+            {
+                float progress = 1f - enemy.Windup / (rammer ? ChargeWindup : SentinelWindup);
+                UpdateWarning(enemy.WarningRing, progress, rammer);
+                if (!rammer) UpdateSentinelFall(enemy.WarningRing.GetChild(0), progress);
+                return true;
+            }
             Remove(enemy.WarningRing);
             enemy.WarningRing = null;
             if (rammer)
             {
-                enemy.DashRemaining = .43f;
+                enemy.DashRemaining = ChargeDuration;
                 enemy.AttackCooldown = 0;
+                Vector3 start = enemy.Root.position;
+                Vector3 direction = enemy.DashDirection;
+                PlayEffect("ram_charge", start, 2f, () =>
+                {
+                    FxDust(start, .55f, 7, new Color(.59f, .46f, .35f));
+                    FxLater(.12f, () => FxDust(start + direction * 1.2f, .46f, 5, Copper));
+                });
                 return true;
             }
-            Beam(enemy.Root.position, enemy.SlamTarget, RelayBlue);
-            Ring(enemy.SlamTarget, 1.65f, RelayBlue);
-            if ((actor.position - enemy.SlamTarget).sqrMagnitude <= 1.65f * 1.65f) DamagePlayer(14f);
+            Vector3 target = enemy.SlamTarget;
+            PlayEffect("sentinel_strike", target, SentinelRadius * 2f, () =>
+            {
+                FxShockwave(target, SentinelRadius, RelayBlue, .24f, .16f);
+                FxDust(target, SentinelRadius * .52f, 8, Sky);
+                FxEmbers(target, 7, RelayBlue, 2.7f);
+                FxFlash(target, RelayBlue, 1.15f, .07f);
+            });
+            PlaySfx(boomSound, .36f, .22f);
+            Vector3 displacement = actor.position - target;
+            displacement.y = 0f;
+            if (displacement.sqrMagnitude <= SentinelRadius * SentinelRadius) DamagePlayer(14f);
             return true;
         }
         float attackRange = rammer ? 4.9f : 8.6f;
         if (enemy.SlamCooldown <= 0f && pull.sqrMagnitude <= attackRange * attackRange)
         {
             enemy.SlamCooldown = rammer ? 3.7f : 4.3f;
-            enemy.Windup = rammer ? .58f : .82f;
-            enemy.SlamTarget = actor.position;
+            enemy.Windup = rammer ? ChargeWindup : SentinelWindup;
             if (rammer)
             {
                 enemy.DashDirection = pull.sqrMagnitude > .001f ? pull.normalized : enemy.Root.forward;
                 enemy.Root.rotation = Quaternion.LookRotation(enemy.DashDirection);
-                enemy.WarningRing = Shape("Charge lane", PrimitiveType.Cube,
-                    enemy.Root.position + enemy.DashDirection * 2.05f + Vector3.up * .035f,
-                    new(1.04f, .035f, 4.15f), Warning, null);
-                enemy.WarningRing.rotation = enemy.Root.rotation;
+                enemy.WarningRing = CreateChargeWarning(enemy.Root.position, enemy.Root.rotation);
                 Sound(ramWarningSound);
             }
             else
             {
-                enemy.WarningRing = MakeCircle(enemy.SlamTarget, Warning);
-                enemy.WarningRing.localScale = new Vector3(1.65f, 1f, 1.65f);
+                enemy.SlamTarget = new Vector3(actor.position.x, 0f, actor.position.z);
+                enemy.WarningRing = CreateTargetWarning(enemy.SlamTarget, SentinelRadius, true);
+                const float diameter = .40f;
+                Transform shot = Shape("Falling charge", PrimitiveType.Sphere, Vector3.up * 4.4f,
+                    new Vector3(diameter / SentinelRadius, .63f, diameter / SentinelRadius), RelayBlue, enemy.WarningRing);
+                shot.SetAsFirstSibling();
+                shot.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                SetShotGlow(shot, RelayBlue);
+                shot.gameObject.SetActive(false);
                 Sound(sentinelWarningSound);
             }
             return true;
@@ -184,6 +211,112 @@ public sealed partial class CrystalSurvivor
         if (holding && pull.sqrMagnitude > .005f)
             enemy.Root.rotation = Quaternion.Slerp(enemy.Root.rotation, Quaternion.LookRotation(pull), Mathf.Min(1f, dt * 10f));
         return holding;
+    }
+
+    private Vector3 MoveAlongChargeLane(Vector3 position, Vector3 movement, float radius)
+    {
+        int steps = Mathf.Max(1, Mathf.CeilToInt(movement.magnitude / .16f));
+        Vector3 stride = movement / steps;
+        for (int i = 0; i < steps; i++)
+        {
+            float current = PropOverlap(position, radius);
+            float next = PropOverlap(position + stride, radius);
+            if (next > current) break;
+            position += stride;
+        }
+        return position;
+    }
+
+    private Transform CreateChargeWarning(Vector3 position, Quaternion facing)
+    {
+        var root = new GameObject("Charge warning").transform;
+        root.SetPositionAndRotation(position, facing);
+        float reach = ChargeSpeed * ChargeDuration;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            WarningStroke(root, new(side * ChargeRadius, .08f, 0), new(side * ChargeRadius, .08f, reach), .09f, Warning);
+            for (int i = 0; i < 7; i++)
+            {
+                float start = Mathf.PI * (i / 7f - .5f);
+                float end = Mathf.PI * ((i + 1) / 7f - .5f);
+                float z = side < 0 ? 0f : reach;
+                WarningStroke(root,
+                    new(Mathf.Sin(start) * ChargeRadius, .08f, z + side * Mathf.Cos(start) * ChargeRadius),
+                    new(Mathf.Sin(end) * ChargeRadius, .08f, z + side * Mathf.Cos(end) * ChargeRadius), .09f, Warning);
+            }
+        }
+        var marker = new GameObject("Warning progress").transform;
+        marker.SetParent(root, false);
+        WarningStroke(marker, new(-.49f, .085f, 0), new(0f, .085f, .35f), .12f, Gold);
+        WarningStroke(marker, new(.49f, .085f, 0), new(0f, .085f, .35f), .12f, Gold);
+        return root;
+    }
+
+    private Material warningFillMaterial;
+
+    private Transform CreateTargetWarning(Vector3 position, float radius, bool sentinel)
+    {
+        Transform root = MakeCircle(position, Warning);
+        root.name = sentinel ? "Sentinel reticle" : "Golem slam warning";
+        root.localScale = new Vector3(radius, 1f, radius);
+        if (softAlpha)
+        {
+            if (!warningFillMaterial)
+            {
+                warningFillMaterial = new Material(softAlpha) { mainTexture = Texture2D.whiteTexture };
+                warningFillMaterial.SetFloat("_UseVertexTint", 0f);
+                warningFillMaterial.SetColor("_Color", new Color(Warning.r, Warning.g * .7f, Warning.b * .7f, .10f));
+            }
+            Transform fill = Shape("Impact area", PrimitiveType.Cylinder, Vector3.up * .024f,
+                new Vector3(2f, .004f, 2f), Warning, root);
+            Renderer renderer = fill.GetComponent<Renderer>();
+            renderer.sharedMaterial = warningFillMaterial;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        var marker = new GameObject("Warning progress").transform;
+        marker.SetParent(root, false);
+        if (!sentinel)
+        {
+            Transform innerRing = MakeCircle(Vector3.zero, Coral);
+            innerRing.SetParent(marker, false);
+            innerRing.localPosition = Vector3.up * .025f;
+            return root;
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            Vector3 side = Quaternion.Euler(0f, i * 90f, 0f) * Vector3.forward;
+            WarningStroke(marker, side * .29f + Vector3.up * .07f, side * .75f + Vector3.up * .07f,
+                .055f, Gold);
+        }
+        UpdateWarning(root, 0f, false);
+        return root;
+    }
+
+    private void UpdateSentinelFall(Transform shot, float progress)
+    {
+        const float castPortion = .21f;
+        if (progress < castPortion) return;
+        float fall = Mathf.InverseLerp(castPortion, 1f, progress);
+        shot.localPosition = Vector3.up * Mathf.Lerp(4.4f, .18f, fall * fall);
+        if (shot.gameObject.activeSelf) return;
+        shot.gameObject.SetActive(true);
+        SetupShotTrail(shot, RelayBlue, true);
+    }
+
+    private void WarningStroke(Transform parent, Vector3 from, Vector3 to, float width, Color color)
+    {
+        Vector3 delta = to - from;
+        Transform line = Shape("Warning stroke", PrimitiveType.Cube, (from + to) * .5f,
+            new(width, .025f, delta.magnitude + .04f), color, parent);
+        line.localRotation = Quaternion.LookRotation(delta);
+    }
+
+    private static void UpdateWarning(Transform root, float progress, bool charge)
+    {
+        if (!root) return;
+        Transform marker = root.GetChild(root.childCount - 1);
+        if (charge) marker.localPosition = Vector3.forward * (ChargeSpeed * ChargeDuration - .35f) * progress;
+        else marker.localScale = new Vector3(Mathf.Lerp(1.18f, .44f, progress), 1f, Mathf.Lerp(1.18f, .44f, progress));
     }
 
     private void TestWorkshopAssets(bool capture)
@@ -217,7 +350,12 @@ public sealed partial class CrystalSurvivor
         UpdateWorkshopEnemy(rammer, origin - rammer.Root.position, .01f);
         if (!rammer.WarningRing || rammer.Windup <= 0f) throw new System.Exception("Rammer warning failed");
         if (capture) SavePreview("CrystalSurvivor-workshop-assets.png");
-        actor.position = origin + Vector3.right * 2.5f;
+        Vector3 lockedOrigin = rammer.Root.position;
+        rammer.Knock = Vector3.right;
+        UpdateEnemyFeedback(rammer, .1f);
+        if (rammer.Root.position != lockedOrigin)
+            throw new System.Exception("Rammer moved sideways during the charge warning");
+        actor.position = origin + Vector3.right * (ChargeRadius + .08f);
         float health = hp;
         UpdateWorkshopEnemy(rammer, actor.position - rammer.Root.position, .61f);
         UpdateWorkshopEnemy(rammer, actor.position - rammer.Root.position, .43f);
@@ -229,11 +367,34 @@ public sealed partial class CrystalSurvivor
         sentinel.SlamCooldown = 0f;
         UpdateWorkshopEnemy(sentinel, actor.position - sentinel.Root.position, .01f);
         if (!sentinel.WarningRing || sentinel.Windup <= 0f) throw new System.Exception("Sentinel warning failed");
-        UpdateWorkshopEnemy(sentinel, actor.position - sentinel.Root.position, .85f);
-        if (hp != health - 14f || sentinel.WarningRing) throw new System.Exception("Sentinel attack failed");
+        Transform warning = sentinel.WarningRing;
+        Transform reticle = sentinel.WarningRing.Find("Warning progress");
+        Transform fallingShot = warning.Find("Falling charge");
+        if (!fallingShot || fallingShot.gameObject.activeSelf || warning.localScale.x != SentinelRadius)
+            throw new System.Exception("Sentinel attack did not show its full impact radius before the projectile appeared");
+        Vector3 impactCenter = warning.position;
+        float startScale = reticle.localScale.x;
+        UpdateWorkshopEnemy(sentinel, actor.position - sentinel.Root.position, .25f);
+        float high = fallingShot.position.y;
+        if (reticle.localScale.x >= startScale || !fallingShot.gameObject.activeInHierarchy)
+            throw new System.Exception("Sentinel reticle did not contract while the projectile fell");
+        actor.position = impactCenter + Vector3.right * (SentinelRadius + .08f);
+        UpdateWorkshopEnemy(sentinel, actor.position - sentinel.Root.position, .40f);
+        if (warning.position != impactCenter || fallingShot.position.y >= high || hp != health)
+            throw new System.Exception("The landing area moved, or the projectile did not descend before dealing damage");
+        if (capture) SavePreview("CrystalSurvivor-enemy-drop-warning.png");
+        UpdateWorkshopEnemy(sentinel, actor.position - sentinel.Root.position, .18f);
+        if (hp != health || sentinel.WarningRing || fallingShot.gameObject.activeInHierarchy)
+            throw new System.Exception("The sentinel hit outside the marked area or left a projectile after impact");
+
         sentinel.SlamCooldown = 0f;
         UpdateWorkshopEnemy(sentinel, actor.position - sentinel.Root.position, .01f);
-        Transform warning = sentinel.WarningRing;
+        actor.position = sentinel.SlamTarget - Vector3.right * (SentinelRadius - .08f);
+        UpdateWorkshopEnemy(sentinel, actor.position - sentinel.Root.position, .83f);
+        if (hp != health - 14f || sentinel.WarningRing) throw new System.Exception("The sentinel missed inside the marked area");
+        sentinel.SlamCooldown = 0f;
+        UpdateWorkshopEnemy(sentinel, actor.position - sentinel.Root.position, .01f);
+        warning = sentinel.WarningRing;
         if (!warning || !warning.gameObject.activeSelf)
             throw new System.Exception("Warning was missing before the enemy died");
         Hurt(sentinel, 1000f);

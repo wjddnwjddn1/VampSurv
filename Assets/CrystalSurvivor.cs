@@ -6,7 +6,7 @@ using Random = UnityEngine.Random;
 public sealed partial class CrystalSurvivor : MonoBehaviour
 {
     [SerializeField] private Shader propShader;
-    [SerializeField] private GameObject[] heroes = new GameObject[5];
+    [SerializeField] private GameObject[] heroes = new GameObject[6];
     [SerializeField] private GameObject[] enemyModels = new GameObject[3];
     [SerializeField] private GameObject[] miteVariants = Array.Empty<GameObject>();
     [SerializeField] private GameObject[] wispVariants = Array.Empty<GameObject>();
@@ -33,6 +33,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private const float SealHoldTime = 45f;
     private const int WorkshopKillGoal = 14;
     private const int DeepBossGoal = 3;
+    private const int RiftChapter = 4;
+    private const int FloodgateChapter = 5;
     private const float RelayHoldTime = 2.5f;
     private static readonly Vector3[] RelayLocations = { new(-7.5f, 0f, 6.5f), new(8f, 0f, 8f) };
     private static readonly Vector3[] RiftLocations = { new(-8f, 0f, 7f), new(7f, 0f, 9f), new(8f, 0f, -6.5f) };
@@ -83,7 +85,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             "세 균열의 진동이 겹치고 있습니다. 하나씩 안정화하면 근원을 봉쇄할 수 있습니다.",
             "세 표시 안에서 잠시 버티고, 깨어나는 수호 골렘 두 마리를 차례로 쓰러뜨리세요.",
             "세 균열이 모두 닫혔습니다. 지상에선 이제 누구나 구조 무전을 들을 수 있습니다.",
-            "관제소가 심층 탐사를 승인했습니다. 더 깊은 구역은 장기 생존 임무로 남았습니다.", new(.145f, .255f, .185f))
+            "관제소가 심층 탐사를 승인했습니다. 저수 터널에서 비상 배수 신호가 올라옵니다.", new(.145f, .255f, .185f)),
+        new("저수 터널", "역류하는 수문",
+            "균열이 닫힌 뒤에도 저수 터널의 두 수문이 고장 나 물이 역류하고 있습니다.",
+            "붉은 구간을 피해 두 수문을 닫고, 터널을 지키는 골렘을 쓰러뜨리세요.",
+            "두 수문이 닫히고 비상 배수로가 열렸습니다.",
+            "마지막 점검을 마쳤습니다. 관제소가 터널을 안전 구역으로 전환했습니다.", new(.14f, .24f, .32f))
     };
     private static readonly int[][] ThemeProps =
     {
@@ -92,6 +99,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         new[] { 10, 11, 12, 13, 17, 18, 23, 24, 25, 29, 30, 33 },
         new[] { 1, 4, 5, 6, 7, 14, 15, 21, 22, 25, 28, 29, 31, 32, 34 },
         new[] { 8, 11, 12, 13, 18, 22, 23, 24, 25, 27, 29, 30, 32, 33 },
+        new[] { 6, 8, 9, 16, 20, 23, 26, 27, 30, 31, 33 },
         new[] { 8, 10, 11, 12, 13, 19, 23, 24, 25, 29, 30, 33, 34 }
     };
     private static readonly (string Name, string Bonus, string Requirement)[] Gear =
@@ -105,6 +113,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         ("심층 탐사 훈장", "최대 체력 +12 · 공격 빈도 +10%", "무한 모드 한 판에서 골렘 3마리 처치")
     };
     private enum Attack { Bolt, Fan, Pulse, Chain, Burst, Pierce, Mine, Resonance, Whip, Orbit }
+    private const int DwarfModel = 9;
     private sealed class Hero
     {
         public readonly string Name, Power, Description;
@@ -134,7 +143,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         new("꼬마 광부", "충격파", "곡괭이를 휘둘러 가까운 적 모두를 타격", new Color(1f, .78f, .36f), 124, 5.2f, .84f, Attack.Pulse, 5),
         new("드워프 기술자", "연쇄 번개", "수정 배낭의 전류를 최대 세 마리에게 전달", new Color(.55f, .85f, 1f), 132, 4.9f, .76f, Attack.Chain, 6),
         new("동굴 사냥꾼", "수정 채찍", "앞쪽의 적을 넓게 휩쓸어 밀어냄", new Color(1f, .55f, .62f), 118, 5.35f, .95f, Attack.Whip, 7),
-        new("수정 드루이드", "궤도 수정", "주위를 도는 수정이 닿는 적을 계속 타격", new Color(.50f, 1f, .70f), 104, 5.2f, 4.4f, Attack.Orbit, 8, 1)
+        new("수정 드루이드", "궤도 수정", "주위를 도는 수정이 닿는 적을 계속 타격", new Color(.50f, 1f, .70f), 104, 5.2f, 4.4f, Attack.Orbit, 8, 1),
+        new("수정 드워프", "충격파", "가까이 다가온 적 모두를 타격", new Color(.34f, .80f, .94f), 142, 4.7f, .87f, Attack.Pulse, DwarfModel)
     };
 
     private sealed class Enemy
@@ -210,11 +220,14 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private Font uiFont;
     private bool audioEnabled = true;
     private Color Accent => Roster[selection].Color;
-    private bool EndlessUnlocked => legacyEndless || clearedChapters == Chapters.Length;
+    private bool EndlessUnlocked => legacyEndless || clearedChapters > RiftChapter;
     private Chapter CurrentChapter => Chapters[chapter];
-    private Vector3[] SignalLocations => chapter == 0 ? RescuePowerLocation : chapter == 1 ? RelayLocations : RiftLocations;
-    private float SignalHoldTime => chapter == 0 ? 3.5f : RelayHoldTime;
-    private int GuardianGoal => chapter == Chapters.Length - 1 ? 2 : 1;
+    private Vector3[] SignalLocations => chapter switch
+    {
+        0 => RescuePowerLocation, 1 => RelayLocations, FloodgateChapter => FloodgateLocations, _ => RiftLocations
+    };
+    private float SignalHoldTime => chapter == 0 || chapter == FloodgateChapter ? 3.5f : RelayHoldTime;
+    private int GuardianGoal => chapter == RiftChapter ? 2 : 1;
 
     private void Awake()
     {
@@ -443,8 +456,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private Transform SpawnHero(Vector3 position, float height)
     {
         Hero hero = Roster[selection];
-        Transform visual = SpawnModel(hero.SourceModel < heroes.Length ? heroes[hero.SourceModel] : null,
-            position, height, actor, Accent, true);
+        GameObject model = hero.SourceModel < heroes.Length ? heroes[hero.SourceModel] : null;
+        Transform visual = SpawnModel(model, position, height, actor, Accent, true);
+        if (model && hero.SourceModel == DwarfModel)
+            visual.GetChild(0).localRotation = Quaternion.Euler(0f, -90f, 0f);
         AddBlobShadow(visual, height);
         if (hero.MapsRequired == 0 && !hero.NeedsDeepMedal || hero.SourceModel >= 7) return visual;
 
@@ -577,7 +592,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         ResetHazards();
         ResetStage();
         ResetTreasure();
-        if (!endlessMode && (chapter == 1 || chapter == 4)) PlaceRelay();
+        if (!endlessMode && (chapter is 1 or RiftChapter or FloodgateChapter)) PlaceRelay();
         phase = Phase.Playing;
         SpawnEnemy(0, new(3.5f, 0, 2.3f));
         SpawnEnemy(0, new(-4.5f, 0, 3f));
@@ -603,6 +618,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         rescueLift = null;
         Remove(relay);
         relay = null;
+        relayIsland = null;
+        ClearSupply();
+        ClearFloodgate();
         foreach (var e in enemies)
         {
             Remove(e.WarningRing);
@@ -697,7 +715,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase == Phase.RescueComplete)
         {
             if (Input.GetKeyDown(KeyCode.Return)) NextAfterEnding();
-            if (chapter == Chapters.Length - 1 && Input.GetKeyDown(KeyCode.E)) Begin(true);
+            if (chapter >= RiftChapter && Input.GetKeyDown(KeyCode.E)) Begin(true);
             if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) ShowMenu();
             return;
         }
@@ -755,9 +773,15 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         BlinkPlayer();
         FollowPlayer(dt);
         if (!endlessMode && AdvanceRescue(dt)) return;
+        if (!endlessMode && chapter == FloodgateChapter)
+        {
+            UpdateFloodgate();
+            if (phase != Phase.Playing) return;
+        }
         RemoveDistantEnemies();
         if (endlessMode) UpdateSurvival();
         UpdateWaves(dt);
+        UpdateSupply(dt);
         UpdateClusters(dt);
         UpdateHazards(dt);
         UpdateStage(dt);
@@ -785,7 +809,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             bool ready = chapter switch
             {
                 0 => ChargeRescueGenerator(dt),
-                1 or 4 => UpdateRelay(dt),
+                1 or RiftChapter or FloodgateChapter => UpdateRelay(dt),
                 2 => elapsed >= SealHoldTime,
                 _ => kills >= WorkshopKillGoal
             };
@@ -839,8 +863,22 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         relay = MakeCircle(FindObjectiveSpace(SignalLocations[relaysRestored]), new(.27f, .36f, .42f));
         relay.name = $"Relay {relaysRestored + 1}";
         relay.localScale = new Vector3(1.8f, 1f, 1.8f);
-        Shape("Relay post", PrimitiveType.Cylinder, new(0, .62f, 0), new(.48f, .62f, .48f), Ink, relay);
-        relayCore = Shape("Relay beacon", PrimitiveType.Sphere, new(0, 1.35f, 0), Vector3.one * .46f, Iron, relay);
+        relayIsland = null;
+        if (chapter == RiftChapter && riftIslandModel)
+        {
+            relayIsland = SpawnModel(riftIslandModel, Vector3.up * .85f, 1.3f, relay, Sky, false);
+            relayCore = Shape("Rift beacon", PrimitiveType.Sphere, Vector3.up * 1.44f, Vector3.one * .35f, Iron, relayIsland);
+        }
+        else if (chapter == FloodgateChapter)
+        {
+            Shape("Floodgate stand", PrimitiveType.Cylinder, new(0, .31f, 0), new(.41f, .31f, .41f), Iron, relay);
+            relayCore = Shape("Floodgate valve", PrimitiveType.Cylinder, new(0, .78f, 0), new(.66f, .11f, .66f), Gold, relay);
+        }
+        else
+        {
+            Shape("Relay post", PrimitiveType.Cylinder, new(0, .62f, 0), new(.48f, .62f, .48f), Ink, relay);
+            relayCore = Shape("Relay beacon", PrimitiveType.Sphere, new(0, 1.35f, 0), Vector3.one * .46f, Iron, relay);
+        }
     }
 
     private bool UpdateRelay(float dt)
@@ -872,7 +910,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         progress = Mathf.Clamp01(progress);
         SetProgressRing(relay, progress);
         relayCore.GetComponent<Renderer>().sharedMaterial = Paint(progress > 0f ? Mint : Iron);
-        relayCore.localScale = Vector3.one * (.46f + progress * .24f);
+        if (chapter == FloodgateChapter)
+            relayCore.localScale = new Vector3(.66f + progress * .12f, .11f, .66f + progress * .12f);
+        else
+            relayCore.localScale = Vector3.one * (.46f + progress * .24f);
+        if (relayIsland)
+            relayIsland.localPosition = Vector3.up * (.85f + Mathf.Sin(elapsed * 2.5f) * .07f - progress * .46f);
     }
 
     private void SetProgressRing(Transform ring, float progress)
@@ -1155,7 +1198,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                     PlayEffect("explosion", position, blast * AreaScale * 2f, () =>
                     {
                         SpawnImpact(position, ImpactStyle.Ember, blast * AreaScale);
-                        FxFlash(position, shot.Color, blast * AreaScale * 1.2f, .1f);
+                        FxFlash(position, shot.Color, blast * AreaScale * .70f, .075f);
                         FxShockwave(position, blast * AreaScale, shot.Color, .28f, .3f);
                         FxLater(.06f, () => FxSmoke(position, 4, new Color(.3f, .3f, .25f), blast * .5f));
                     });
@@ -1291,32 +1334,36 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private bool UpdateBossSlam(Enemy enemy, Vector3 pull, float dt)
     {
+        const float radius = 2.35f, windup = .83f;
         enemy.SlamCooldown -= dt;
         if (enemy.Windup > 0)
         {
             enemy.Windup -= dt;
-            if (enemy.Windup > 0) return true;
+            if (enemy.Windup > 0)
+            {
+                UpdateWarning(enemy.WarningRing, 1f - enemy.Windup / windup, false);
+                return true;
+            }
             Remove(enemy.WarningRing);
             enemy.WarningRing = null;
             Vector3 slam = enemy.SlamTarget;
-            PlayEffect("slam", slam, 4.7f, () =>
+            PlayEffect("slam", slam, radius * 2f, () =>
             {
-                if (FxReady) FxSlam(slam, 2.35f, Warning);
-                else Ring(slam, 2.35f, Warning);
+                if (FxReady) FxSlam(slam, radius, Warning);
+                else Ring(slam, radius, Warning);
             });
             Shake(.18f, .16f);
-            if ((actor.position - enemy.SlamTarget).sqrMagnitude < 2.35f * 2.35f)
+            if ((actor.position - enemy.SlamTarget).sqrMagnitude < radius * radius)
                 DamagePlayer(29f);
             return true;
         }
         if (enemy.SlamCooldown > 0 || pull.sqrMagnitude > 7f * 7f) return false;
         enemy.SlamCooldown = 4.3f;
-        enemy.Windup = .83f;
+        enemy.Windup = windup;
         enemy.SlamTarget = actor.position;
         if (pull.sqrMagnitude > .005f) enemy.Root.rotation = Quaternion.LookRotation(pull);
-        enemy.WarningRing = MakeCircle(enemy.SlamTarget, Warning);
+        enemy.WarningRing = CreateTargetWarning(enemy.SlamTarget, radius, false);
         Sound(bossWarningSound);
-        enemy.WarningRing.localScale = new Vector3(2.35f, 1, 2.35f);
         PlayAction(enemy.Motion, "slash", .9f, 1.75f);
         return true;
     }
@@ -1687,7 +1734,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Fill(new(690,0,1,720), new(.31f,.47f,.50f,.55f));
         Label(new(62,53,575,35), "CRYSTAL SURVIVOR", 24, Mint, true);
         Label(new(58,85,590,104), "수정 광산", 78, Text, true);
-        Label(new(62,196,606,32), "광산의 다섯 구역을 차례로 조사하세요.", 22, Muted);
+        Label(new(62,196,606,32), "광산의 각 구역을 차례로 조사하세요.", 22, Muted);
         for (int i = 0; i < Roster.Length; i++)
         {
             Hero h = Roster[i];
@@ -1731,7 +1778,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         for (int i = 0; i < Chapters.Length; i++)
         {
             bool available = IsChapterAvailable(i);
-            Rect row = new(766, 495 + i * 36, 436, 32);
+            Rect row = new(766, 495 + i * 30, 436, 27);
             var background = i == chapter ? new Color(.18f,.33f,.35f) : new Color(.11f,.16f,.23f);
             if (available)
             {
@@ -1794,12 +1841,13 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             1 => $"중계기 복구   {relaysRestored}/{RelayLocations.Length}",
             2 => $"봉쇄 장치 충전   {Mathf.CeilToInt(Mathf.Max(0, SealHoldTime - elapsed))}초",
             3 => $"공방의 적 처치   {Mathf.Min(kills, WorkshopKillGoal)}/{WorkshopKillGoal}",
+            FloodgateChapter => $"수문 차단   {relaysRestored}/{FloodgateLocations.Length}",
             _ => $"균열 안정화   {relaysRestored}/{RiftLocations.Length}"
         };
         string destination = chapter switch
         {
             0 => "구조 승강기", 1 => "배수로 출구", 2 => "임시 봉쇄 장치",
-            3 => "채굴기 차단기", _ => "최종 봉쇄 장치"
+            3 => "채굴기 차단기", FloodgateChapter => "비상 배수구", _ => "최종 봉쇄 장치"
         };
         string goal = rescueStep switch
         {
@@ -1814,11 +1862,13 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             RescueStep.Signal when chapter == 1 => "관제소  |  중계기 표시 안에서 잠시 버티세요.",
             RescueStep.Signal when chapter == 2 => "관제소  |  충전이 끝날 때까지 버티세요.",
             RescueStep.Signal when chapter == 3 => "관제소  |  채굴기 주변을 확보하세요.",
+            RescueStep.Signal when chapter == FloodgateChapter => "수문 안에서 버티고 붉은 역류 구간을 피하세요.",
             RescueStep.Signal => "관제소  |  표시 안에서 각 균열을 안정화하세요.",
             RescueStep.Guardian => "관제소  |  골렘이 깨어났습니다.",
             RescueStep.Lift when chapter == 0 => "승강기 원 안에서 구조 승강기를 호출하세요.",
             RescueStep.Lift when chapter == 1 => "관제소  |  배수로가 열렸습니다. 아래층으로 가세요.",
             RescueStep.Lift when chapter == 3 => "관제소  |  차단기까지 가서 채굴기를 멈추세요.",
+            RescueStep.Lift when chapter == FloodgateChapter => "관제소  |  비상 배수구로 이동하세요.",
             RescueStep.Lift when chapter == 4 => "관제소  |  최종 봉쇄 장치로 가서 균열을 닫으세요.",
             _ => "관제소  |  장치까지 가서 수정 심장을 봉쇄하세요."
         };
@@ -1837,7 +1887,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         float y = Mathf.Clamp(rawY, 124, 575);
         Rect marker = new(x - 81, y - 13, 162, 27);
         Fill(marker, Ink);
-        string markerTitle = chapter == 0 ? "비상 발전기" : chapter == 4 ? $"균열 {relaysRestored + 1}" : $"중계기 {relaysRestored + 1}";
+        string markerTitle = chapter switch
+        {
+            0 => "비상 발전기", RiftChapter => $"균열 {relaysRestored + 1}",
+            FloodgateChapter => $"수문 {relaysRestored + 1}", _ => $"중계기 {relaysRestored + 1}"
+        };
         string arrow = rawX < x ? "◀ " : rawX > x ? "▶ " : rawY < y ? "▲ " : rawY > y ? "▼ " : "";
         int meters = Mathf.CeilToInt(Vector3.Distance(actor.position, target.position));
         Label(marker, $"{arrow}{(relay ? markerTitle : destination)}   {meters}m", 14, relay ? Gold : Mint, true, TextAnchor.MiddleCenter);
@@ -1849,16 +1903,18 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Fill(new(292, 174, 696, 371), new(.06f,.104f,.15f));
         bool final = chapter == Chapters.Length - 1;
         Label(new(332, 202, 616, 32), $"{chapter + 1}맵  {CurrentChapter.Map}   ·   작전 종료", 19, Mint, true);
-        Label(new(330, 236, 620, 66), final ? "광산 봉쇄 완료" : CurrentChapter.Title, 42, Text, true);
+        Label(new(330, 236, 620, 66), chapter == RiftChapter ? "광산 봉쇄 완료" : CurrentChapter.Title, 42, Text, true);
         Label(new(332, 307, 616, 46), CurrentChapter.Ending, 20, Text, wrap: true);
         Label(new(332, 356, 616, 54), CurrentChapter.Closing, 20, Muted, wrap: true);
         string reward = chapter switch
         {
             1 => $"{Gear[chapter + 1].Name} · 수정 사수",
             3 => $"{Gear[chapter + 1].Name} · 공방 공병",
-            _ => final ? $"{Gear[chapter + 1].Name} · 심층 무한 생존" : Gear[chapter + 1].Name
+            RiftChapter => $"{Gear[chapter + 1].Name} · 저수 터널 · 심층 무한 생존",
+            FloodgateChapter => "저수 터널 복구 완료",
+            _ => Gear[chapter + 1].Name
         };
-        Label(new(332, 411, 616, 23), $"클리어 보상   {reward} · 공용 스킬 {(final ? 1 : 2)}종   ·   {ShardLine}", 16, Mint, true);
+        Label(new(332, 411, 616, 23), final ? $"{reward}   ·   {ShardLine}" : $"클리어 보상   {reward} · 공용 스킬 {(chapter == RiftChapter ? 1 : 2)}종   ·   {ShardLine}", 16, Mint, true);
         if (final)
         {
             if (Button(new(332, 435, 266, 54), "심층 무한 생존   E", Mint, Ink)) Begin(true);
@@ -2009,9 +2065,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             SelectChapter(4);
             EquipGear(6);
             if (chapter != 0 || equippedGear != 0) throw new Exception("Locked map or gear selection failed");
+            TestDwarfRig(capture);
             for (int i = 0; i < Roster.Length; i++)
             {
-                if (!IsHeroAvailable(i)) continue;
+                if (!IsHeroAvailable(i) || Roster[i].SourceModel == DwarfModel) continue;
                 Select(i);
                 Begin();
                 if (!actorVisual || hp != Roster[i].Health) throw new Exception("Character selection failed");
@@ -2266,7 +2323,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestFxKit();
             TestSurvival();
             TestWorkshopAssets(capture);
-            Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy warning removal, maps and unlocks");
+            TestSampleModels(capture);
+            TestFloodgate(capture);
+            Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy projectile flight and impact bounds, enemy warning removal, maps and unlocks");
             Application.Quit(0);
         }
         catch (Exception exception)
@@ -2276,12 +2335,51 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
     }
 
+    private void TestDwarfRig(bool capture)
+    {
+        int index = Array.FindIndex(Roster, hero => hero.SourceModel == DwarfModel);
+        Select(index);
+        Begin();
+        var skin = actorVisual.GetComponentInChildren<SkinnedMeshRenderer>();
+        if (selection != index || !skin || skin.bones.Length != 17 || !actorMotion ||
+            !actorMotion.IsPlaying("idle") || !actorMotion.GetClip("hurt") || !actorMotion.GetClip("jump"))
+            throw new Exception("Dwarf selection, rig or idle failed");
+
+        weaponTimer = 1f;
+        Tick(.10f, Vector3.right);
+        if (!actorMotion.IsPlaying("run") || actor.position.x <= 0f)
+            throw new Exception("Dwarf run failed");
+        Enemy target = enemies[0];
+        target.Root.position = actor.position + Vector3.right * 1.5f;
+        float enemyHealth = target.Health;
+        Fire(target);
+        if (!actorMotion.IsPlaying("slash") || target.Health >= enemyHealth)
+            throw new Exception("Dwarf attack did not animate and damage the target");
+        Transform arm = Array.Find(skin.bones, bone => bone.name.StartsWith("UpperArm.R", StringComparison.Ordinal));
+        if (!arm) throw new Exception("Dwarf arm bone was missing");
+        actorMotion["slash"].time = .22f;
+        actorMotion["slash"].weight = 1f;
+        actorMotion.Sample();
+        if (Quaternion.Angle(arm.localRotation, Quaternion.identity) < 25f)
+            throw new Exception("Dwarf attack did not move the arm");
+        if (capture)
+        {
+            Vector3 cameraPosition = view.transform.position;
+            float cameraSize = view.orthographicSize;
+            view.transform.position = actor.position + Vector3.up * .85f + CameraOffset.normalized * 8f;
+            view.orthographicSize = 2.6f;
+            SavePreview("CrystalSurvivor-dwarf-attack.png");
+            view.orthographicSize = cameraSize;
+            view.transform.position = cameraPosition;
+        }
+    }
+
     private void TestSpecialistCombat(bool capture)
     {
         EquipGear(0);
         for (int index = 5; index < Roster.Length; index++)
         {
-            if (Roster[index].SourceModel >= 5) continue; // the Carbon miner and Tripo dwarf are starter heroes, not specialists
+            if (Roster[index].SourceModel >= 5) continue; // the Carbon miner and the Tripo dwarves are starter heroes, not specialists
             Select(index);
             Begin();
             if (selection != index || !actorMotion || !actorMotion.IsPlaying("idle") || !actorMotion.GetClip("shoot") ||
