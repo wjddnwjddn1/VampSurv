@@ -19,7 +19,7 @@ public sealed partial class CrystalSurvivor
         model is "dwarf-engineer" or "crystal-golem" or "crystal-spider" or "crystal-boar";
 
     // The golem minion should read as the heavy one among the small enemies.
-    private static float ModelHeightScale(string model) => model == "crystal-golem" ? 1.4f : 1f;
+    private static float ModelHeightScale(string model) => model == "crystal-golem" ? 1.65f : 1f;
 
     private static Bounds ModelBounds(Renderer renderer, bool fromMesh)
     {
