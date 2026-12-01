@@ -157,8 +157,8 @@ public sealed partial class CrystalSurvivor
         if (weapon.Primary)
         {
             bool closeAttack = weapon.Attack is Attack.Pulse or Attack.Burst or Attack.Mine or Attack.Whip or Attack.Orbit;
-            if (poseLock <= 0 && PlayAction(actorMotion, closeAttack ? "slash" : "shoot"))
-                poseLock = .19f;
+            if (poseLock <= 0 && PlayAction(actorMotion, closeAttack ? "slash" : "shoot", closeAttack ? 1.15f : 0f, closeAttack ? 2.2f : 1.8f))
+                poseLock = closeAttack ? .28f : .22f;
         }
         Vector3 direction = target.Root.position - actor.position;
         direction.y = 0f;

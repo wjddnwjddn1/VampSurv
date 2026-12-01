@@ -429,8 +429,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         AliasCarbonClips(model.GetComponentInChildren<Animation>(true));
         var renderers = model.GetComponentsInChildren<Renderer>(true);
         if (renderers.Length == 0) return root;
-        Bounds bounds = renderers[0].bounds;
-        foreach (var renderer in renderers) bounds.Encapsulate(renderer.bounds);
+        height *= ModelHeightScale(prefab.name);
+        bool meshBounds = UsesMeshBounds(prefab.name);
+        Bounds bounds = ModelBounds(renderers[0], meshBounds);
+        foreach (var renderer in renderers) bounds.Encapsulate(ModelBounds(renderer, meshBounds));
         float scale = height / Mathf.Max(.01f, bounds.size.y);
         Vector3 offset = bounds.center - root.position;
         model.transform.localScale *= scale;
@@ -465,10 +467,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
         Transform mount = new GameObject("Specialist equipment").transform;
         mount.SetParent(visual, false);
+        mount.localRotation = Quaternion.Euler(0f, -90f, 0f);
         mount.localScale = Vector3.one * height;
-        string jointName = hero.Attack == Attack.Resonance ? "Head" : "Spine2";
-        Transform joint = Array.Find(visual.GetComponentsInChildren<Transform>(), t => t.name == jointName);
-        if (joint) mount.SetParent(joint, true);
 
         switch (hero.Attack)
         {
@@ -499,6 +499,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 }
                 break;
         }
+
+        string jointName = hero.Attack == Attack.Mine ? "Waist" : "Head";
+        Transform[] bones = visual.GetComponentsInChildren<Transform>(true);
+        Transform joint = Array.Find(bones, t => t.name == jointName)
+            ?? (hero.Attack == Attack.Mine ? Array.Find(bones, t => t.name == "Spine02") : null);
+        if (joint) mount.SetParent(joint, true);
         return visual;
     }
 
@@ -511,7 +517,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         RefreshTerrain(Vector3.zero);
         actor = new GameObject("Miner pivot").transform;
         actorVisual = SpawnHero(new Vector3(5.75f, 0, .75f), 4.1f);
-        actorVisual.rotation = Quaternion.Euler(0, 65, 0);
+        actorVisual.rotation = Quaternion.Euler(0, -75, 0);
         actorMotion = actorVisual.GetComponentInChildren<Animation>();
         PlayLoop(actorMotion, "idle");
         phase = Phase.Menu;
@@ -1210,12 +1216,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Sound(bossSound);
             Shake(.45f, .32f);
             HitStop(.12f);
-            if (PlayAction(enemy.Motion, "fall"))
+            if (PlayAction(enemy.Motion, "fall", 1f, 1.8f))
             {
                 // Kept in a list so a restart within the fall animation still clears the body.
                 dyingBodies.RemoveAll(body => !body);
                 dyingBodies.Add(enemy.Root);
-                Destroy(enemy.Root.gameObject, .9f);
+                Destroy(enemy.Root.gameObject, 1.15f);
             }
             else Remove(enemy.Root);
         }
@@ -1307,10 +1313,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         enemy.SlamCooldown = 4.3f;
         enemy.Windup = .83f;
         enemy.SlamTarget = actor.position;
+        if (pull.sqrMagnitude > .005f) enemy.Root.rotation = Quaternion.LookRotation(pull);
         enemy.WarningRing = MakeCircle(enemy.SlamTarget, Warning);
         Sound(bossWarningSound);
         enemy.WarningRing.localScale = new Vector3(2.35f, 1, 2.35f);
-        PlayAction(enemy.Motion, "slash");
+        PlayAction(enemy.Motion, "slash", .9f, 1.75f);
         return true;
     }
 
@@ -1345,17 +1352,20 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             return;
         }
         if (TryRevive()) return;
-        PlayAction(actorMotion, "fall");
+        PlayAction(actorMotion, "fall", 1f, 1.6f);
         phase = Phase.Defeat;
         RecordSurvivalTime();
         PayShards(false);
         PlaySfx(defeatSound, .6f, 0f);
     }
 
-    private static bool PlayAction(Animation animation, string name)
+    private static bool PlayAction(Animation animation, string name, float startTime = 0f, float speed = 1f)
     {
         if (!animation || !animation.GetClip(name)) return false;
-        animation[name].wrapMode = WrapMode.ClampForever;
+        AnimationState state = animation[name];
+        state.wrapMode = WrapMode.ClampForever;
+        state.speed = speed;
+        state.time = startTime > 0f && state.length > startTime + .5f ? startTime : 0f;
         animation.CrossFade(name, .075f);
         return true;
     }
