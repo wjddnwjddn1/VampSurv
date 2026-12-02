@@ -138,8 +138,8 @@ public sealed partial class CrystalSurvivor
                     renderer.SetPropertyBlock(null, j);
                     continue;
                 }
-                string property = material.HasProperty("_BaseColor") ? "_BaseColor" : "_Color";
-                if (!material.HasProperty(property)) continue;
+                string property = System.Array.Find(TintProperties, material.HasProperty);
+                if (property == null) continue;
                 Color body = material.GetColor(property) * tint;
                 if (flashing) body = Color.Lerp(body, Color.white, .23f);
                 statusBlock.Clear();

@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &1536901913
+--- !u!1 &785601548
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1536901915}
-  - component: {fileID: 1536901914}
+  - component: {fileID: 785601550}
+  - component: {fileID: 785601549}
   m_Layer: 0
   m_Name: Crystal Survivor
   m_TagString: Untagged
@@ -136,13 +136,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1536901914
+--- !u!114 &785601549
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1536901913}
+  m_GameObject: {fileID: 785601548}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0a52fa5fec2537549930bba06db58f6a, type: 3}
@@ -201,39 +201,39 @@ MonoBehaviour:
   - {fileID: -8641207438525068852, guid: f2181d1b28b56264d9a7f4d562006688, type: 3}
   - {fileID: -6373098538073831885, guid: 238e4700229066942a48756fdf2e6fd2, type: 3}
   - {fileID: 4837242656510595867, guid: 668bee12727f68e4c85e734f3dd3f3aa, type: 3}
-  - {fileID: -2630258043681311214, guid: f8888426bdc10434b8e47485f32befa4, type: 3}
+  - {fileID: 0}
   - {fileID: 1025759880558215114, guid: 6209401b12d693343886121e8a9ff713, type: 3}
   - {fileID: -2929516306583749977, guid: 3b3f440a829b4d240a0c6a093d6078f8, type: 3}
   - {fileID: -2741090210197768235, guid: a4935319d6dd45148ada38b9b0932b50, type: 3}
   - {fileID: -2423311577756192270, guid: d618d09216d729245aa7dabe298c79ea, type: 3}
   - {fileID: 1549482219208225896, guid: eea775fc851bcdb48be9c5b15ee9c1b0, type: 3}
-  - {fileID: 9051242012487856706, guid: 2a4a56f3fd063744c8bbbc0ed94f5022, type: 3}
-  - {fileID: 3200506662616296617, guid: 7f7c09fd895c06a4692e1f62722dc211, type: 3}
+  - {fileID: 0}
+  - {fileID: 0}
   - {fileID: 1816818425221252247, guid: 6afd7422a6a03cc4e856645a90bcbb79, type: 3}
   - {fileID: 4553075291371418911, guid: 7a6756d716d0d8d4f8fafed202b94c18, type: 3}
-  - {fileID: -6094019875773183637, guid: 67c8dab87ff0c8e4aa29b98f390b9fcd, type: 3}
+  - {fileID: 0}
   - {fileID: -1012653802841929061, guid: 65bf1bc6f8d9e0c44a6858e2fd0f27c5, type: 3}
   - {fileID: -8302440362248783957, guid: 98c1fb63df520a046bc609a7939fbf85, type: 3}
   - {fileID: -4591829120243049236, guid: f65c49177d05d454b8d71d8147c7066f, type: 3}
   - {fileID: -5443868025737736769, guid: 9b1656f3c925c604dae8a64a97158c67, type: 3}
   - {fileID: 6319982217366288047, guid: cbadd6d328a093249b283cf6807fb895, type: 3}
-  - {fileID: -3512344309784137435, guid: a8a42862d8d18cf47b6874769d509373, type: 3}
-  - {fileID: 7639186485766525234, guid: ba5810104911fb847a9e7035cb1e55bb, type: 3}
+  - {fileID: 0}
+  - {fileID: 0}
   - {fileID: 2622421483585386672, guid: 26b0fcf2d71d1bb488644694f8adda2b, type: 3}
-  - {fileID: -686309737951324845, guid: f4e5c551c0ef4c047b22de3d3446bad1, type: 3}
-  - {fileID: 7122623643502722177, guid: d58082919da0c6b4d8b6fc6cbc6187f3, type: 3}
+  - {fileID: 0}
+  - {fileID: 0}
   - {fileID: 4966884197089561679, guid: 28c689e79efb6c9468f8019623749d0e, type: 3}
   - {fileID: 3721875243729441207, guid: a82067873bd62724bb09c96ed2471b4e, type: 3}
   - {fileID: 8771091787928289351, guid: b17300e3c820bd74f82c74bb4e8dfdb9, type: 3}
   - {fileID: 3593352793040926297, guid: 77804a1fc02ea2741aa3d9375ee18a52, type: 3}
   - {fileID: 4813681199406985648, guid: 7fcce68970273944281e2d39b49afee7, type: 3}
---- !u!4 &1536901915
+--- !u!4 &785601550
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1536901913}
+  m_GameObject: {fileID: 785601548}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -246,4 +246,4 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 1536901915}
+  - {fileID: 785601550}

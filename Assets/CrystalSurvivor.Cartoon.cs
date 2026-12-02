@@ -113,6 +113,7 @@ public sealed partial class CrystalSurvivor
     }
 
     private const int SlashPoints = 18;
+    private static readonly AnimationCurve SlashWidthCurve = new(new Keyframe(0f, .1f), new Keyframe(.7f, 1f), new Keyframe(1f, .35f));
     private readonly List<SlashArc> slashArcs = new();
     private readonly Vector3[] slashPoints = new Vector3[SlashPoints];
 
@@ -189,12 +190,10 @@ public sealed partial class CrystalSurvivor
             slashPoints[i] = arc.Center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * arc.Radius;
         }
         float fade = 1f - Mathf.Clamp01((t - .35f) / .65f);
-        var curve = new AnimationCurve(new Keyframe(0f, .1f), new Keyframe(.7f, 1f), new Keyframe(1f, .35f));
-        foreach (LineRenderer line in new[] { arc.Line, arc.Core })
-        {
-            line.SetPositions(slashPoints);
-            line.widthCurve = curve;
-        }
+        arc.Line.SetPositions(slashPoints);
+        arc.Line.widthCurve = SlashWidthCurve;
+        arc.Core.SetPositions(slashPoints);
+        arc.Core.widthCurve = SlashWidthCurve;
         arc.Line.widthMultiplier = arc.Width * fade;
         arc.Core.widthMultiplier = arc.Width * .35f * fade;
         Color glow = Hdr(arc.Color, 1.6f);
@@ -230,12 +229,12 @@ public sealed partial class CrystalSurvivor
             return true;
         });
         int count = 2 + (level >= 2 ? 1 : 0) + (level >= 4 ? 1 : 0) + (evolved ? 2 : 0);
-        // The opening ring needs help before extra crystals arrive. Fade the bonuses by level five.
-        float earlyBonus = evolved ? 0f : Mathf.Clamp01((5 - level) / 4f);
-        float life = evolved ? WeaponInterval(Attack.Orbit) + .4f : 3.1f + .2f * level + 1.2f * earlyBonus;
-        float radius = (2.35f + .85f * earlyBonus) * reach;
-        float damage = (21f + 6f * earlyBonus) * power;
+        // Strong opening ring that grows monotonically with each level and with AreaScale.
+        float life = evolved ? WeaponInterval(Attack.Orbit) + .4f : 4.2f + .2f * (level - 1);
+        float radius = (3.2f + .1f * (level - 1)) * AreaScale;
+        float damage = 27f * power;
         StartOrbit(count, radius, damage, life, 210f, color, true);
+        PlaySfx(chimeSound, .32f, .25f);
     }
 
     private OrbitRing StartOrbit(int count, float radius, float damage, float life, float speed, Color color, bool weapon)
@@ -490,8 +489,9 @@ public sealed partial class CrystalSurvivor
         damageSource = SkillCatalog[(int)SkillId.CrystalStorm].Name;
         FxLightning(spot + new Vector3(Random.Range(-1.2f, 1.2f), 9f, -2.5f), spot, StormBlue, .26f);
         AreaHit(spot, 1.45f, 30f, StormBlue, showRing: false);
+        float shockRadius = 1.45f * AreaScale;
         for (int i = 0; i < enemies.Count; i++)
-            if ((enemies[i].Root.position - spot).sqrMagnitude < 1.45f * 1.45f) ApplyShock(enemies[i], .5f);
+            if ((enemies[i].Root.position - spot).sqrMagnitude < shockRadius * shockRadius) ApplyShock(enemies[i], .5f);
         if (FxReady)
         {
             FxFlash(spot, StormBlue, 2.6f, .1f);

@@ -32,14 +32,20 @@ public sealed partial class CrystalSurvivor
         for (int i = clusters.Count - 1; i >= 0; i--)
         {
             Cluster cluster = clusters[i];
+            Vector3 offset = cluster.Root.position - actor.position;
+            offset.y = 0f;
+            if (offset.sqrMagnitude > 48f * 48f)
+            {
+                Remove(cluster.Root);
+                clusters.RemoveAt(i);
+                continue;
+            }
             cluster.Age += dt;
             if (cluster.Core)
             {
                 float glow = 1f + Mathf.Sin(cluster.Age * 3f) * .08f;
                 cluster.Core.localScale = new Vector3(.34f, .62f, .34f) * glow;
             }
-            Vector3 offset = cluster.Root.position - actor.position;
-            offset.y = 0f;
             if (offset.sqrMagnitude < (ClusterRadius + .45f) * (ClusterRadius + .45f)) BreakCluster(i);
         }
     }

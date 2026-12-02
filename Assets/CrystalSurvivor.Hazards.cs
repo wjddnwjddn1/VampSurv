@@ -54,7 +54,7 @@ public sealed partial class CrystalSurvivor
             }
             PlaySfx(spike ? volleyChargeSound : rumbleSound, .45f, .5f);
             StressMark("rockfall");
-            Shake(.12f, .5f);
+            Shake(.5f, .12f);
         }
 
         for (int i = rocks.Count - 1; i >= 0; i--)

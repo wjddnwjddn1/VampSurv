@@ -27,5 +27,7 @@ public sealed partial class CrystalSurvivor
             if (owned) Destroy(owned);
         ownedObjects.Clear();
         materials.Clear();
+        toonMaterials.Clear();
+        lowPolyMeshes.Clear();
     }
 }

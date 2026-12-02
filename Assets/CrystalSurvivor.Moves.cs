@@ -189,6 +189,8 @@ public sealed partial class CrystalSurvivor
         offers.Clear();
         offers.AddRange(choices);
         upgradeShownAt = Time.unscaledTime;
+        offerCursor = -1;
+        lastCursorAxis = 0f;
         chestChoice = true;
         phase = Phase.Upgrade;
     }

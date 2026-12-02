@@ -185,17 +185,20 @@ public sealed partial class CrystalSurvivor
                 break;
             }
             case SkillId.FrostCloud:
-                if (Nearest(origin, 4.5f) == null) return false;
+            {
+                float radius = 4.5f * AreaScale;
+                if (Nearest(origin, radius) == null) return false;
                 foreach (Enemy enemy in enemies)
-                    if ((enemy.Root.position - origin).sqrMagnitude <= 4.5f * 4.5f)
+                    if ((enemy.Root.position - origin).sqrMagnitude <= radius * radius)
                         enemy.SlowTime = Mathf.Max(enemy.SlowTime, 2.8f);
                 AreaHit(origin, 4.5f, 12f, ice, showRing: false);
-                PlayEffect("frost", origin, 9f, () =>
+                PlayEffect("frost", origin, radius * 2f, () =>
                 {
-                    if (FxReady) FxFrost(origin, 4.5f, ice);
-                    else SpawnImpact(origin, ImpactStyle.Frost, 4.5f);
+                    if (FxReady) FxFrost(origin, radius, ice);
+                    else SpawnImpact(origin, ImpactStyle.Frost, radius);
                 });
                 break;
+            }
             case SkillId.TwinEmber:
             {
                 Enemy target = Nearest(origin, 11f);
@@ -225,6 +228,7 @@ public sealed partial class CrystalSurvivor
                 bool pulled = false;
                 foreach (Pickup pickup in pickups)
                 {
+                    if (pickup.Kind != PickupKind.Experience) continue;
                     if ((pickup.Root.position - origin).sqrMagnitude > 12f * 12f) continue;
                     pickup.Root.position = Vector3.MoveTowards(pickup.Root.position, origin + Vector3.up * .3f, 13f);
                     pulled = true;
@@ -336,7 +340,11 @@ public sealed partial class CrystalSurvivor
             Label(new(row.x + 13, row.y + 25, 452, 22), skill.Effect, 14, Muted);
         }
 
-        if (Button(new(151, 608, 178, 40), "돌아가기   T", Mint, Ink)) phase = Phase.Menu;
+        if (Button(new(151, 608, 178, 40), "돌아가기   T", Mint, Ink))
+        {
+            skillLoadoutMessage = null;
+            phase = Phase.Menu;
+        }
         if (skillLoadoutMessage != null)
             Label(new(349, 608, 756, 40), skillLoadoutMessage, 17, Gold);
     }

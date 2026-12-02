@@ -77,11 +77,11 @@ public sealed partial class CrystalSurvivor
         visual.SetParent(root, false);
         if (rammer) BuildRammer(visual);
         else BuildSentinel(visual);
-        float health = (rammer ? 49f : 42f) + Mathf.Floor(elapsed / 24f) * 3f;
+        float health = ((rammer ? 49f : 42f) + Mathf.Floor(elapsed / 24f) * 3f) * (endlessMode ? 1f + elapsed / 300f : 1f);
         enemies.Add(new Enemy
         {
             Kind = kind, Root = root, Visual = visual, Health = health, MaxHealth = health,
-            Size = .66f, Speed = rammer ? 2.22f : 1.48f, SlamCooldown = rammer ? .9f : 1.35f
+            Size = .66f, Speed = (rammer ? 2.22f : 1.48f) + Mathf.Min(2.4f, elapsed / 220f), SlamCooldown = rammer ? .9f : 1.35f
         });
     }
 
@@ -120,6 +120,7 @@ public sealed partial class CrystalSurvivor
 
     private bool UpdateWorkshopEnemy(Enemy enemy, Vector3 pull, float dt)
     {
+        if (enemy.ShockTime > 0f) return true;
         bool rammer = enemy.Kind == RammerKind;
         enemy.SlamCooldown -= dt;
         if (enemy.DashRemaining > 0f)

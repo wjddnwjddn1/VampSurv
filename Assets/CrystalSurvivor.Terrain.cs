@@ -145,14 +145,16 @@ public sealed partial class CrystalSurvivor
         GameObject regionalProp = propIndex < sceneryModels.Length ? sceneryModels[propIndex] : null;
         Vector3 side = new(main.x < 0f ? -1f : 1f, 0f, .25f);
         PlaceGroundedProp(lanternModel, main - side * 1.42f, .8f, chunk, random, Gold);
-        PlaceGroundedProp(regionalProp, main + side * (structure ? 2.15f : .95f), .95f, chunk, random, Mint, true);
+        if (regionalProp) PlaceGroundedProp(regionalProp, main + side * (structure ? 2.15f : .95f), .95f, chunk, random, Mint, true);
         if (terrainTheme == 0 && key == Vector2Int.zero)
             PlaceGroundedProp(chestModel, main + new Vector3(.4f, 0, 1.92f), .90f, chunk, random, Gold);
 
         PlaceGroundedProp(depositModel, outcrop, 1.22f, chunk, random, Mint, true);
         if (terrainTheme >= 2 && terrainTheme != 3 && sceneryModels.Length > 12)
-            PlaceGroundedProp(sceneryModels[10 + random.Next(3)], outcrop + new Vector3(1.25f, 0f, .64f),
-                .75f, chunk, random, Mint);
+        {
+            GameObject crystalProp = sceneryModels[10 + random.Next(3)];
+            if (crystalProp) PlaceGroundedProp(crystalProp, outcrop + new Vector3(1.25f, 0f, .64f), .75f, chunk, random, Mint);
+        }
     }
 
     private void PlaceGroundedProp(GameObject prefab, Vector3 position, float height, Transform parent,

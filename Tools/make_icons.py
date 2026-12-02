@@ -172,8 +172,39 @@ def w_resonance(evo):
     return img
 
 
+def w_whip(evo):
+    img, d = canvas()
+    c = GOLD if evo else CORAL
+    cd = GOLD_D if evo else CORAL_D
+    # Handle at bottom-left, sweeping luminous crystal lash across the upper-right arc.
+    d.line([(5, 27), (10, 22)], fill=BROWN, width=3)
+    d.arc([4, 4, 28, 28], 200, 355, fill=cd, width=4)
+    d.arc([5, 5, 27, 27], 205, 350, fill=c, width=2)
+    d.arc([7, 7, 25, 25], 220, 340, fill=WHITE, width=1)
+    d.polygon([(27, 13), (30, 17), (25, 19)], fill=WHITE if evo else c)
+    if evo:
+        d.arc([2, 2, 30, 30], 195, 360, fill=YELLOW, width=1)
+    return img
+
+
+def w_orbit(evo):
+    img, d = canvas()
+    c = GOLD if evo else MINT
+    cd = GOLD_D if evo else MINT_D
+    d.ellipse([4, 4, 28, 28], outline=SKY if not evo else GOLD, width=1)
+    if evo:
+        d.ellipse([8, 8, 24, 24], outline=PURPLE, width=1)
+    for angle in (30, 150, 270) if evo else (45, 225):
+        r = math.radians(angle)
+        cx, cy = 16 + math.cos(r) * 11, 16 + math.sin(r) * 11
+        gem(d, cx, cy, 7, 10, c, cd, tilt=angle + 90)
+    d.ellipse([14, 14, 18, 18], fill=WHITE)
+    return img
+
+
 WEAPONS = {"bolt": w_bolt, "fan": w_fan, "pulse": w_pulse, "chain": w_chain,
-           "burst": w_burst, "pierce": w_pierce, "mine": w_mine, "resonance": w_resonance}
+           "burst": w_burst, "pierce": w_pierce, "mine": w_mine, "resonance": w_resonance,
+           "whip": w_whip, "orbit": w_orbit}
 
 # ---------- passives ----------
 
@@ -361,7 +392,45 @@ def s11():  # 심층 역전
     return img
 
 
-SKILLS = [s00, s01, s02, s03, s04, s05, s06, s07, s08, s09, s10, s11]
+def s12():  # 회전 곡괭이
+    img, d = canvas()
+    d.arc([3, 3, 29, 29], 20, 150, fill=GOLD, width=2)
+    d.arc([3, 3, 29, 29], 200, 330, fill=GOLD, width=2)
+    d.line([(10, 24), (22, 10)], fill=BROWN, width=3)
+    d.line([(13, 8), (25, 16)], fill=STEEL, width=3)
+    d.point([(25, 16), (26, 17)], fill=SKY)
+    return img
+
+
+def s13():  # 수정 낙뢰
+    img, d = canvas()
+    d.polygon([(19, 3), (11, 15), (16, 15), (12, 27), (23, 13), (18, 13)], fill=SKY)
+    d.line([(18, 5), (14, 14), (17, 14), (14, 23)], fill=WHITE, width=1)
+    d.ellipse([7, 24, 25, 29], outline=SKY, width=1)
+    return img
+
+
+def s14():  # 용암 발자국
+    img, d = canvas()
+    d.ellipse([4, 17, 28, 28], fill=ORANGE_D)
+    d.ellipse([7, 19, 25, 26], fill=ORANGE)
+    d.ellipse([11, 21, 21, 25], fill=YELLOW)
+    flame(d, 11, 16, 5, ORANGE_D, YELLOW)
+    flame(d, 21, 15, 6, ORANGE_D, YELLOW)
+    return img
+
+
+def s15():  # 중력 수정
+    img, d = canvas()
+    d.ellipse([3, 3, 29, 29], outline=PURPLE, width=1)
+    d.ellipse([7, 7, 25, 25], outline=PURPLE_D, width=2)
+    gem(d, 16, 16, 10, 15, PURPLE, PURPLE_D)
+    for (x, y) in ((6, 16), (26, 16), (16, 6), (16, 26)):
+        d.point((x, y), fill=WHITE)
+    return img
+
+
+SKILLS = [s00, s01, s02, s03, s04, s05, s06, s07, s08, s09, s10, s11, s12, s13, s14, s15]
 
 
 def heal():

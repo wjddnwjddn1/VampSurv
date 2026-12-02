@@ -32,7 +32,7 @@ public sealed partial class CrystalSurvivor
         if (bestSurvival < 0f) bestSurvival = PlayerPrefs.GetFloat(BestSurvivalKey, 0f);
         if (!endlessMode || elapsed <= bestSurvival) return;
         bestSurvival = elapsed;
-        if (smokeTesting) return;
+        if (smokeTesting || capturingUi) return;
         PlayerPrefs.SetFloat(BestSurvivalKey, bestSurvival);
         PlayerPrefs.Save();
     }

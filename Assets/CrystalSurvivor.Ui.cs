@@ -13,6 +13,7 @@ public sealed partial class CrystalSurvivor
     private static readonly Color Sky = new(.45f, .78f, 1f);
     private float guiScale = 1f, guiOffsetX, guiOffsetY;
     private float upgradeShownAt;
+    private Vector2 lastUpgradeMousePos;
     private static readonly string[] PassiveShortNames = { "힘", "톱니", "장화", "랜턴", "갑주", "이끼", "렌즈", "행운" };
 
     private static GUIStyle RoundStyle(int radius)
@@ -188,7 +189,8 @@ public sealed partial class CrystalSurvivor
         {
             float alpha = Mathf.Clamp01((toastUntil - Time.unscaledTime) / .4f);
             float pop = Mathf.Clamp01((Time.unscaledTime - (toastUntil - 2.2f)) / .18f);
-            Rect pill = new(440, (BannerVisible ? 240 : 158) - (1f - pop) * 14f, 400, 42);
+            float toastWidth = Mathf.Clamp(96f + toastText.Length * 15f, 360f, 640f);
+            Rect pill = new((1280f - toastWidth) * .5f, (BannerVisible ? 240 : 158) - (1f - pop) * 14f, toastWidth, 42);
             Card(pill, Fade(Gold, alpha), 21);
             Label(pill, toastText, 17, Fade(Ink, alpha), true, TextAnchor.MiddleCenter);
         }
@@ -222,14 +224,17 @@ public sealed partial class CrystalSurvivor
 
         const float width = 300f, gap = 22f, top = 282f, height = 250f;
         float left = (1280f - (offers.Count * width + (offers.Count - 1) * gap)) / 2f;
+        Vector2 pointer = Event.current.mousePosition;
+        bool mouseMoved = (pointer - lastUpgradeMousePos).sqrMagnitude > 4f;
+        if (mouseMoved) lastUpgradeMousePos = pointer;
         for (int i = 0; i < offers.Count; i++)
         {
             var offer = DescribeOffer(offers[i]);
             float appear = Mathf.Clamp01((t - i * .07f) / .28f);
             float ease = 1f - (1f - appear) * (1f - appear) * (1f - appear);
             Rect hit = new(left + i * (width + gap), top, width, height);
-            bool mouseOver = hit.Contains(Event.current.mousePosition);
-            if (mouseOver && Event.current.type == EventType.MouseMove) offerCursor = -1;
+            bool mouseOver = hit.Contains(pointer);
+            if (mouseOver && mouseMoved) offerCursor = -1;
             bool hover = mouseOver || i == offerCursor;
             Rect box = new(hit.x, hit.y + (1f - ease) * 70f - (hover ? 8f : 0f), width, height);
 
@@ -450,10 +455,10 @@ public sealed partial class CrystalSurvivor
             string name = weapon.Evolved ? Evolutions[(int)weapon.Attack].Name : WeaponName(weapon.Attack);
             DrawSlot(slot, name.Substring(0, Mathf.Min(2, name.Length)), WeaponColor(weapon), weapon.Level, MaxWeaponLevel, weapon.Evolved,
                 weapon.Evolved ? EvolvedIconId(weapon.Attack) : WeaponIconId(weapon.Attack));
-            Label(new Rect(slot.xMax + 8, slot.y + 2, 100, 22), name, 13, Text, true);
+            Label(new Rect(slot.xMax + 8, slot.y + 2, 86, 22), name, 13, Text, true);
             int partner = (int)Evolutions[(int)weapon.Attack].Partner;
             bool hasPartner = passiveRanks[partner] > 0;
-            Label(new Rect(slot.xMax + 8, slot.y + 22, 100, 20),
+            Label(new Rect(slot.xMax + 8, slot.y + 22, 86, 20),
                 weapon.Evolved ? "진화" : $"Lv.{weapon.Level} · {PassiveShortNames[partner]}", 12,
                 weapon.Evolved || hasPartner ? Gold : Muted);
         }

@@ -94,13 +94,13 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     };
     private static readonly int[][] ThemeProps =
     {
-        new[] { 0, 1, 2, 3, 4, 5, 7, 14, 15, 20, 21, 28, 31, 32, 34 },
-        new[] { 6, 8, 9, 12, 16, 17, 18, 19, 22, 26, 27, 30, 33 },
-        new[] { 10, 11, 12, 13, 17, 18, 23, 24, 25, 29, 30, 33 },
-        new[] { 1, 4, 5, 6, 7, 14, 15, 21, 22, 25, 28, 29, 31, 32, 34 },
-        new[] { 8, 11, 12, 13, 18, 22, 23, 24, 25, 27, 29, 30, 32, 33 },
-        new[] { 6, 8, 9, 16, 20, 23, 26, 27, 30, 31, 33 },
-        new[] { 8, 10, 11, 12, 13, 19, 23, 24, 25, 29, 30, 33, 34 }
+        new[] { 0, 1, 2, 3, 4, 5, 7, 14, 20, 21, 31, 32, 34 },
+        new[] { 6, 8, 12, 17, 18, 22, 27, 30, 33 },
+        new[] { 10, 11, 12, 13, 17, 18, 23, 24, 30, 33 },
+        new[] { 1, 4, 5, 6, 7, 14, 21, 22, 31, 32, 34 },
+        new[] { 8, 11, 12, 13, 18, 22, 23, 24, 27, 30, 32, 33 },
+        new[] { 6, 8, 20, 23, 27, 30, 31, 33 },
+        new[] { 8, 10, 11, 12, 13, 23, 24, 30, 33, 34 }
     };
     private static readonly (string Name, string Bonus, string Requirement)[] Gear =
     {
@@ -671,7 +671,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         if (phase == Phase.Skills)
         {
-            if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Escape)) phase = Phase.Menu;
+            if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Escape))
+            {
+                skillLoadoutMessage = null;
+                phase = Phase.Menu;
+            }
             return;
         }
         if (phase == Phase.Loadout)
@@ -784,13 +788,19 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase != Phase.Playing) return;
         UpdateEliteTraits(dt);
         UpdateWeapons(dt);
+        if (phase != Phase.Playing) return;
         UpdateSkills();
+        if (phase != Phase.Playing) return;
         UpdateCartoon(dt);
+        if (phase != Phase.Playing) return;
         MoveShots(dt);
+        if (phase != Phase.Playing) return;
         MoveEnemyShots(dt);
         if (phase != Phase.Playing) return;
         MoveMines(dt);
+        if (phase != Phase.Playing) return;
         UpdateStatuses(dt);
+        if (phase != Phase.Playing) return;
         MoveEnemies(dt);
         if (phase != Phase.Playing) return;
         MovePickups(dt);
@@ -904,7 +914,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     {
         progress = Mathf.Clamp01(progress);
         SetProgressRing(relay, progress);
-        relayCore.GetComponent<Renderer>().sharedMaterial = Paint(progress > 0f ? Mint : Iron);
+        relayCore.GetComponent<Renderer>().sharedMaterial = Paint(progress > 0f ? Mint : chapter == FloodgateChapter ? Gold : Iron);
         if (chapter == FloodgateChapter)
             relayCore.localScale = new Vector3(.66f + progress * .12f, .11f, .66f + progress * .12f);
         else
@@ -1290,7 +1300,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Enemy enemy = enemies[i];
             UpdateEnemyFeedback(enemy, dt);
             Vector3 pull = actor.position - enemy.Root.position;
-            if (enemy.Kind == 2 && (UpdateBossVolley(enemy, dt) || UpdateBossSlam(enemy, pull, dt))) continue;
+            if (enemy.Kind == 2 && (UpdateBossVolley(enemy, dt) || UpdateBossSlam(enemy, pull, dt)))
+            {
+                if (phase != Phase.Playing) return;
+                continue;
+            }
             if (enemy.Kind is RammerKind or SentinelKind && UpdateWorkshopEnemy(enemy, pull, dt))
             {
                 if (phase == Phase.Defeat) return;
@@ -1448,6 +1462,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 Remove(gem.Root);
                 pickups.RemoveAt(i);
                 CollectSpecial(gem);
+                if (phase != Phase.Playing) return;
                 continue;
             }
             experience += gem.Value;
@@ -1736,23 +1751,22 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Hero h = Roster[i];
             bool available = IsHeroAvailable(i);
             bool selected = selection == i;
-            Rect row = new(62, 236 + i * 27, 562, 25);
-            Color background = selected ? h.Color : new Color(.10f,.14f,.21f);
+            int col = i % 2;
+            int line = i / 2;
+            Rect row = new(62 + col * 286, 236 + line * 44, 276, 38);
+            Color background = selected ? h.Color : new Color(.10f, .14f, .21f);
             Color foreground = selected ? Ink : available ? Text : Muted;
             if (available)
             {
                 if (Button(row, "", background, foreground)) Select(i);
             }
             else Fill(row, background);
-            Label(new(row.x + 13, row.y, 28, row.height), i == 9 ? "0" : (i + 1).ToString(), 14,
-                selected ? Ink : available ? h.Color : Muted, true);
-            Label(new(row.x + 48, row.y, 163, row.height), h.Name, 18, foreground, true);
-            Label(new(row.x + 221, row.y, 171, row.height), h.Power, 16, foreground);
-            if (!available)
-            {
-                string requirement = h.NeedsDeepMedal ? "무한 모드 골렘 3마리" : $"{h.MapsRequired}맵 클리어";
-                Label(new(row.x + 386, row.y, 163, row.height), requirement, 14, Muted, false, TextAnchor.MiddleRight);
-            }
+            string key = i < 9 ? (i + 1).ToString() : i == 9 ? "0" : "·";
+            Label(new(row.x + 10, row.y, 22, row.height), key, 13,
+                selected ? Ink : available ? h.Color : Muted, true, TextAnchor.MiddleCenter);
+            Label(new(row.x + 34, row.y + 2, 234, 19), h.Name, 15, foreground, true);
+            string sub = available ? h.Power : (h.NeedsDeepMedal ? "무한 골렘 3마리" : $"{h.MapsRequired}맵 클리어");
+            Label(new(row.x + 34, row.y + 19, 234, 17), sub, 12, selected ? Ink : Muted);
         }
         if (Button(new(62, 565, 250, 59), "스토리 시작   Enter", Mint, Ink)) phase = Phase.Briefing;
         if (Button(new(330, 565, 286, 59), $"영구 강화   U   ·   {ShardBank}", Gold, Ink)) phase = Phase.Meta;
@@ -1904,6 +1918,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Label(new(332, 356, 616, 54), CurrentChapter.Closing, 20, Muted, wrap: true);
         string reward = chapter switch
         {
+            0 => $"{Gear[chapter + 1].Name} · 수정 드루이드",
             1 => $"{Gear[chapter + 1].Name} · 수정 사수",
             3 => $"{Gear[chapter + 1].Name} · 공방 공병",
             RiftChapter => $"{Gear[chapter + 1].Name} · 저수 터널 · 심층 무한 생존",
@@ -1914,7 +1929,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         foreach (var skill in SkillCatalog)
             if (skill.Maps == chapter + 1) skillCount++;
         string skillReward = skillCount > 0 ? $" · 공용 스킬 {skillCount}종" : "";
-        Label(new(332, 411, 616, 23), final ? $"{reward}   ·   {ShardLine}" : $"클리어 보상   {reward}{skillReward}   ·   {ShardLine}", 16, Mint, true);
+        Label(new(332, 404, 616, 26), final ? $"{reward}   ·   {ShardLine}" : $"클리어 보상   {reward}{skillReward}   ·   {ShardLine}", 14, Mint, true);
         if (final)
         {
             if (Button(new(332, 435, 266, 54), "심층 무한 생존   E", Mint, Ink)) Begin(true);

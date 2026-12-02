@@ -42,8 +42,8 @@ public sealed partial class CrystalSurvivor
         }
     }
 
-    // Smoke tests run with no upgrades so their numbers stay fixed.
-    private int MetaLevel(int index) => smokeTesting && !metaTesting ? 0 : PlayerPrefs.GetInt(MetaLevelPrefix + index, 0);
+    // Smoke and balance tests run with no upgrades so their numbers stay fixed.
+    private int MetaLevel(int index) => (smokeTesting || balanceTesting) && !metaTesting ? 0 : PlayerPrefs.GetInt(MetaLevelPrefix + index, 0);
     private bool metaTesting;
 
     private int MetaCost(int index) => MetaUpgrades[index].BaseCost * (MetaLevel(index) + 1);
@@ -116,7 +116,7 @@ public sealed partial class CrystalSurvivor
             if (away.sqrMagnitude > 5f * 5f) continue;
             if (away.sqrMagnitude > .0001f) enemy.Knock = away.normalized * 7f;
         }
-        ClearEnemyShots();
+        ClearEnemyShots(false);
         ShowBanner("두 번째 숨!", "체력 50%로 다시 일어났습니다", Mint);
         PlaySfx(reviveSound, .7f, 0f);
         Shake(.25f, .2f);

@@ -43,7 +43,7 @@ public static class BuildCrystalSurvivor
             field.arraySize = clips.Length;
             for (int j = 0; j < clips.Length; j++)
                 field.GetArrayElementAtIndex(j).objectReferenceValue = clips[j];
-            Debug.Log($"[CRYSTAL_ASSET] {names[i]} locomotion {Model(names[i])?.GetComponentInChildren<Animation>(true) != null} actions {clips.Length}");
+            Debug.Log($"[CRYSTAL_ASSET] {heroModels[i]} locomotion {Model(heroModels[i])?.GetComponentInChildren<Animation>(true) != null} actions {clips.Length}");
         }
         config.FindProperty("depositModel").objectReferenceValue = Model("deposit");
         config.FindProperty("lanternModel").objectReferenceValue = Model("lantern");
@@ -51,10 +51,7 @@ public static class BuildCrystalSurvivor
         config.FindProperty("supplyFoxModel").objectReferenceValue = Model("low_poly_fox");
         config.FindProperty("supplyCartModel").objectReferenceValue = Model("offroad_car");
         config.FindProperty("riftIslandModel").objectReferenceValue = Model("floating_island");
-        var props = Directory.Exists("Assets/Models")
-            ? Directory.GetFiles("Assets/Models", "scene-*.glb").OrderBy(path => path).Select(Path.GetFileNameWithoutExtension).ToArray()
-            : Array.Empty<string>();
-        SetModels(config, "sceneryModels", props);
+        SetIndexedSceneryModels(config);
         config.ApplyModifiedPropertiesWithoutUndo();
         EditorSceneManager.SaveScene(scene, ScenePath);
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
@@ -87,6 +84,32 @@ public static class BuildCrystalSurvivor
         importer.SaveAndReimport();
     }
 
+    private static void SetIndexedSceneryModels(SerializedObject config)
+    {
+        var field = config.FindProperty("sceneryModels");
+        if (!Directory.Exists("Assets/Models"))
+        {
+            field.arraySize = 0;
+            return;
+        }
+        var entries = Directory.GetFiles("Assets/Models", "scene-*.glb")
+            .Select(Path.GetFileNameWithoutExtension)
+            .Select(name =>
+            {
+                string[] parts = name.Split('-');
+                int slot = parts.Length >= 2 && int.TryParse(parts[1], out int num) && num > 0 ? num - 1 : -1;
+                return (Slot: slot, Name: name);
+            })
+            .Where(item => item.Slot >= 0)
+            .OrderBy(item => item.Slot)
+            .ToArray();
+        int count = entries.Length > 0 ? entries[^1].Slot + 1 : 0;
+        field.arraySize = count;
+        for (int i = 0; i < count; i++) field.GetArrayElementAtIndex(i).objectReferenceValue = null;
+        foreach (var item in entries)
+            field.GetArrayElementAtIndex(item.Slot).objectReferenceValue = Model(item.Name);
+    }
+
     private static void SetModels(SerializedObject config, string key, params string[] names)
     {
         var field = config.FindProperty(key);
@@ -110,6 +133,29 @@ public static class BuildCrystalSurvivor
         });
         if (report.summary.result != BuildResult.Succeeded)
             throw new InvalidOperationException($"Windows build failed: {report.summary.result}");
+        Debug.Log($"CRYSTAL_BUILD_PASS {report.summary.totalSize} bytes");
+    }
+
+    [MenuItem("Crystal Survivor/Build macOS player")]
+    public static void MacOS()
+    {
+        Prepare();
+        Directory.CreateDirectory("Build");
+        EditorUserBuildSettings.SetPlatformSettings(
+            BuildPipeline.GetBuildTargetName(BuildTarget.StandaloneOSX),
+            "Architecture",
+            System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64
+                ? "ARM64"
+                : "x64");
+        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+        {
+            scenes = new[] { ScenePath },
+            locationPathName = "Build/CrystalSurvivor.app",
+            target = BuildTarget.StandaloneOSX,
+            options = BuildOptions.CompressWithLz4HC
+        });
+        if (report.summary.result != BuildResult.Succeeded)
+            throw new InvalidOperationException($"macOS build failed: {report.summary.result}");
         Debug.Log($"CRYSTAL_BUILD_PASS {report.summary.totalSize} bytes");
     }
 }

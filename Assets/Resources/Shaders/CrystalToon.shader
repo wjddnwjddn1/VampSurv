@@ -91,7 +91,7 @@ Shader "Crystal/Toon"
                 albedo = max(0, lerp(grey.xxx, albedo, _Saturation));
                 float3 n = normalize(i.normal);
                 float3 l = normalize(_WorldSpaceLightPos0.xyz);
-                float3 viewDir = normalize(_WorldSpaceCameraPos - i.world);
+                float3 viewDir = unity_OrthoParams.w > .5 ? normalize(UNITY_MATRIX_V[2].xyz) : normalize(_WorldSpaceCameraPos - i.world);
                 half ndl = dot(n, l) * SHADOW_ATTENUATION(i);
                 half band = smoothstep(.02, .08, ndl) * .55 + smoothstep(.55, .62, ndl) * .2;
                 half3 lit = albedo * lerp(_ShadeColor.rgb, half3(1, 1, 1), band + .25);

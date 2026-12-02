@@ -247,17 +247,18 @@ public sealed partial class CrystalSurvivor
             {
                 Vector3 center = target.Root.position;
                 float radius = 2.85f * reach * (evolved ? 1.5f : 1f);
+                float scaledRadius = radius * AreaScale;
                 FxLightning(actor.position, center, color, .08f);
                 for (int i = 0; i < enemies.Count; i++)
-                    if ((enemies[i].Root.position - center).sqrMagnitude < radius * radius)
+                    if ((enemies[i].Root.position - center).sqrMagnitude < scaledRadius * scaledRadius)
                         enemies[i].SlowTime = Mathf.Max(enemies[i].SlowTime, 1.1f);
                 AreaHit(center, radius, 26f * power, color, showRing: !FxReady);
-                PlayEffect("resonance", center, radius * 2f, () =>
+                PlayEffect("resonance", center, scaledRadius * 2f, () =>
                 {
-                    if (FxReady) FxResonance(center, radius, color);
+                    if (FxReady) FxResonance(center, scaledRadius, color);
                     else PixelBurst(center, color, 8, .65f);
                 });
-                WeaponTierFx(Attack.Resonance, center, radius, level, evolved, color);
+                WeaponTierFx(Attack.Resonance, center, scaledRadius, level, evolved, color);
                 break;
             }
             case Attack.Whip:
@@ -276,6 +277,7 @@ public sealed partial class CrystalSurvivor
         StressMark("offers");
         upgradeShownAt = Time.unscaledTime;
         offerCursor = -1;
+        lastCursorAxis = 0f;
         offers.Clear();
         var pool = new List<(Offer Offer, float Weight)>();
         bool weaponRoom = weapons.Count < WeaponLimit;

@@ -76,7 +76,11 @@ public sealed partial class CrystalSurvivor
     private void DropTreasure(Vector3 origin)
     {
         DropSpecial(PickupKind.Chest, origin);
-        for (int i = 0; i < 4; i++) DropExperience(origin + Random.insideUnitSphere * .6f, 3);
+        for (int i = 0; i < 4; i++)
+        {
+            Vector2 scatter = Random.insideUnitCircle * .6f;
+            DropExperience(origin + new Vector3(scatter.x, 0f, scatter.y), 3);
+        }
         PlayJingle(chestJingle, .5f);
         if (FxReady) FxCoins(origin + Vector3.up * .5f, 14);
     }

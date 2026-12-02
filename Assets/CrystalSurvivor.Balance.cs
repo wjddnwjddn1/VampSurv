@@ -51,11 +51,18 @@ public sealed partial class CrystalSurvivor
         balanceTesting = true;
         capturingUi = true;
         audioEnabled = false;
+        int savedGear = equippedGear;
+        int savedSkill0 = equippedSkills[0], savedSkill1 = equippedSkills[1];
+        equippedGear = 0;
+        equippedSkills[0] = equippedSkills[1] = -1;
         Time.timeScale = 1f;
         yield return new WaitForSecondsRealtime(.5f);
         int endHero = allHeroes ? Roster.Length : firstHero + 1;
         for (int hero = firstHero; hero < endHero; hero++)
             yield return BalanceRun(hero, minutes * 60f, seed);
+        equippedGear = savedGear;
+        equippedSkills[0] = savedSkill0;
+        equippedSkills[1] = savedSkill1;
         Application.Quit(0);
     }
 

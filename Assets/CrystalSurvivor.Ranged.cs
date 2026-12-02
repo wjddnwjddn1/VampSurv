@@ -127,8 +127,8 @@ public sealed partial class CrystalSurvivor
     private bool UpdateBossVolley(Enemy enemy, float dt)
     {
         if (!BossVolleys || enemy.Windup > 0f) return false;
-        if (!enemy.Enraged && enemy.Health < enemy.MaxHealth * .5f) Enrage(enemy);
         if (enemy.ShotCooldown == 0f) enemy.ShotCooldown = 4f;
+        if (!enemy.Enraged && enemy.Health < enemy.MaxHealth * .5f) Enrage(enemy);
         if (enemy.VolleyWindup > 0f)
         {
             enemy.VolleyWindup -= dt;
@@ -175,9 +175,9 @@ public sealed partial class CrystalSurvivor
         });
     }
 
-    private void ClearEnemyShots()
+    private void ClearEnemyShots(bool resetHint = true)
     {
-        shooterHintShown = false;
+        if (resetHint) shooterHintShown = false;
         foreach (EnemyShot shot in enemyShots) ReleaseShot(shot.Root);
         enemyShots.Clear();
     }
