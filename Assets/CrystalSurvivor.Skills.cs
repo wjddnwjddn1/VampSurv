@@ -230,7 +230,7 @@ public sealed partial class CrystalSurvivor
                 {
                     if (pickup.Kind != PickupKind.Experience) continue;
                     if ((pickup.Root.position - origin).sqrMagnitude > 12f * 12f) continue;
-                    pickup.Root.position = Vector3.MoveTowards(pickup.Root.position, origin + Vector3.up * .3f, 13f);
+                    pickup.Pulling = true;
                     pulled = true;
                 }
                 if (!pulled) return false;
@@ -384,6 +384,34 @@ public sealed partial class CrystalSurvivor
         UpdateSkills();
         if (shots.Count != 6 || !Mathf.Approximately(hp, maxHp * .68f) || skillReadyAt[1] <= elapsed)
             throw new System.Exception("The cooldown or conditional healing failed");
+
+        float previousCooldown = skillReadyAt[1] - elapsed;
+        for (int rank = 2; rank <= 3; rank++)
+        {
+            ApplySkillUpgrade((int)SkillId.RepairKit);
+            if (SkillRank((int)SkillId.RepairKit) != rank)
+                throw new System.Exception($"Equipped Repair Kit did not reach Lv.{rank}");
+
+            elapsed = skillReadyAt[1];
+            hp = maxHp * .5f;
+            UpdateSkills();
+            float readyAt = skillReadyAt[1];
+            float cooldown = readyAt - elapsed;
+            if (!Mathf.Approximately(hp, maxHp * .68f) || cooldown <= .01f || cooldown >= previousCooldown)
+                throw new System.Exception($"Equipped Repair Kit did not cast with a shorter Lv.{rank} cooldown");
+
+            hp = maxHp * .5f;
+            elapsed = readyAt - .01f;
+            UpdateSkills();
+            if (!Mathf.Approximately(hp, maxHp * .5f) || skillReadyAt[1] != readyAt)
+                throw new System.Exception($"Equipped Repair Kit recast before its Lv.{rank} cooldown ended");
+            elapsed = readyAt;
+            UpdateSkills();
+            if (!Mathf.Approximately(hp, maxHp * .68f) || skillReadyAt[1] <= elapsed)
+                throw new System.Exception($"Equipped Repair Kit did not recast after its Lv.{rank} cooldown ended");
+            previousCooldown = cooldown;
+        }
+
         ToggleSkill(0);
         ToggleSkill(1);
         if (equippedSkills[0] != -1 || equippedSkills[1] != -1)
@@ -391,6 +419,33 @@ public sealed partial class CrystalSurvivor
 
         Begin();
         Vector3 origin = actor.position;
+        DropExperience(origin + Vector3.right * 12.1f, 1);
+        Pickup distantShard = pickups[^1];
+        DropSpecial(PickupKind.Heal, origin + Vector3.left * 8f);
+        Pickup healingCrystal = pickups[^1];
+        DropExperience(origin + Vector3.right * 11.9f, 1);
+        Pickup shard = pickups[^1];
+        Vector3 shardStart = shard.Root.position;
+        int experienceBefore = experience;
+        if (!TryCastSkill(SkillId.MagnetPulse) || !shard.Pulling || shard.Root.position != shardStart ||
+            distantShard.Pulling || healingCrystal.Pulling)
+            throw new System.Exception("Magnet Pulse did not start pulling only nearby experience crystals in place");
+
+        const float pickupStep = .02f;
+        elapsed += pickupStep;
+        MovePickups(pickupStep);
+        if (!pickups.Contains(shard) || experience != experienceBefore ||
+            (shard.Root.position - origin).sqrMagnitude >= (shardStart - origin).sqrMagnitude)
+            throw new System.Exception("Magnet Pulse did not move the experience crystal toward the player over time");
+        for (int step = 0; step < 60 && pickups.Contains(shard); step++)
+        {
+            elapsed += pickupStep;
+            MovePickups(pickupStep);
+        }
+        if (pickups.Contains(shard) || experience != experienceBefore + shard.Value ||
+            !pickups.Contains(distantShard) || !pickups.Contains(healingCrystal))
+            throw new System.Exception("Magnet Pulse did not collect only the pulled experience crystal");
+
         SpawnEnemy(0, origin + Vector3.right * 1.65f);
         Enemy target = enemies[^1];
         if (!TryCastSkill(SkillId.ShockRing) || target.Health > 0f)
@@ -409,11 +464,6 @@ public sealed partial class CrystalSurvivor
         float healthBefore = hp;
         DamagePlayer(16f);
         if (hp != healthBefore || shieldCharge != 8f) throw new System.Exception("Guard Field did not absorb damage");
-        SpawnEnemy(0, origin + Vector3.right * 8f);
-        Hurt(enemies[^1], 1000f);
-        Pickup shard = pickups[^1];
-        if (!TryCastSkill(SkillId.MagnetPulse) || Vector3.Distance(shard.Root.position, origin) > .4f)
-            throw new System.Exception("Magnet Pulse did not pull an experience shard");
         if (!TryCastSkill(SkillId.MineDrop) || mines.Count != 1)
             throw new System.Exception("Mine Drop did not place a mine");
         if (!TryCastSkill(SkillId.Overdrive) || overdriveUntil <= elapsed)
