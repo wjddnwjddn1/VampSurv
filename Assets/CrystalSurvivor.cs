@@ -1118,7 +1118,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void PlaceMine(Vector3 target, float damage = 45f, float radius = 2.65f, Color? tint = null)
     {
         Color color = tint ?? Accent;
-        Vector3 position = actor.position + Vector3.ClampMagnitude(target - actor.position, 3.25f);
+        Vector3 toss = Vector3.ClampMagnitude(target - actor.position, 3.25f);
+        toss.y = 0f;
+        // Slide the throw around solid props so a mine never lands inside a pump or beacon.
+        Vector3 position = MoveAroundProps(actor.position, toss, .4f);
+        if (PropOverlap(position, .3f) > 0f) position = actor.position;
         var root = new GameObject("Workshop mine").transform;
         root.position = position;
         Shape("Mine casing", PrimitiveType.Cylinder, new(0, .085f, 0),
@@ -1185,14 +1189,49 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             AnimateShot(shot, dt);
             Enemy impact = null;
             float nearest = float.PositiveInfinity;
+            float impactFraction = 1f;
             foreach (var e in enemies)
             {
                 Vector3 delta = e.Root.position - start;
                 delta.y = 0;
                 float fraction = Mathf.Clamp01(Vector3.Dot(delta, move) / Mathf.Max(.001f, move.sqrMagnitude));
                 float range = e.Size + .34f;
-                if ((delta - move * fraction).sqrMagnitude < range * range && delta.sqrMagnitude < nearest)
-                { impact = e; nearest = delta.sqrMagnitude; }
+                float miss = (delta - move * fraction).sqrMagnitude;
+                if (miss < range * range && delta.sqrMagnitude < nearest)
+                {
+                    impact = e;
+                    nearest = delta.sqrMagnitude;
+                    // Where the shot first enters this enemy's hit circle, so it can be compared with a prop contact.
+                    impactFraction = Mathf.Max(0f, fraction - Mathf.Sqrt(range * range - miss) / Mathf.Max(.001f, move.magnitude));
+                }
+            }
+            // Solid props stop shots. Walk the segment so a fast shot cannot skip a thin prop,
+            // and let whichever comes first along the path (prop or enemy) take the hit.
+            float propFraction = ShotPropFraction(start, move);
+            if (propFraction <= 1f && (impact == null || propFraction < impactFraction))
+            {
+                Vector3 wall = start + move * propFraction;
+                shot.Root.position = wall;
+                wall.y = 0f;
+                if (shot.Explosive)
+                {
+                    damageSource = shot.Source;
+                    AreaHit(wall, shot.Radius, shot.Hit, shot.Color, showRing: false);
+                    AreaBurn(wall, shot.Radius, shot.Hit * .25f);
+                    damageSource = null;
+                    PlaySfx(boomSound, .55f);
+                    float blast = shot.Radius * AreaScale;
+                    Color tint = shot.Color;
+                    PlayEffect("explosion", wall, blast * 2f, () =>
+                    {
+                        FxFlash(wall, tint, blast * .70f, .075f);
+                        FxShockwave(wall, blast, tint, .28f, .3f);
+                    });
+                }
+                else if (FxReady) FxSparkle(wall + Vector3.up * .45f, 4, shot.Color, .3f);
+                ReleaseShot(shot.Root, ShotPool(shot.Style));
+                shots.RemoveAt(i);
+                continue;
             }
             if (impact != null)
             {
@@ -1226,6 +1265,18 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             ReleaseShot(shot.Root, ShotPool(shot.Style));
             shots.RemoveAt(i);
         }
+    }
+
+    // First point (0..1 along move) where a shot touches a solid prop, or 2 when the path is clear.
+    private float ShotPropFraction(Vector3 start, Vector3 move)
+    {
+        int steps = Mathf.Max(1, Mathf.CeilToInt(move.magnitude / .2f));
+        for (int step = 1; step <= steps; step++)
+        {
+            float t = (float)step / steps;
+            if (PropOverlap(start + move * t, .12f) > 0f) return t;
+        }
+        return 2f;
     }
 
     private void AreaHit(Vector3 center, float range, float damage, Color color, bool showRing = true)
@@ -1739,6 +1790,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void Select(int i)
     {
         if (!IsHeroAvailable(i)) return;
+        // Clicking the hero already shown on the menu should not rebuild its preview.
+        if (i == selection && phase == Phase.Menu && actorVisual) return;
         selection = i;
         ShowMenu();
     }
@@ -2093,7 +2146,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             view.Render();
             RenderTexture.active = target;
             texture.ReadPixels(new Rect(0, 0, width, height), 0, 0);
-            string folder = System.IO.Path.GetDirectoryName(Application.dataPath);
+            // Keep test screenshots out of the shipped build root.
+            string folder = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "Captures");
+            System.IO.Directory.CreateDirectory(folder);
             System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, file), texture.EncodeToPNG());
         }
         finally
@@ -2189,6 +2244,14 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (SkillRank(1) != skillRank + 1) throw new Exception("The level-up skill was not learned");
             ChooseUpgrade(0);
             if (phase != Phase.Playing || level != 3) throw new Exception("Upgrade selection failed");
+            // Enough experience for two levels at once must chain straight into a second level-up.
+            experience = nextExperience + (nextExperience + 3 + (level + 1) / 4);
+            phase = Phase.Upgrade;
+            RollOffers();
+            ChooseUpgrade(0);
+            if (phase != Phase.Upgrade || level != 4) throw new Exception("Overflow experience did not chain a second level-up");
+            ChooseUpgrade(0);
+            if (phase != Phase.Playing || level != 5) throw new Exception("Chained level-up did not finish");
             Begin();
             var initialSections = terrain.Count;
             spawnTimer = 1000;
