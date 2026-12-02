@@ -1,40 +1,90 @@
+using System;
 using System.Collections;
+using System.Globalization;
 using UnityEngine;
 
-// Run the player with --crystal-balance-test to let a simple bot play a 15 minute endless run at 4x speed.
-// Logs CRYSTAL_BALANCE lines every game minute and one CRYSTAL_BALANCE_END line, then quits.
+// --crystal-balance-test runs an endless-mode bot at 4x speed for up to 15 game minutes per hero.
 public sealed partial class CrystalSurvivor
 {
+    private const float BalanceDefaultMinutes = 15f;
     private bool botActive;
 
     private IEnumerator BalanceTest()
     {
+        string[] args = Environment.GetCommandLineArgs();
+        string heroOption = BalanceOption(args, "--crystal-balance-hero=");
+        string minutesOption = BalanceOption(args, "--crystal-balance-minutes=");
+        bool allHeroes = string.Equals(heroOption, "all", StringComparison.OrdinalIgnoreCase);
+        int firstHero = allHeroes ? 0 : selection;
+        if (heroOption != null && !allHeroes &&
+            (!int.TryParse(heroOption, NumberStyles.Integer, CultureInfo.InvariantCulture, out firstHero) ||
+             firstHero < 0 || firstHero >= Roster.Length))
+        {
+            Debug.LogError($"CRYSTAL_BALANCE_ERROR --crystal-balance-hero must be 0..{Roster.Length - 1} or all");
+            Application.Quit(1);
+            yield break;
+        }
+
+        float minutes = BalanceDefaultMinutes;
+        if (minutesOption != null &&
+            (!float.TryParse(minutesOption, NumberStyles.Float, CultureInfo.InvariantCulture, out minutes) ||
+             !(minutes > 0f && minutes <= BalanceDefaultMinutes)))
+        {
+            Debug.LogError("CRYSTAL_BALANCE_ERROR --crystal-balance-minutes must be greater than 0 and at most 15");
+            Application.Quit(1);
+            yield break;
+        }
+
         capturingUi = true;
         audioEnabled = false;
         yield return new WaitForSecondsRealtime(.5f);
+        int endHero = allHeroes ? Roster.Length : firstHero + 1;
+        for (int hero = firstHero; hero < endHero; hero++)
+            yield return BalanceRun(hero, minutes * 60f);
+        Application.Quit(0);
+    }
+
+    private static string BalanceOption(string[] args, string prefix)
+    {
+        string arg = Array.Find(args, value => value.StartsWith(prefix, StringComparison.Ordinal));
+        return arg?.Substring(prefix.Length);
+    }
+
+    private IEnumerator BalanceRun(int hero, float duration)
+    {
+        // Select directly so a locked hero can be tested without changing unlock progress.
+        selection = hero;
         Begin(true);
+        hitStopUntil = 0f;
         botActive = true;
         int nextLog = 60;
         float realStart = Time.realtimeSinceStartup;
-        while (true)
+        while (phase is not (Phase.Defeat or Phase.Victory))
         {
-            if (phase == Phase.Upgrade)
-            {
-                ChooseUpgrade(BotPick());
-            }
-            if (phase == Phase.Paused) phase = Phase.Playing;
-            if (phase is Phase.Defeat or Phase.Victory) break;
             if (elapsed >= nextLog)
             {
                 LogBalance("CRYSTAL_BALANCE");
                 nextLog += 60;
             }
+            if (elapsed >= duration) break;
             if (Time.realtimeSinceStartup - realStart > 600f) break;
+            if (phase == Phase.Upgrade) ChooseUpgrade(BotPick());
+            if (phase == Phase.Paused) phase = Phase.Playing;
             yield return null;
         }
         botActive = false;
-        LogBalance($"CRYSTAL_BALANCE_END result={(phase == Phase.Victory ? "victory" : phase == Phase.Defeat ? "defeat" : "timeout")}");
-        Application.Quit(0);
+        string result = phase switch
+        {
+            Phase.Victory => "victory",
+            Phase.Defeat => "defeat",
+            _ => elapsed >= duration ? "completed" : "timeout"
+        };
+        float damage = 0f;
+        foreach (float amount in damageBySource.Values) damage += amount;
+        float dps = elapsed > 0f ? damage / elapsed : 0f;
+        LogBalance($"CRYSTAL_BALANCE_END result={result} heroIndex={hero} hero=\"{Roster[hero].Name}\" " +
+                   $"dps={dps.ToString("F2", CultureInfo.InvariantCulture)}");
+        phase = Phase.Paused;
     }
 
     private void LogBalance(string tag)
