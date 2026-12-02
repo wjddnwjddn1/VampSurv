@@ -49,7 +49,7 @@ public sealed partial class CrystalSurvivor
         Enemy treasure = enemies[^1];
         treasure.Treasure = true;
         treasure.TreasureLeft = TreasureLife;
-        treasure.MaxHealth = treasure.Health = 60f + elapsed * .35f;
+        treasure.MaxHealth = treasure.Health = (60f + elapsed * .35f) * EnemyHealthScale;
         treasure.Speed = 3.9f;
         treasure.Root.name = "Treasure Wisp";
         treasure.Root.localScale = Vector3.one * 1.25f;

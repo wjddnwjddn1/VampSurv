@@ -18,6 +18,7 @@ public sealed partial class CrystalSurvivor
         string heroOption = BalanceOption(args, "--crystal-balance-hero=");
         string minutesOption = BalanceOption(args, "--crystal-balance-minutes=");
         string seedOption = BalanceOption(args, "--crystal-balance-seed=");
+        string difficultyOption = BalanceOption(args, "--crystal-balance-difficulty=");
         bool allHeroes = string.Equals(heroOption, "all", StringComparison.OrdinalIgnoreCase);
         int firstHero = allHeroes ? 0 : selection;
         if (heroOption != null && !allHeroes &&
@@ -48,6 +49,21 @@ public sealed partial class CrystalSurvivor
             yield break;
         }
 
+        Difficulty? difficulty = difficultyOption?.ToLowerInvariant() switch
+        {
+            null or "hard" => Difficulty.Hard,
+            "easy" => Difficulty.Easy,
+            "veryhard" => Difficulty.VeryHard,
+            _ => null
+        };
+        if (!difficulty.HasValue)
+        {
+            Debug.LogError("CRYSTAL_BALANCE_ERROR --crystal-balance-difficulty must be easy, hard or veryhard");
+            Application.Quit(1);
+            yield break;
+        }
+
+        SetDifficulty(difficulty.Value, false);
         balanceTesting = true;
         capturingUi = true;
         audioEnabled = false;
@@ -145,7 +161,7 @@ public sealed partial class CrystalSurvivor
         float dps = elapsed > 0f ? damage / elapsed : 0f;
         LogBalance($"CRYSTAL_BALANCE_END result={result} heroIndex={hero} hero=\"{Roster[hero].Name}\" " +
                    $"dps={dps.ToString("F2", CultureInfo.InvariantCulture)}",
-                   peakEnemies, enemySeconds, preBossEnemies, $" seed={seed}");
+                   peakEnemies, enemySeconds, preBossEnemies, $" seed={seed} difficulty={DifficultyId}");
         shardBank = savedShardBank;
         phase = Phase.Paused;
     }

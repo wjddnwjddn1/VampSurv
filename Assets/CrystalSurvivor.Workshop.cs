@@ -82,7 +82,8 @@ public sealed partial class CrystalSurvivor
         enemies.Add(new Enemy
         {
             Kind = kind, Root = root, Visual = visual, Health = health, MaxHealth = health,
-            Size = .66f, Speed = (rammer ? 2.22f : 1.48f) + Mathf.Min(2.4f, elapsed / 220f), SlamCooldown = rammer ? .9f : 1.35f
+            Size = .66f, Speed = (rammer ? 2.22f : 1.48f) + Mathf.Min(2.4f, elapsed / 220f) + EnemySpeedBonus,
+            SlamCooldown = rammer ? .9f : 1.35f
         });
     }
 

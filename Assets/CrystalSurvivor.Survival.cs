@@ -17,7 +17,20 @@ public sealed partial class CrystalSurvivor
     private Enemy finalBoss;
     private float bossWarnedFor = -1f;
     private const string BestSurvivalKey = "crystal-best-survival";
-    private float bestSurvival = -1f;
+    private readonly float[] bestSurvivalTimes = { -1f, -1f, -1f };
+    private string CurrentBestSurvivalKey => gameDifficulty == Difficulty.Hard
+        ? BestSurvivalKey : $"{BestSurvivalKey}-{DifficultyId}";
+
+    private float BestSurvival
+    {
+        get
+        {
+            int index = (int)gameDifficulty;
+            if (bestSurvivalTimes[index] < 0f)
+                bestSurvivalTimes[index] = PlayerPrefs.GetFloat(CurrentBestSurvivalKey, 0f);
+            return bestSurvivalTimes[index];
+        }
+    }
 
     private static string Clock(float seconds)
     {
@@ -28,12 +41,10 @@ public sealed partial class CrystalSurvivor
     // Keeps the longest endless run so the defeat and victory screens can show a record to beat.
     private void RecordSurvivalTime()
     {
-        if (balanceTesting) return;
-        if (bestSurvival < 0f) bestSurvival = PlayerPrefs.GetFloat(BestSurvivalKey, 0f);
-        if (!endlessMode || elapsed <= bestSurvival) return;
-        bestSurvival = elapsed;
+        if (balanceTesting || !endlessMode || elapsed <= BestSurvival) return;
+        bestSurvivalTimes[(int)gameDifficulty] = elapsed;
         if (smokeTesting || capturingUi) return;
-        PlayerPrefs.SetFloat(BestSurvivalKey, bestSurvival);
+        PlayerPrefs.SetFloat(CurrentBestSurvivalKey, elapsed);
         PlayerPrefs.Save();
     }
 
@@ -165,6 +176,7 @@ public sealed partial class CrystalSurvivor
     {
         Panel("15분 생존 성공!", $"처치 {kills}    레벨 {level}    보스 {bossesDefeated}");
         Label(new(426, 334, 428, 22), ShardLine, 15, Gold, true, TextAnchor.MiddleCenter);
+        Label(new(426, 420, 428, 22), DifficultyName, 14, Mint, true, TextAnchor.MiddleCenter);
         if (Button(new(444, 364, 192, 52), "계속 싸우기", Mint, Ink)) ContinueAfterVictory();
         if (Button(new(644, 364, 192, 52), "캐릭터 선택", new(.19f, .24f, .33f), Text)) ShowMenu();
         DrawDamageReport();

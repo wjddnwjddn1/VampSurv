@@ -511,7 +511,7 @@ public sealed partial class CrystalSurvivor
             // Only a light trickle of regular enemies while a boss fight is on.
             spawnTimer -= dt;
             if (spawnTimer > 0 || enemies.Count >= ArenaEnemyLimit) return;
-            spawnTimer = 1.1f;
+            spawnTimer = 1.1f * SpawnIntervalScale;
             SpawnEnemy(ChooseEnemyKind(3, .4f), OffscreenEntry());
             return;
         }
@@ -523,7 +523,7 @@ public sealed partial class CrystalSurvivor
         if (elapsed >= nextRingEventTime)
         {
             nextRingEventTime = elapsed + 80f * EventDelayScale;
-            int count = Mathf.Min(EnemyLimit - enemies.Count, 16 + Mathf.FloorToInt(elapsed / 60f) * 2);
+            int count = Mathf.Min(EnemyLimit - enemies.Count, 16 + Mathf.FloorToInt(elapsed / (60f * EventDelayScale)) * 2);
             for (int i = 0; i < count; i++)
             {
                 float angle = i * Mathf.PI * 2f / count;
@@ -546,18 +546,20 @@ public sealed partial class CrystalSurvivor
         }
 
         spawnTimer -= dt;
-        int minimumAlive = Mathf.Min(endlessMode ? 100 : 70, 6 + Mathf.FloorToInt(elapsed / 6f));
+        // Refilling below the minimum bypasses the regular spawn timer, so scale the target too.
+        int minimumAlive = Mathf.RoundToInt(Mathf.Min(endlessMode ? 100 : 70,
+            6 + Mathf.FloorToInt(elapsed / 6f)) / SpawnIntervalScale);
         if (enemies.Count < minimumAlive) spawnTimer = Mathf.Min(spawnTimer, 0f);
         if (spawnTimer > 0 || enemies.Count >= EnemyLimit) return;
-        int difficulty = endlessMode ? 3 : chapter;
-        spawnTimer = (.30f + (.95f - difficulty * .13f) / (1f + elapsed / 75f)) * SpawnIntervalScale;
-        float wispChance = Mathf.Min(.6f, .24f + difficulty * .105f + elapsed / 650f);
+        int waveTier = endlessMode ? 3 : chapter;
+        spawnTimer = (.30f + (.95f - waveTier * .13f) / (1f + elapsed / 75f)) * SpawnIntervalScale;
+        float wispChance = Mathf.Min(.6f, .24f + waveTier * .105f + elapsed / 650f);
         int group = Mathf.Min(5, 1 + Mathf.FloorToInt(elapsed / GroupGrowthSeconds));
         Vector3 entry = OffscreenEntry();
         for (int i = 0; i < group && enemies.Count < EnemyLimit; i++)
         {
             Vector2 spread = Random.insideUnitCircle * 1.2f;
-            SpawnEnemy(ChooseEnemyKind(difficulty, wispChance), entry + new Vector3(spread.x, 0f, spread.y));
+            SpawnEnemy(ChooseEnemyKind(waveTier, wispChance), entry + new Vector3(spread.x, 0f, spread.y));
         }
     }
 

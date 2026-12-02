@@ -75,6 +75,18 @@ public sealed partial class CrystalSurvivor
         return new Vector2((screen.x - guiOffsetX) / guiScale, (Screen.height - screen.y - guiOffsetY) / guiScale);
     }
 
+    private void DrawDifficultyPicker()
+    {
+        Label(new(62, 514, 100, 36), "난이도  D", 15, Muted, true);
+        for (int i = 0; i < DifficultyNames.Length; i++)
+        {
+            bool selected = (Difficulty)i == gameDifficulty;
+            Color background = selected ? Mint : new Color(.19f, .24f, .33f);
+            if (Button(new(166 + i * 152, 514, 146, 36), DifficultyNames[i], background, selected ? Ink : Text) && !selected)
+                SetDifficulty((Difficulty)i);
+        }
+    }
+
     private void DrawCasualHud()
     {
         // Experience bar across the top with a level badge.
@@ -95,6 +107,8 @@ public sealed partial class CrystalSurvivor
         Card(new Rect(560, 40, 160, 56), PanelColor, 24);
         Label(new Rect(560, 41, 160, 34), $"{seconds / 60:00}:{seconds % 60:00}", 28, Text, true, TextAnchor.MiddleCenter);
         Label(new Rect(560, 72, 160, 18), endlessMode ? SurvivalLabel() : CurrentChapter.Map, 12, Fade(Text, .75f), true, TextAnchor.MiddleCenter);
+        Card(new Rect(732, 51, 104, 28), PanelColor, 14);
+        Label(new Rect(732, 51, 104, 28), DifficultyName, 13, Mint, true, TextAnchor.MiddleCenter);
 
         // Character card with health.
         Card(new Rect(16, 48, 250, 54), PanelColor, 16);

@@ -568,7 +568,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         elapsed = hitFlash = stepClock = 0;
         ResetMoves();
         weaponTimer = .15f;
-        spawnTimer = .25f;
+        spawnTimer = .25f * SpawnIntervalScale;
         damageMultiplier = equippedGear == 5 ? 1.2f : 1f;
         attackSpeed = equippedGear == 4 ? 1.18f : equippedGear == 6 ? 1.1f : 1f;
         collectionRange = equippedGear == 2 ? 4.15f : 2.65f;
@@ -663,6 +663,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha0 + (i + 1) % 10))) Select(i);
             for (int i = 0; i < Chapters.Length; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.F1 + i))) SelectChapter(i);
+            if (Input.GetKeyDown(KeyCode.D)) CycleDifficulty();
             if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.JoystickButton7)) phase = Phase.Briefing;
             if (EndlessUnlocked && Input.GetKeyDown(KeyCode.E)) Begin(true);
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.R)) phase = Phase.Loadout;
@@ -1786,9 +1787,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase == Phase.Defeat)
         {
             Panel("탐험 종료", endlessMode
-                ? $"생존 {Clock(elapsed)}/15:00  ·  {(elapsed >= bestSurvival && elapsed > 0f ? "신기록!" : $"최고 {Clock(bestSurvival)}")}  ·  처치 {kills}"
+                ? $"생존 {Clock(elapsed)}/15:00  ·  {(elapsed >= BestSurvival && elapsed > 0f ? "신기록!" : $"최고 {Clock(BestSurvival)}")}  ·  처치 {kills}"
                 : $"생존 {Mathf.FloorToInt(elapsed)}초    처치 {kills}    골렘 {bossesDefeated}    레벨 {level}");
             if (runShardsPaid) Label(new(426, 334, 428, 22), ShardLine, 15, Gold, true, TextAnchor.MiddleCenter);
+            Label(new(426, 420, 428, 22), DifficultyName, 14, Mint, true, TextAnchor.MiddleCenter);
             if (Button(new(444, 364, 192, 52), "다시 도전", Mint, Ink)) Begin(endlessMode);
             DrawDamageReport();
             if (Button(new(644, 364, 192, 52), "캐릭터 선택", new(.19f,.24f,.33f), Text)) ShowMenu();
@@ -1799,9 +1801,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     {
         Fill(new(0,0,690,720), new(.032f,.049f,.076f,.96f));
         Fill(new(690,0,1,720), new(.31f,.47f,.50f,.55f));
-        Label(new(62,53,575,35), "CRYSTAL SURVIVOR", 24, Mint, true);
-        Label(new(58,85,590,104), "수정 광산", 78, Text, true);
-        Label(new(62,196,606,32), "광산의 각 구역을 차례로 조사하세요.", 22, Muted);
+        Label(new(62,30,575,35), "CRYSTAL SURVIVOR", 24, Mint, true);
+        Label(new(58,62,590,104), "수정 광산", 78, Text, true);
+        Label(new(62,168,606,32), "광산의 각 구역을 차례로 조사하세요.", 22, Muted);
         for (int i = 0; i < Roster.Length; i++)
         {
             Hero h = Roster[i];
@@ -1809,7 +1811,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             bool selected = selection == i;
             int col = i % 2;
             int line = i / 2;
-            Rect row = new(62 + col * 286, 236 + line * 44, 276, 38);
+            Rect row = new(62 + col * 286, 208 + line * 42, 276, 38);
             Color background = selected ? h.Color : new Color(.10f, .14f, .21f);
             Color foreground = selected ? Ink : available ? Text : Muted;
             if (available)
@@ -1824,13 +1826,13 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             string sub = available ? h.Power : (h.NeedsDeepMedal ? "무한 골렘 3마리" : $"{h.MapsRequired}맵 클리어");
             Label(new(row.x + 34, row.y + 19, 234, 17), sub, 12, selected ? Ink : Muted);
         }
+        DrawDifficultyPicker();
         if (Button(new(62, 565, 250, 59), "스토리 시작   Enter", Mint, Ink)) phase = Phase.Briefing;
         if (Button(new(330, 565, 286, 59), $"영구 강화   U   ·   {ShardBank}", Gold, Ink)) phase = Phase.Meta;
         if (EndlessUnlocked)
         {
             if (Button(new(62, 638, 250, 44), "무한 생존   E", new(.19f,.24f,.33f), Text)) Begin(true);
-            if (bestSurvival < 0f) bestSurvival = PlayerPrefs.GetFloat(BestSurvivalKey, 0f);
-            if (bestSurvival > 0f) Label(new(62, 684, 250, 22), $"최고 생존 {Clock(bestSurvival)}", 13, Mint, true, TextAnchor.MiddleCenter);
+            if (BestSurvival > 0f) Label(new(62, 684, 250, 22), $"{DifficultyName}  ·  최고 생존 {Clock(BestSurvival)}", 13, Mint, true, TextAnchor.MiddleCenter);
         }
         else Label(new(62, 638, 265, 44), "5맵 클리어 후 무한 생존 해금", 16, Muted);
         if (Button(new(330, 638, 133, 44), "장비   R", new(.19f,.24f,.33f), Text))
@@ -1890,7 +1892,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     {
         Fill(new(0, 0, 1280, 720), new(.018f,.027f,.049f,.84f));
         Fill(new(260, 168, 760, 379), new(.06f,.104f,.15f));
-        Label(new(302, 192, 676, 34), $"{chapter + 1}맵  {CurrentChapter.Map}   ·   관제 무전", 19, Mint, true);
+        Label(new(302, 192, 520, 34), $"{chapter + 1}맵  {CurrentChapter.Map}   ·   관제 무전", 19, Mint, true);
+        Label(new(832, 192, 146, 34), DifficultyName, 15, Mint, true, TextAnchor.MiddleRight);
         Label(new(300, 224, 680, 66), CurrentChapter.Title, 46, Text, true);
         Label(new(302, 304, 676, 48), CurrentChapter.Opening, 22, Text, wrap: true);
         Label(new(302, 360, 676, 50), CurrentChapter.Reply, 21, Muted, wrap: true);
@@ -1968,7 +1971,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Fill(new(0, 0, 1280, 720), new(.018f,.027f,.049f,.84f));
         Fill(new(292, 174, 696, 371), new(.06f,.104f,.15f));
         bool final = chapter == Chapters.Length - 1;
-        Label(new(332, 202, 616, 32), $"{chapter + 1}맵  {CurrentChapter.Map}   ·   작전 종료", 19, Mint, true);
+        Label(new(332, 202, 460, 32), $"{chapter + 1}맵  {CurrentChapter.Map}   ·   작전 종료", 19, Mint, true);
+        Label(new(802, 202, 146, 32), DifficultyName, 15, Mint, true, TextAnchor.MiddleRight);
         Label(new(330, 236, 620, 66), chapter == RiftChapter ? "광산 봉쇄 완료" : CurrentChapter.Title, 42, Text, true);
         Label(new(332, 307, 616, 46), CurrentChapter.Ending, 20, Text, wrap: true);
         Label(new(332, 356, 616, 54), CurrentChapter.Closing, 20, Muted, wrap: true);
@@ -2403,6 +2407,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestWorkshopAssets(capture);
             TestSampleModels(capture);
             TestFloodgate(capture);
+            TestDifficulty();
             Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy projectile flight and impact bounds, enemy warning removal, maps and unlocks");
             Application.Quit(0);
         }
