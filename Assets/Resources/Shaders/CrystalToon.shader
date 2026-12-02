@@ -11,6 +11,7 @@ Shader "Crystal/Toon"
         _RimColor ("Rim", Color) = (1, 0.95, 0.8, 1)
         _RimPower ("Rim power", Range(0.5, 8)) = 3
         _RimStrength ("Rim strength", Range(0, 2)) = 0.55
+        _SpecStrength ("Specular glint", Range(0, 1)) = 0.28
         _OutlineColor ("Outline", Color) = (0.05, 0.04, 0.07, 1)
         _OutlineWidth ("Outline width (world)", Float) = 0.022
         _Saturation ("Saturation boost", Range(0.5, 2)) = 1.18
@@ -61,7 +62,7 @@ Shader "Crystal/Toon"
             sampler2D _MainTex;
             float4 _MainTex_ST;
             half4 _Color, _ShadeColor, _RimColor;
-            half _RimPower, _RimStrength, _Saturation;
+            half _RimPower, _RimStrength, _SpecStrength, _Saturation;
 
             struct Attributes { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; };
             struct Varyings
@@ -99,6 +100,9 @@ Shader "Crystal/Toon"
                 lit += albedo * ShadeSH9(half4(n, 1)) * .35;
                 half rim = pow(saturate(1 - dot(n, viewDir)), _RimPower) * _RimStrength;
                 lit += _RimColor.rgb * rim * (.4 + .6 * saturate(n.y + .5));
+                float3 halfVec = normalize(l + viewDir);
+                half spec = smoothstep(.90, .94, saturate(dot(n, halfVec))) * _SpecStrength * SHADOW_ATTENUATION(i);
+                lit += _RimColor.rgb * spec;
                 return half4(lit, 1);
             }
             ENDCG

@@ -421,6 +421,7 @@ public sealed partial class CrystalSurvivor
         if (kind == PickupKind.Chest)
         {
             visual = SpawnModel(chestModel, Vector3.zero, .9f, root, Gold, false);
+            AddBlobShadow(root, 1.35f, -.185f);
             Ring(origin, 1.4f, Gold);
             FxFlash(origin, Gold, 1.8f, .12f);
             FxSparkle(origin, 8, Gold, .6f);

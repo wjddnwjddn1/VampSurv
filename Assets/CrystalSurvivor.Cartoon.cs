@@ -81,7 +81,7 @@ public sealed partial class CrystalSurvivor
 
     private Material blobMaterial;
 
-    private void AddBlobShadow(Transform parent, float height)
+    private void AddBlobShadow(Transform parent, float height, float yOffset = .025f)
     {
         if (!alphaParticleMaterial) return;
         if (!blobMaterial)
@@ -97,7 +97,7 @@ public sealed partial class CrystalSurvivor
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         blob.transform.SetParent(parent, false);
-        blob.transform.localPosition = Vector3.up * .025f;
+        blob.transform.localPosition = Vector3.up * yOffset;
         blob.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         blob.transform.localScale = Vector3.one * height * .62f;
     }

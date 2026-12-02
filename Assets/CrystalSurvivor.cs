@@ -1039,6 +1039,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             : enemyModels[kind];
         Transform visual = SpawnModel(prefab, Vector3.zero, boss ? 3.1f : kind == 1 ? .92f : .79f, root,
             boss ? Warning : kind == 1 ? new Color(.63f,.40f,.94f) : new Color(.92f,.43f,.44f), false);
+        AddBlobShadow(root, boss ? 2.6f : kind == 1 ? 1.05f : 1.0f);
         Animation motion = visual.GetComponentInChildren<Animation>();
         PlayLoop(motion, "walk");
         if (!boss)
@@ -1237,7 +1238,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         float dealt = damage * DamageScale * (critical ? CriticalMultiplier : 1f);
         CountDamage(Mathf.Min(dealt, Mathf.Max(0f, enemy.Health)));
         enemy.Health -= dealt;
-        enemy.Visual.localScale = Vector3.one * .91f;
+        enemy.Visual.localScale = enemy.Kind == 2 ? new Vector3(1.08f, .92f, 1.08f)
+            : critical ? new Vector3(1.26f, .72f, 1.26f) : new Vector3(1.16f, .80f, 1.16f);
         ReactToHit(enemy, dealt, critical);
         if (enemy.Health > 0) return;
         kills++;
@@ -1324,10 +1326,15 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (pull.sqrMagnitude > .005f) enemy.Root.rotation = Quaternion.LookRotation(pull);
             enemy.Step += dt * (enemy.Kind == 2 ? 8 : 13) * StatusSpeedFactor(enemy);
             if (enemy.Motion) PlayLoop(enemy.Motion, "walk");
+            else if (enemy.Kind == 1)
+            {
+                enemy.Visual.localPosition = Vector3.up * (Mathf.Sin(enemy.Step * .42f) * .11f + .30f);
+                enemy.Visual.localRotation = Quaternion.Euler(Mathf.Sin(enemy.Step * .31f) * 5f, 0f, Mathf.Cos(enemy.Step * .42f) * 7f);
+            }
             else
             {
-                enemy.Visual.localPosition = Vector3.up * (Mathf.Abs(Mathf.Sin(enemy.Step)) * .095f + (enemy.Kind == 1 ? .13f : 0f));
-                enemy.Visual.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(enemy.Step) * 6f);
+                enemy.Visual.localPosition = Vector3.up * (Mathf.Abs(Mathf.Sin(enemy.Step)) * .11f);
+                enemy.Visual.localRotation = Quaternion.Euler(Mathf.Cos(enemy.Step) * 4f, 0f, Mathf.Sin(enemy.Step) * 7f);
             }
             if (enemy.Treasure) continue;
             enemy.AttackCooldown -= dt;
@@ -1452,8 +1459,17 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (gem.Pulling)
                 gem.Root.position = Vector3.MoveTowards(gem.Root.position, destination, dt * 12f);
             float settle = Mathf.Sin(Mathf.PI * Mathf.Clamp01(gem.Age / .3f)) * .25f;
-            gem.Crystal.localPosition = Vector3.up * (settle + Mathf.Sin(gem.Spin * .024f) * .03f);
-            gem.Crystal.localRotation = Quaternion.Euler(12f, gem.Spin, 16f);
+            if (gem.Kind == PickupKind.Chest)
+            {
+                gem.Crystal.localPosition = Vector3.up * (settle + Mathf.Sin(gem.Spin * .04f) * .04f);
+                gem.Crystal.localRotation = Quaternion.Euler(0f, gem.Spin * .45f, 0f);
+                if (Random.value < dt * 3.5f) FxSparkle(gem.Root.position + Vector3.up * .35f, 1, Gold, .55f);
+            }
+            else
+            {
+                gem.Crystal.localPosition = Vector3.up * (settle + Mathf.Sin(gem.Spin * .024f) * .03f);
+                gem.Crystal.localRotation = Quaternion.Euler(12f, gem.Spin, 16f);
+            }
             if (distance > .43f) continue;
             if (gem.Kind != PickupKind.Experience)
             {

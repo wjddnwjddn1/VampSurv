@@ -49,6 +49,7 @@ public sealed partial class CrystalSurvivor
         supplyCartBounds = parts[0].bounds;
         foreach (Renderer part in parts) supplyCartBounds.Encapsulate(part.bounds);
         supplyCartBounds.Expand(new Vector3(-.26f, 0f, -.26f));
+        AddBlobShadow(supplyCart, 2.2f);
 
         supplyRing = MakeCircle(location, Gold);
         supplyRing.SetParent(supplyCart, true);
@@ -62,17 +63,18 @@ public sealed partial class CrystalSurvivor
         supplyFox = SpawnModel(supplyFoxModel, foxStart, .72f, null, Copper, false);
         supplyFox.name = "Mine guide fox";
         supplyFox.rotation = Quaternion.LookRotation(-side);
-        ShowToast("안내 여우를 따라 보급차로 가세요");
+        AddBlobShadow(supplyFox, 1.0f);
+        ShowToast("안내 여우를 따라 보급 광차로 가세요");
     }
 
     private void DrawSupplyMarker()
     {
-        if (!supplyRing || DrawEdgeMarker(supplyCart.position, "보급차", Gold)) return;
+        if (!supplyRing || DrawEdgeMarker(supplyCart.position, "보급 광차", Gold)) return;
         Vector2 point = WorldToGui(supplyCart.position + Vector3.up * 1.8f, out bool visible);
         if (!visible) return;
-        Rect label = new(point.x - 42f, point.y - 12f, 84f, 24f);
+        Rect label = new(point.x - 48f, point.y - 12f, 96f, 24f);
         Card(label, PanelColor, 9f);
-        Label(label, "보급차", 14, Gold, true, TextAnchor.MiddleCenter);
+        Label(label, "보급 광차", 14, Gold, true, TextAnchor.MiddleCenter);
     }
 
     private void ClearSupply()
