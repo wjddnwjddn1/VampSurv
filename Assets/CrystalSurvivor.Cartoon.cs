@@ -230,8 +230,12 @@ public sealed partial class CrystalSurvivor
             return true;
         });
         int count = 2 + (level >= 2 ? 1 : 0) + (level >= 4 ? 1 : 0) + (evolved ? 2 : 0);
-        float life = evolved ? WeaponInterval(Attack.Orbit) + .4f : 3.1f + .2f * level;
-        StartOrbit(count, 2.35f * reach, 21f * power, life, 210f, color, true);
+        // The opening ring needs help before extra crystals arrive. Fade the bonuses by level five.
+        float earlyBonus = evolved ? 0f : Mathf.Clamp01((5 - level) / 4f);
+        float life = evolved ? WeaponInterval(Attack.Orbit) + .4f : 3.1f + .2f * level + 1.2f * earlyBonus;
+        float radius = (2.35f + .85f * earlyBonus) * reach;
+        float damage = (21f + 6f * earlyBonus) * power;
+        StartOrbit(count, radius, damage, life, 210f, color, true);
     }
 
     private OrbitRing StartOrbit(int count, float radius, float damage, float life, float speed, Color color, bool weapon)
@@ -556,7 +560,7 @@ public sealed partial class CrystalSurvivor
         if (back.Health < backHealth) throw new System.Exception("Level 1 whip hit behind the hero");
 
         weapons.Add(new Weapon { Attack = Attack.Orbit });
-        SpawnEnemy(0, origin + Vector3.forward * 2.35f);
+        SpawnEnemy(0, origin + Vector3.forward * 3.2f);
         Enemy orbitTarget = enemies[^1];
         FireWeapon(weapons[^1], orbitTarget);
         if (orbitRings.Count != 1 || orbitRings[0].Items.Length != 2) throw new System.Exception("Orbit did not create two crystals");

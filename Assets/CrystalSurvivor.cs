@@ -385,7 +385,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     {
         Vector3 target = actor.position + CameraOffset + LookAhead(dt);
         cameraBase = Vector3.Lerp(cameraBase, target, 1f - Mathf.Exp(-10 * dt));
-        view.transform.position = cameraBase + ShakeOffset(dt);
+        view.transform.position = cameraBase + (balanceTesting ? Vector3.zero : ShakeOffset(dt));
         RefreshTerrain(cameraBase - CameraOffset);
     }
 
@@ -649,8 +649,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void Update()
     {
-        if (modelShowcase) return; // the model capture holds the camera and hides the UI
-        Time.timeScale = phase is Phase.Paused or Phase.Upgrade or Phase.Victory ? 0f : (Time.unscaledTime < hitStopUntil ? .06f : 1f) * (botActive ? 4f : 1f);
+        if (modelShowcase || balanceTesting) return;
+        Time.timeScale = phase is Phase.Paused or Phase.Upgrade or Phase.Victory ? 0f : Time.unscaledTime < hitStopUntil ? .06f : 1f;
         view.orthographicSize = Mathf.Max(9.9f, 14.6f / view.aspect);
         if (Input.GetKeyDown(KeyCode.M)) audioEnabled = !audioEnabled;
         UpdateMusic();
@@ -732,11 +732,6 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) movement.x += 1;
         if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) movement.x -= 1;
         movement = movement.sqrMagnitude > 0f ? movement.normalized : GamepadStick();
-        if (botActive)
-        {
-            movement = BotSteer();
-            if (BotWantsDash()) TryDash(movement);
-        }
         if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.JoystickButton0) || Input.GetKeyDown(KeyCode.JoystickButton5))
             TryDash(movement.normalized);
         Tick(Time.deltaTime, movement);
@@ -1272,7 +1267,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         enemies.Remove(enemy);
         if (enemy.Kind != 2) return;
         OnBossDefeated(enemy);
-        if (endlessMode && bossesDefeated >= DeepBossGoal && !deepGearUnlocked)
+        if (endlessMode && bossesDefeated >= DeepBossGoal && !deepGearUnlocked && !balanceTesting)
         {
             deepGearUnlocked = true;
             if (!smokeTesting)
@@ -1679,6 +1674,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void OnGUI()
     {
         if (modelShowcase) return;
+        if (balanceTesting && Event.current.type is not (EventType.Layout or EventType.Repaint)) return;
         float scale = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
         float offsetX = (Screen.width - 1280f * scale) / 2f;
         float offsetY = (Screen.height - 720f * scale) / 2f;

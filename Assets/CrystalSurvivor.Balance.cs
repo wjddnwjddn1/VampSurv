@@ -2,18 +2,22 @@ using System;
 using System.Collections;
 using System.Globalization;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 // --crystal-balance-test runs an endless-mode bot at 4x speed for up to 15 game minutes per hero.
 public sealed partial class CrystalSurvivor
 {
     private const float BalanceDefaultMinutes = 15f;
-    private bool botActive;
+    private const float BalanceStep = 1f / 64f;
+    private const float BalanceSpeed = 4f;
+    private bool balanceTesting;
 
     private IEnumerator BalanceTest()
     {
         string[] args = Environment.GetCommandLineArgs();
         string heroOption = BalanceOption(args, "--crystal-balance-hero=");
         string minutesOption = BalanceOption(args, "--crystal-balance-minutes=");
+        string seedOption = BalanceOption(args, "--crystal-balance-seed=");
         bool allHeroes = string.Equals(heroOption, "all", StringComparison.OrdinalIgnoreCase);
         int firstHero = allHeroes ? 0 : selection;
         if (heroOption != null && !allHeroes &&
@@ -35,12 +39,23 @@ public sealed partial class CrystalSurvivor
             yield break;
         }
 
+        int seed = Environment.TickCount;
+        if (seedOption != null &&
+            !int.TryParse(seedOption, NumberStyles.Integer, CultureInfo.InvariantCulture, out seed))
+        {
+            Debug.LogError("CRYSTAL_BALANCE_ERROR --crystal-balance-seed must be a signed 32-bit integer");
+            Application.Quit(1);
+            yield break;
+        }
+
+        balanceTesting = true;
         capturingUi = true;
         audioEnabled = false;
+        Time.timeScale = 1f;
         yield return new WaitForSecondsRealtime(.5f);
         int endHero = allHeroes ? Roster.Length : firstHero + 1;
         for (int hero = firstHero; hero < endHero; hero++)
-            yield return BalanceRun(hero, minutes * 60f);
+            yield return BalanceRun(hero, minutes * 60f, seed);
         Application.Quit(0);
     }
 
@@ -50,29 +65,67 @@ public sealed partial class CrystalSurvivor
         return arg?.Substring(prefix.Length);
     }
 
-    private IEnumerator BalanceRun(int hero, float duration)
+    private IEnumerator BalanceRun(int hero, float duration, int seed)
     {
         // Select directly so a locked hero can be tested without changing unlock progress.
         selection = hero;
-        Begin(true);
+        int savedShardBank = shardBank;
+        view.orthographicSize = Mathf.Max(9.9f, 14.6f / view.aspect);
+        shakeTime = shakeDuration = shakeStrength = 0f;
         hitStopUntil = 0f;
-        botActive = true;
+        fxClock = 0f;
+
+        Random.State outsideRandom = Random.state;
+        Random.InitState(seed);
+        Begin(true);
+        Random.State runRandom = Random.state;
+        Random.state = outsideRandom;
+
+        // Some pooled visuals roll random values when created. Start every run with a cold pool.
+        foreach (var stack in pool.Values)
+            foreach (Transform item in stack) Remove(item);
+        pool.Clear();
+        yield return null;
+
+        Debug.Log($"CRYSTAL_BALANCE_START heroIndex={hero} seed={seed} gear={equippedGear} initialHp={maxHp:F0}");
         int nextLog = 60;
         float realStart = Time.realtimeSinceStartup;
-        while (phase is not (Phase.Defeat or Phase.Victory))
+        float budget = 0f;
+        int preBossEnemies = -1;
+        int peakEnemies = enemies.Count;
+        double enemySeconds = 0;
+        while ((phase is Phase.Playing or Phase.Upgrade) && elapsed < duration &&
+               Time.realtimeSinceStartup - realStart <= 600f)
         {
-            if (elapsed >= nextLog)
+            // Pace the bot with real time and cap work per frame. Combat uses the same steps at any FPS.
+            budget += Mathf.Min(Time.unscaledDeltaTime * BalanceSpeed, .25f);
+            outsideRandom = Random.state;
+            Random.state = runRandom;
+            while ((phase is Phase.Playing or Phase.Upgrade) && elapsed < duration)
             {
-                LogBalance("CRYSTAL_BALANCE");
-                nextLog += 60;
+                float dt = Mathf.Min(BalanceStep, duration - elapsed);
+                if (budget < dt) break;
+                budget -= dt;
+
+                while (phase == Phase.Upgrade) ChooseUpgrade(BotPick());
+                if (phase != Phase.Playing) break;
+                if (!BossFight && elapsed < nextBossTime && elapsed + dt >= nextBossTime)
+                    preBossEnemies = enemies.Count;
+                enemySeconds += enemies.Count * (double)dt;
+                Vector3 movement = BotSteer();
+                if (BotWantsDash()) TryDash(movement);
+                Tick(dt, movement);
+                peakEnemies = Mathf.Max(peakEnemies, enemies.Count);
+                if (elapsed >= nextLog)
+                {
+                    LogBalance("CRYSTAL_BALANCE", peakEnemies, enemySeconds, preBossEnemies);
+                    nextLog += 60;
+                }
             }
-            if (elapsed >= duration) break;
-            if (Time.realtimeSinceStartup - realStart > 600f) break;
-            if (phase == Phase.Upgrade) ChooseUpgrade(BotPick());
-            if (phase == Phase.Paused) phase = Phase.Playing;
+            runRandom = Random.state;
+            Random.state = outsideRandom;
             yield return null;
         }
-        botActive = false;
         string result = phase switch
         {
             Phase.Victory => "victory",
@@ -83,16 +136,21 @@ public sealed partial class CrystalSurvivor
         foreach (float amount in damageBySource.Values) damage += amount;
         float dps = elapsed > 0f ? damage / elapsed : 0f;
         LogBalance($"CRYSTAL_BALANCE_END result={result} heroIndex={hero} hero=\"{Roster[hero].Name}\" " +
-                   $"dps={dps.ToString("F2", CultureInfo.InvariantCulture)}");
+                   $"dps={dps.ToString("F2", CultureInfo.InvariantCulture)}",
+                   peakEnemies, enemySeconds, preBossEnemies, $" seed={seed}");
+        shardBank = savedShardBank;
         phase = Phase.Paused;
     }
 
-    private void LogBalance(string tag)
+    private void LogBalance(string tag, int peakEnemies, double enemySeconds, int preBossEnemies, string suffix = "")
     {
         var build = new System.Text.StringBuilder();
         foreach (Weapon weapon in weapons) build.Append(weapon.Attack).Append(weapon.Evolved ? "*" : weapon.Level.ToString()).Append(' ');
+        double averageEnemies = elapsed > 0f ? enemySeconds / elapsed : 0;
         Debug.Log($"{tag} t={Clock(elapsed)} lv={level} hp={hp:F0}/{maxHp:F0} kills={kills} enemies={enemies.Count} " +
-                  $"bosses={bossesDefeated} weapons=[{build.ToString().Trim()}] passives={OwnedPassives}");
+                  $"bosses={bossesDefeated} weapons=[{build.ToString().Trim()}] passives={OwnedPassives} " +
+                  $"avgEnemies={averageEnemies.ToString("F2", CultureInfo.InvariantCulture)} peakEnemies={peakEnemies} " +
+                  $"preBossEnemies={preBossEnemies} bossArena={(BossFight ? 1 : 0)}{suffix}");
     }
 
     // Prefer evolutions, then new weapons, then weapon levels; otherwise the first card.
