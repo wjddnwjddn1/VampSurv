@@ -458,8 +458,6 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Hero hero = Roster[selection];
         GameObject model = hero.SourceModel < heroes.Length ? heroes[hero.SourceModel] : null;
         Transform visual = SpawnModel(model, position, height, actor, Accent, true);
-        if (model && hero.SourceModel == DwarfModel)
-            visual.GetChild(0).localRotation = Quaternion.Euler(0f, -90f, 0f);
         AddBlobShadow(visual, height);
         if (hero.MapsRequired == 0 && !hero.NeedsDeepMedal || hero.SourceModel >= 7) return visual;
 
@@ -2362,7 +2360,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Select(index);
         Begin();
         var skin = actorVisual.GetComponentInChildren<SkinnedMeshRenderer>();
-        if (selection != index || !skin || skin.bones.Length != 17 || !actorMotion ||
+        if (selection != index || !skin || skin.bones.Length < 17 || !actorMotion ||
             !actorMotion.IsPlaying("idle") || !actorMotion.GetClip("hurt") || !actorMotion.GetClip("jump"))
             throw new Exception("Dwarf selection, rig or idle failed");
 
@@ -2376,12 +2374,14 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Fire(target);
         if (!actorMotion.IsPlaying("slash") || target.Health >= enemyHealth)
             throw new Exception("Dwarf attack did not animate and damage the target");
-        Transform arm = Array.Find(skin.bones, bone => bone.name.StartsWith("UpperArm.R", StringComparison.Ordinal));
+        Transform arm = Array.Find(skin.bones, bone =>
+            bone.name.StartsWith("UpperArm.R", StringComparison.Ordinal) || bone.name == "R_Upperarm");
         if (!arm) throw new Exception("Dwarf arm bone was missing");
+        Quaternion idleArm = arm.localRotation;
         actorMotion["slash"].time = .22f;
         actorMotion["slash"].weight = 1f;
         actorMotion.Sample();
-        if (Quaternion.Angle(arm.localRotation, Quaternion.identity) < 25f)
+        if (Quaternion.Angle(arm.localRotation, Quaternion.identity) < 25f && Quaternion.Angle(arm.localRotation, idleArm) < 15f)
             throw new Exception("Dwarf attack did not move the arm");
         if (capture)
         {

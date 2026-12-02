@@ -22,7 +22,8 @@ public sealed partial class CrystalSurvivor
     // Tripo MCP rigs report skinned bounds far larger than the mesh, which shrank them on screen,
     // so those models are sized from their mesh instead.
     private static bool UsesMeshBounds(string model) =>
-        model is "dwarf-engineer" or "crystal-golem" or "crystal-spider" or "crystal-boar" || model.StartsWith("toon-");
+        model is "dwarf-engineer" or "crystal-golem" or "crystal-spider" or "crystal-boar" or "crystal-dwarf" or "golem"
+            || model.StartsWith("toon-");
 
     // The golem minion should read as the heavy one among the small enemies.
     private static float ModelHeightScale(string model) => model == "crystal-golem" ? 1.65f : 1f;
@@ -49,7 +50,7 @@ public sealed partial class CrystalSurvivor
         ("Mine_Swing", "shoot"), ("Mine_Swing", "hurt"),
         ("Attack_Swoop", "attack"), ("Horn_Charge", "attack"), ("Lantern_Sway", "idle"),
         // Tripo MCP clips
-        ("Slash", "shoot"), ("Slash", "attack"), ("Slash", "slash"), ("Idle", "hurt"),
+        ("Slash", "shoot"), ("Slash", "attack"), ("Slash", "slash"), ("Idle", "hurt"), ("idle", "hurt"), ("Run", "jump"),
         ("Attack", "shoot"), ("Attack", "slash"), ("Attack", "attack"), ("Cast", "shoot"), ("Cast", "slash")
     };
 

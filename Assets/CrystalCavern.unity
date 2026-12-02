@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &785601548
+--- !u!1 &202054855
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 785601550}
-  - component: {fileID: 785601549}
+  - component: {fileID: 202054857}
+  - component: {fileID: 202054856}
   m_Layer: 0
   m_Name: Crystal Survivor
   m_TagString: Untagged
@@ -136,21 +136,21 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &785601549
+--- !u!114 &202054856
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 785601548}
+  m_GameObject: {fileID: 202054855}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0a52fa5fec2537549930bba06db58f6a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CrystalSurvivor
-  supplyFoxModel: {fileID: 1559109339673164703, guid: 4683b423a72818d48a0cd99a3524865c, type: 3}
-  supplyCartModel: {fileID: 2466052060130275738, guid: 18f798709c163454bba9d77160a5450e, type: 3}
-  riftIslandModel: {fileID: -8691583355953565616, guid: b9a692915ff01324ba0fc9d5eb23610a, type: 3}
+  supplyFoxModel: {fileID: -7554038148352911772, guid: 4683b423a72818d48a0cd99a3524865c, type: 3}
+  supplyCartModel: {fileID: -5809233129472452928, guid: 18f798709c163454bba9d77160a5450e, type: 3}
+  riftIslandModel: {fileID: -5476847499869651000, guid: b9a692915ff01324ba0fc9d5eb23610a, type: 3}
   propShader: {fileID: 46, guid: 0000000000000000f000000000000000, type: 0}
   heroes:
   - {fileID: 8771091787928289351, guid: 0017fe5c01ef170469cae0d69d762703, type: 3}
@@ -190,7 +190,7 @@ MonoBehaviour:
   - clips: []
   depositModel: {fileID: 1312402317568518328, guid: 72b981f8e90072447bafd506528f0483, type: 3}
   lanternModel: {fileID: -6561474427222867258, guid: 0b119bc49fb6042478e6b7e5959f879c, type: 3}
-  chestModel: {fileID: -5194931291617465940, guid: 5b535e4abc0b1ad48a2aef66c65f725c, type: 3}
+  chestModel: {fileID: -9152465245816008127, guid: 5b535e4abc0b1ad48a2aef66c65f725c, type: 3}
   sceneryModels:
   - {fileID: -1779651195817442198, guid: b8f65adcdfdc7224a87eb4eef7b05726, type: 3}
   - {fileID: 1782724975119554016, guid: 0a1097f7da1afa04284640e44c6bf7cf, type: 3}
@@ -227,13 +227,13 @@ MonoBehaviour:
   - {fileID: 8771091787928289351, guid: b17300e3c820bd74f82c74bb4e8dfdb9, type: 3}
   - {fileID: 3593352793040926297, guid: 77804a1fc02ea2741aa3d9375ee18a52, type: 3}
   - {fileID: 4813681199406985648, guid: 7fcce68970273944281e2d39b49afee7, type: 3}
---- !u!4 &785601550
+--- !u!4 &202054857
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 785601548}
+  m_GameObject: {fileID: 202054855}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -246,4 +246,4 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 785601550}
+  - {fileID: 202054857}
