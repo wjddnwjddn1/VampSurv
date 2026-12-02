@@ -78,7 +78,7 @@ public sealed partial class CrystalSurvivor
         if (rammer) BuildRammer(visual);
         else BuildSentinel(visual);
         AddBlobShadow(root, 1.35f);
-        float health = ((rammer ? 49f : 42f) + Mathf.Floor(elapsed / 24f) * 3f) * (endlessMode ? 1f + elapsed / 300f : 1f);
+        float health = ((rammer ? 49f : 42f) + Mathf.Floor(elapsed / 24f) * 3f) * (endlessMode ? 1f + elapsed / 300f : 1f) * EnemyHealthScale;
         enemies.Add(new Enemy
         {
             Kind = kind, Root = root, Visual = visual, Health = health, MaxHealth = health,

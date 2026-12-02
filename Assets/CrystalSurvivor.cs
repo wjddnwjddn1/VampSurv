@@ -242,6 +242,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         smokeTesting = Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-smoke-test") >= 0;
         Random.InitState(smokeTesting ? 62167 : Environment.TickCount);
         LoadSkills();
+        // Tests always run on the original (Hard) tuning, whatever the player saved.
+        if (smokeTesting) gameDifficulty = Difficulty.Hard;
+        else LoadDifficulty();
         world = new GameObject("Crystal Cavern").transform;
         MakeArena();
         uiFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Arial" }, 22);
@@ -1031,6 +1034,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         float health = boss
             ? (endlessMode ? 225 + bossesDefeated * 72 : 165 + chapter * 25 + bossesDefeated * 30)
             : ((kind == 1 ? 29 : 22) + Mathf.Floor(elapsed / 24f) * 3) * (endlessMode ? 1f + elapsed / 300f : 1f);
+        health *= EnemyHealthScale;
         float size = boss ? 1.1f : .41f;
         GameObject[] variants = kind == 0 ? miteVariants : wispVariants;
         GameObject prefab = !boss && enemyPrefabOverride ? enemyPrefabOverride
@@ -1049,7 +1053,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         {
             Root = root, Visual = visual, Motion = motion, SlamCooldown = 3.4f,
             Kind = kind, Size = size, Health = health, MaxHealth = health,
-            Speed = (boss ? 1.55f : kind == 1 ? 3.05f : 1.93f) + Mathf.Min(2.8f, elapsed / 205f)
+            Speed = (boss ? 1.55f : kind == 1 ? 3.05f : 1.93f) + Mathf.Min(2.8f, elapsed / 205f) + (boss ? 0f : EnemySpeedBonus)
         });
         if (!boss && ShouldSpawnShooter(kind)) MarkShooter(enemies[enemies.Count - 1]);
     }
@@ -1393,6 +1397,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void DamagePlayer(float amount)
     {
         if (hitFlash > .09f || phase != Phase.Playing || elapsed < dashUntil + .05f || elapsed < graceUntil) return;
+        amount *= EnemyDamageScale;
         if (elapsed < shieldUntil && shieldCharge > 0f)
         {
             float blocked = Mathf.Min(amount, shieldCharge);

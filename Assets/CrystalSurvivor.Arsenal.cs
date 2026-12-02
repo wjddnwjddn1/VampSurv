@@ -111,9 +111,9 @@ public sealed partial class CrystalSurvivor
         Array.Clear(passiveRanks, 0, passiveRanks.Length);
         offers.Clear();
         rerollsLeft = RerollsPerRun;
-        nextEliteTime = 42f;
-        nextRingEventTime = 75f;
-        nextSwarmEventTime = 120f;
+        nextEliteTime = 42f * EventDelayScale;
+        nextRingEventTime = 75f * EventDelayScale;
+        nextSwarmEventTime = 120f * EventDelayScale;
         toastText = null;
     }
 
@@ -517,12 +517,12 @@ public sealed partial class CrystalSurvivor
         }
         if (elapsed >= nextEliteTime)
         {
-            nextEliteTime = elapsed + (endlessMode ? 45f : 55f);
+            nextEliteTime = elapsed + (endlessMode ? 45f : 55f) * EventDelayScale;
             SpawnElite(OffscreenEntry());
         }
         if (elapsed >= nextRingEventTime)
         {
-            nextRingEventTime = elapsed + 80f;
+            nextRingEventTime = elapsed + 80f * EventDelayScale;
             int count = Mathf.Min(EnemyLimit - enemies.Count, 16 + Mathf.FloorToInt(elapsed / 60f) * 2);
             for (int i = 0; i < count; i++)
             {
@@ -533,7 +533,7 @@ public sealed partial class CrystalSurvivor
         }
         if (elapsed >= nextSwarmEventTime)
         {
-            nextSwarmEventTime = elapsed + 95f;
+            nextSwarmEventTime = elapsed + 95f * EventDelayScale;
             Vector3 start = OffscreenEntry();
             Vector3 side = Vector3.Cross(Vector3.up, (actor.position - start).normalized);
             int count = Mathf.Min(EnemyLimit - enemies.Count, 12);
@@ -550,9 +550,9 @@ public sealed partial class CrystalSurvivor
         if (enemies.Count < minimumAlive) spawnTimer = Mathf.Min(spawnTimer, 0f);
         if (spawnTimer > 0 || enemies.Count >= EnemyLimit) return;
         int difficulty = endlessMode ? 3 : chapter;
-        spawnTimer = .30f + (.95f - difficulty * .13f) / (1f + elapsed / 75f);
+        spawnTimer = (.30f + (.95f - difficulty * .13f) / (1f + elapsed / 75f)) * SpawnIntervalScale;
         float wispChance = Mathf.Min(.6f, .24f + difficulty * .105f + elapsed / 650f);
-        int group = Mathf.Min(5, 1 + Mathf.FloorToInt(elapsed / 60f));
+        int group = Mathf.Min(5, 1 + Mathf.FloorToInt(elapsed / GroupGrowthSeconds));
         Vector3 entry = OffscreenEntry();
         for (int i = 0; i < group && enemies.Count < EnemyLimit; i++)
         {
