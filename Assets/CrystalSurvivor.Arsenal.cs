@@ -221,8 +221,14 @@ public sealed partial class CrystalSurvivor
                 break;
             }
             case Attack.Burst:
-                Shoot(direction, 32f * power, true, 2.15f * reach * (evolved ? 1.5f : 1f), color);
+            {
+                // At level 1, 40 damage clears a 33.6-HP mite at 1:00 in endless mode.
+                // A 2.55-unit blast gives the blacksmith about 41% more coverage than a 2.15-unit blast.
+                float damage = weapon.Primary ? 40f : 32f;
+                float radius = weapon.Primary ? 2.55f : 2.15f;
+                Shoot(direction, damage * power, true, radius * reach * (evolved ? 1.5f : 1f), color);
                 break;
+            }
             case Attack.Pierce:
                 Pierce(direction, 30f * power, evolved ? 99 : 4 + (level - 1), color);
                 break;

@@ -136,7 +136,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         new("수정술사", "부채꼴 파편", "수정 세 발을 넓게 흩뿌림", new Color(.76f, .57f, 1f), 84, 5.1f, .69f, Attack.Fan, 1),
         new("동굴 수호자", "충격파", "가까이 다가온 적 모두를 타격", new Color(.43f, .9f, .61f), 142, 4.7f, .87f, Attack.Pulse, 2),
         new("전류 기술자", "연쇄 번개", "최대 세 마리에게 전류 전달", new Color(.36f, .77f, 1f), 91, 5.5f, .72f, Attack.Chain, 3),
-        new("화로 대장장이", "화염 폭발", "탄환이 닿은 곳에서 범위 폭발", new Color(1f, .45f, .35f), 112, 5.15f, .75f, Attack.Burst, 4),
+        new("화로 대장장이", "화염 폭발", "탄환이 닿은 곳에서 범위 폭발", new Color(1f, .45f, .35f), 112, 5.35f, .75f, Attack.Burst, 4),
         new("수정 사수", "관통 사격", "일직선에 있는 적을 최대 네 마리까지 타격", new Color(.40f, .93f, 1f), 94, 5.6f, .79f, Attack.Pierce, 0, 2),
         new("공방 공병", "설치 지뢰", "적이 밟으면 주변까지 폭발", new Color(.98f, .82f, .30f), 126, 5.05f, 1.12f, Attack.Mine, 4, 4),
         new("균열 감시자", "공명 파동", "표적 주변의 적에게 피해를 주고 둔화", new Color(.85f, .62f, 1f), 118, 5.25f, .94f, Attack.Resonance, 2, 0, true),

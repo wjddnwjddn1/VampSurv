@@ -175,7 +175,8 @@ public sealed partial class CrystalSurvivor
         return best;
     }
 
-    private static bool BotUsesMeleeSpacing(Attack attack) => attack is Attack.Pulse or Attack.Whip or Attack.Orbit;
+    // Orbit can hit while retreating. Holding the 3.2-unit ring made the druid stand still or chase ranged enemies.
+    private static bool BotUsesMeleeSpacing(Attack attack) => attack is Attack.Pulse or Attack.Whip;
 
     private Vector3 BotSteer(Attack primaryAttack)
     {
@@ -232,15 +233,6 @@ public sealed partial class CrystalSurvivor
 
     private Vector3 BotHoldMeleeRange(Attack attack, Vector3 fromTarget, float distance)
     {
-        if (attack == Attack.Orbit)
-        {
-            // Orbit hits along a ring, so hold near its path instead of the center.
-            OrbitRing ring = orbitRings.Find(candidate => candidate.Weapon);
-            float radius = ring != null ? ring.Radius : 3.2f;
-            if (distance < radius - .25f) return fromTarget.normalized;
-            return distance > radius + .25f ? -fromTarget.normalized : Vector3.zero;
-        }
-
         // Whip can acquire a target beyond the sweep. Keep kills close enough to pull in XP.
         float reach = attack == Attack.Whip ? 3.7f : WeaponRange(attack);
         float upper = Mathf.Min(reach * .8f, collectionRange * MagnetScale - .25f);
