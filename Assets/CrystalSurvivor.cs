@@ -1271,7 +1271,15 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 dyingBodies.Add(enemy.Root);
                 Destroy(enemy.Root.gameObject, 1.15f);
             }
-            else Remove(enemy.Root);
+            else
+            {
+                // Some Tripo remakes ship without a fall clip; tip the body over in code instead of popping it out.
+                dyingBodies.RemoveAll(body => !body);
+                dyingBodies.Add(enemy.Root);
+                if (enemy.Motion) enemy.Motion.Stop();
+                // Removal runs on real time: the final boss kill freezes timeScale on the victory screen.
+                StartCoroutine(Topple(enemy.Visual, .55f, enemy.Root));
+            }
         }
         else Remove(enemy.Root);
         enemies.Remove(enemy);
@@ -1413,11 +1421,40 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             return;
         }
         if (TryRevive()) return;
-        PlayAction(actorMotion, "fall", 1f, 1.6f);
+        if (!PlayAction(actorMotion, "fall", 1f, 1.6f) && actorVisual)
+        {
+            if (actorMotion) actorMotion.Stop();
+            StartCoroutine(Topple(actorVisual, .5f));
+        }
         phase = Phase.Defeat;
         RecordSurvivalTime();
         PayShards(false);
         PlaySfx(defeatSound, .6f, 0f);
+    }
+
+    // Code fallback for models without a "fall" clip: tip forward onto the ground and sink a little.
+    private System.Collections.IEnumerator Topple(Transform body, float duration, Transform removeAfter = null)
+    {
+        if (!body) yield break;
+        Quaternion start = body.localRotation;
+        Vector3 origin = body.localPosition;
+        float startedAt = Time.unscaledTime;
+        while (body && body.gameObject.activeInHierarchy)
+        {
+            float t = Time.unscaledTime - startedAt;
+            float k = Mathf.SmoothStep(0f, 1f, t / duration);
+            // Pitch around the parent's right axis, before the model's yaw correction, so it falls forward.
+            body.localRotation = Quaternion.AngleAxis(80f * k, Vector3.right) * start;
+            body.localPosition = origin + Vector3.down * (.12f * k);
+            if (t >= duration) break;
+            yield return null;
+        }
+        if (!removeAfter || !removeAfter.gameObject.activeInHierarchy) yield break;
+        float remaining = 1.15f - (Time.unscaledTime - startedAt);
+        if (remaining > 0f) yield return new WaitForSecondsRealtime(remaining);
+        if (!removeAfter || !removeAfter.gameObject.activeInHierarchy) yield break;
+        dyingBodies.Remove(removeAfter);
+        Remove(removeAfter);
     }
 
     private static bool PlayAction(Animation animation, string name, float startTime = 0f, float speed = 1f)
@@ -2346,6 +2383,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestProgression();
             TestMoves();
             TestRanged();
+            TestEnemyShotRevive();
             TestClusters();
             TestEliteTraits();
             TestStatuses();
@@ -2377,7 +2415,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Begin();
         var skin = actorVisual.GetComponentInChildren<SkinnedMeshRenderer>();
         if (selection != index || !skin || skin.bones.Length < 17 || !actorMotion ||
-            !actorMotion.IsPlaying("idle") || !actorMotion.GetClip("hurt") || !actorMotion.GetClip("jump"))
+            !actorMotion.IsPlaying("idle"))
             throw new Exception("Dwarf selection, rig or idle failed");
 
         weaponTimer = 1f;
@@ -2391,14 +2429,20 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (!actorMotion.IsPlaying("slash") || target.Health >= enemyHealth)
             throw new Exception("Dwarf attack did not animate and damage the target");
         Transform arm = Array.Find(skin.bones, bone =>
-            bone.name.StartsWith("UpperArm.R", StringComparison.Ordinal) || bone.name == "R_Upperarm");
+            bone && (bone.name.StartsWith("UpperArm.R", StringComparison.Ordinal) || bone.name == "R_Upperarm"));
         if (!arm) throw new Exception("Dwarf arm bone was missing");
-        Quaternion idleArm = arm.localRotation;
-        actorMotion["slash"].time = .22f;
-        actorMotion["slash"].weight = 1f;
+        // The Tripo crystal dwarf only ships Idle/Run/Attack, so hurt and jump are aliases and are not checked here.
+        // Sample the attack at two points: the arm must actually swing, not just start from a bent pose.
+        actorMotion.Play("slash", PlayMode.StopAll);
+        AnimationState slash = actorMotion["slash"];
+        slash.weight = 1f;
+        slash.time = slash.length * .1f;
         actorMotion.Sample();
-        if (Quaternion.Angle(arm.localRotation, Quaternion.identity) < 25f && Quaternion.Angle(arm.localRotation, idleArm) < 15f)
-            throw new Exception("Dwarf attack did not move the arm");
+        Quaternion windup = arm.localRotation;
+        slash.time = slash.length * .5f;
+        actorMotion.Sample();
+        if (Quaternion.Angle(arm.localRotation, windup) < 10f)
+            throw new Exception("Dwarf attack did not swing the arm");
         if (capture)
         {
             Vector3 cameraPosition = view.transform.position;

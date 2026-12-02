@@ -113,6 +113,13 @@ public static class BuildCrystalSurvivor
     private static void SetModels(SerializedObject config, string key, params string[] names)
     {
         var field = config.FindProperty(key);
+        // Hero slots are fixed indices (Roster.SourceModel), so a missing hero would shift every later hero.
+        if (key == "heroes")
+        {
+            for (int i = 0; i < names.Length; i++)
+                if (Model(names[i]) == null)
+                    throw new System.InvalidOperationException($"Hero model slot {i} '{names[i]}' is missing (expected Assets/Models/{names[i]}.glb)");
+        }
         names = names.Where(name => Model(name) != null).ToArray();
         if (key.EndsWith("Variants") || key == "sceneryModels" || key == "heroes") field.arraySize = names.Length;
         for (int i = 0; i < names.Length; i++)

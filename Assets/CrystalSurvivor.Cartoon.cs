@@ -230,8 +230,9 @@ public sealed partial class CrystalSurvivor
         });
         int count = 2 + (level >= 2 ? 1 : 0) + (level >= 4 ? 1 : 0) + (evolved ? 2 : 0);
         // Strong opening ring that grows monotonically with each level and with AreaScale.
+        // Restore the evolved ring's original 1.3x radius multiplier (lost when reach stopped being used here).
         float life = evolved ? WeaponInterval(Attack.Orbit) + .4f : 4.2f + .2f * (level - 1);
-        float radius = (3.2f + .1f * (level - 1)) * AreaScale;
+        float radius = (3.2f + .1f * (level - 1)) * (evolved ? 1.3f : 1f) * AreaScale;
         float damage = 27f * power;
         StartOrbit(count, radius, damage, life, 210f, color, true);
         PlaySfx(chimeSound, .32f, .25f);
