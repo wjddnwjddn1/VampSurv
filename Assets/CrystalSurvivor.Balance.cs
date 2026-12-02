@@ -182,12 +182,13 @@ public sealed partial class CrystalSurvivor
         return best;
     }
 
-    // Orbit can hit while retreating. Holding the 3.2-unit ring made the druid stand still or chase ranged enemies.
     private static bool BotUsesMeleeSpacing(Attack attack) => attack is Attack.Pulse or Attack.Whip;
 
     private Vector3 BotSteer(Attack primaryAttack)
     {
         bool melee = BotUsesMeleeSpacing(primaryAttack);
+        bool orbitOpening = primaryAttack == Attack.Orbit && weapons.Count == 1;
+        bool closeSpacing = melee || orbitOpening;
         Vector3 away = Vector3.zero;
         Enemy nearest = null;
         Vector3 fromNearest = Vector3.zero;
@@ -197,13 +198,16 @@ public sealed partial class CrystalSurvivor
             Vector3 d = actor.position - enemy.Root.position;
             d.y = 0f;
             float distance = d.magnitude;
-            if (melee && distance < nearestDistance)
+            if (distance < nearestDistance && (melee ||
+                orbitOpening && distance >= .01f && enemy.Kind < 2 && !enemy.Shooter && !enemy.Treasure))
             {
                 nearest = enemy;
                 fromNearest = d;
                 nearestDistance = distance;
             }
             float reach = melee ? enemy.Size + .65f : enemy.Kind == 2 ? 9f : 5f;
+            // The usual 5-unit retreat starts outside Orbit's 3.2-unit opening ring.
+            if (orbitOpening && enemy.Kind != 2) reach = enemy.Size + 1.25f;
             if (distance > reach || distance < .01f) continue;
             away += d / distance * ((reach - distance) / reach) * (enemy.Kind == 2 ? 3f : 1f);
         }
@@ -215,21 +219,32 @@ public sealed partial class CrystalSurvivor
             if (d.sqrMagnitude > 9f || Vector3.Dot(d, shot.Direction) < 0f) continue;
             Vector3 side = Vector3.Cross(Vector3.up, shot.Direction);
             Vector3 sidestep = side * Mathf.Sign(Vector3.Dot(side, d) + .01f) * 1.5f;
-            if (melee) dodge += sidestep;
+            if (closeSpacing) dodge += sidestep;
             else away += sidestep;
         }
-        if (melee)
+        if (closeSpacing)
         {
             if (dodge.sqrMagnitude > .01f) return dodge.normalized;
             if (away.sqrMagnitude > .0001f) return away.normalized;
-            if (nearest != null) return BotHoldMeleeRange(primaryAttack, fromNearest, nearestDistance);
+            if (melee && nearest != null) return BotHoldMeleeRange(primaryAttack, fromNearest, nearestDistance);
         }
         Pickup gem = null;
         float best = 14f * 14f;
         foreach (Pickup pickup in pickups)
         {
+            if (orbitOpening && pickup.Pulling) continue;
             float distance = (pickup.Root.position - actor.position).sqrMagnitude;
             if (distance < best) { best = distance; gem = pickup; }
+        }
+        if (orbitOpening && gem == null && nearest != null)
+        {
+            // Keep moving around pursuing enemies. Pickups take priority because they can land outside magnet range.
+            OrbitRing ring = orbitRings.Find(candidate => candidate.Weapon);
+            float radius = ring?.Radius ?? collectionRange * MagnetScale;
+            Vector3 outward = fromNearest.normalized;
+            Vector3 tangent = Vector3.Cross(Vector3.up, outward);
+            float correction = Mathf.Clamp((radius - nearestDistance) * 2f, -2f, 2f);
+            return (tangent + outward * correction).normalized;
         }
         Vector3 toward = gem != null ? (gem.Root.position - actor.position).normalized * .7f : Vector3.zero;
         toward.y = 0f;
