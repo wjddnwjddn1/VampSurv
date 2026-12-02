@@ -98,8 +98,13 @@ public sealed partial class CrystalSurvivor
             float along = Vector3.Dot(toward, shot.Direction);
             float closest = Mathf.Clamp(along, 0f, travel.magnitude);
             bool hit = (toward - shot.Direction * closest).sqrMagnitude <= EnemyShotHitRadius * EnemyShotHitRadius;
-            shot.Root.position = from + travel;
+            Vector3 end = from + travel;
+            shot.Root.position = end;
             if (!hit && shot.Life > 0f) continue;
+
+            // A lethal hit can revive the player and clear the remaining enemy shots.
+            enemyShots.RemoveAt(i);
+            ReleaseShot(shot.Root);
             if (hit)
             {
                 Vector3 at = from + shot.Direction * closest;
@@ -111,10 +116,8 @@ public sealed partial class CrystalSurvivor
                     FxEmbers(at, 5, Coral, 2.6f);
                 });
             }
-            else if (FxReady) FxSparkle(shot.Root.position, 3, Coral, .3f);
-            ReleaseShot(shot.Root);
-            enemyShots.RemoveAt(i);
-            if (phase != Phase.Playing) return;
+            else if (FxReady) FxSparkle(end, 3, Coral, .3f);
+            if (phase != Phase.Playing || enemyShots.Count == 0) return;
         }
     }
 
@@ -180,6 +183,39 @@ public sealed partial class CrystalSurvivor
         if (resetHint) shooterHintShown = false;
         foreach (EnemyShot shot in enemyShots) ReleaseShot(shot.Root);
         enemyShots.Clear();
+    }
+
+    private void TestEnemyShotRevive()
+    {
+        Begin();
+        revivesLeft = 1;
+        hp = 1f;
+
+        Enemy enemy = enemies[0];
+        FireEnemyShot(enemy, Vector3.forward);
+        FireEnemyShot(enemy, Vector3.forward);
+        Transform otherShot = enemyShots[0].Root;
+        Transform lethalShot = enemyShots[1].Root;
+        lethalShot.position = actor.position;
+
+        MoveEnemyShots(.01f);
+
+        if (phase != Phase.Playing || hp != maxHp * .5f || revivesLeft != 0 || graceUntil <= elapsed)
+            throw new System.Exception("Lethal enemy shot did not trigger revive");
+        if (enemyShots.Count != 0)
+            throw new System.Exception("Enemy shots remained after revive");
+
+        int lethalReturns = 0, otherReturns = 0;
+        if (pool.TryGetValue("shot", out var returnedShots))
+        {
+            foreach (Transform root in returnedShots)
+            {
+                if (root == lethalShot) lethalReturns++;
+                if (root == otherShot) otherReturns++;
+            }
+        }
+        if (lethalReturns != 1 || otherReturns != 1)
+            throw new System.Exception("Enemy shots were not returned to the pool exactly once after revive");
     }
 
     private void TestRanged()
