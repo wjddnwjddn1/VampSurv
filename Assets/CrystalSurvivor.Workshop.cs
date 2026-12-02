@@ -263,7 +263,7 @@ public sealed partial class CrystalSurvivor
         {
             if (!warningFillMaterial)
             {
-                warningFillMaterial = new Material(softAlpha) { mainTexture = Texture2D.whiteTexture };
+                warningFillMaterial = Owned(new Material(softAlpha) { mainTexture = Texture2D.whiteTexture });
                 warningFillMaterial.SetFloat("_UseVertexTint", 0f);
                 warningFillMaterial.SetColor("_Color", new Color(Warning.r, Warning.g * .7f, Warning.b * .7f, .10f));
             }

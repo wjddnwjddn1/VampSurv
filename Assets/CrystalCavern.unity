@@ -153,11 +153,15 @@ MonoBehaviour:
   riftIslandModel: {fileID: -8691583355953565616, guid: b9a692915ff01324ba0fc9d5eb23610a, type: 3}
   propShader: {fileID: 46, guid: 0000000000000000f000000000000000, type: 0}
   heroes:
-  - {fileID: 8771091787928289351, guid: 115de826e8e868e4f9d3520e5277a261, type: 3}
-  - {fileID: 8771091787928289351, guid: 0f8736d1592c3b049aaaf81c0ee94f3a, type: 3}
-  - {fileID: 8771091787928289351, guid: 5821e00037dab12499b352033023deb0, type: 3}
-  - {fileID: 8771091787928289351, guid: 9cb892488ca5ebe458c0ac2b1b7fc164, type: 3}
-  - {fileID: 8771091787928289351, guid: 1da5b7422bc3a8d41b1339e8b414fb4b, type: 3}
+  - {fileID: 8771091787928289351, guid: 0017fe5c01ef170469cae0d69d762703, type: 3}
+  - {fileID: 8771091787928289351, guid: c6b6a36404599dc438b23a7389dff4f3, type: 3}
+  - {fileID: 8771091787928289351, guid: e7d1178c6f5cdba40915366a08566168, type: 3}
+  - {fileID: 8771091787928289351, guid: ecc41cadc7370d14e8a004bbf7185118, type: 3}
+  - {fileID: 8771091787928289351, guid: 5c20dc38d3e107247bef69597327af7c, type: 3}
+  - {fileID: 8771091787928289351, guid: 61500ba9540855f4faab0b8f7bb16c33, type: 3}
+  - {fileID: 8771091787928289351, guid: f5385539794a7994c982103ae42bbd19, type: 3}
+  - {fileID: 8771091787928289351, guid: faf19be59a2d6cd4bae42da8f943cae6, type: 3}
+  - {fileID: 8771091787928289351, guid: 8cb535eef0e2ebe4893198469c1f6459, type: 3}
   - {fileID: 8771091787928289351, guid: f56dbc950debc4c47ac8f36d92545a59, type: 3}
   enemyModels:
   - {fileID: -388134830820454045, guid: 2ca2f706c4f794d46a1b6c27dcd87451, type: 3}
@@ -167,40 +171,23 @@ MonoBehaviour:
   - {fileID: 2452923906557443202, guid: 6569aeec479963e41832d3baa3dfa7e1, type: 3}
   - {fileID: -3202857711817444398, guid: 440ff404f90d49142b7451acbd488889, type: 3}
   - {fileID: -1444102351562645812, guid: ea34bf6c44fe38b42b598a31d2dda8c1, type: 3}
+  - {fileID: 8771091787928289351, guid: d78c9089900a0aa4b92aab67cee16591, type: 3}
+  - {fileID: 8771091787928289351, guid: d31f10ee1108730478a609fe68c85b0c, type: 3}
+  - {fileID: 8771091787928289351, guid: 2bca5f62c2cef6f4bb1b2fbabe23cda5, type: 3}
+  - {fileID: 8771091787928289351, guid: c306be158d46b914aa61313e67645faf, type: 3}
+  - {fileID: 8771091787928289351, guid: 0b46feaffccd94f4eb3b210f9a14f56c, type: 3}
+  - {fileID: 8771091787928289351, guid: 12e1e33d73e08dd4e9b7e916f94cef16, type: 3}
   wispVariants:
   - {fileID: -5919587859340438192, guid: 3a6acb7ee56ab3a4d92b0c572d2109c8, type: 3}
   - {fileID: 61312183856405584, guid: 4ff720b9a875d2f4b93a004c71ea2438, type: 3}
+  - {fileID: 8771091787928289351, guid: e7b12e08075320b428d113533dbfa79a, type: 3}
+  - {fileID: 8771091787928289351, guid: 638309f2625a80243b10175541061ee7, type: 3}
   actionClips:
-  - clips:
-    - {fileID: -6180418411058341868, guid: a955107a84e9793418fa059eee9bbc3b, type: 3}
-    - {fileID: 6820189261675742829, guid: a955107a84e9793418fa059eee9bbc3b, type: 3}
-    - {fileID: 2652845254095363116, guid: a955107a84e9793418fa059eee9bbc3b, type: 3}
-    - {fileID: -1569376647185775889, guid: a955107a84e9793418fa059eee9bbc3b, type: 3}
-    - {fileID: 5638027722608592375, guid: a955107a84e9793418fa059eee9bbc3b, type: 3}
-  - clips:
-    - {fileID: -6180418411058341868, guid: 17bf96cfe5c6c3a4c9a048902a68d826, type: 3}
-    - {fileID: 6820189261675742829, guid: 17bf96cfe5c6c3a4c9a048902a68d826, type: 3}
-    - {fileID: 2652845254095363116, guid: 17bf96cfe5c6c3a4c9a048902a68d826, type: 3}
-    - {fileID: -1569376647185775889, guid: 17bf96cfe5c6c3a4c9a048902a68d826, type: 3}
-    - {fileID: 5638027722608592375, guid: 17bf96cfe5c6c3a4c9a048902a68d826, type: 3}
-  - clips:
-    - {fileID: -6180418411058341868, guid: d26147dc42cef3b459fba0c507cb4d9d, type: 3}
-    - {fileID: 6820189261675742829, guid: d26147dc42cef3b459fba0c507cb4d9d, type: 3}
-    - {fileID: 2652845254095363116, guid: d26147dc42cef3b459fba0c507cb4d9d, type: 3}
-    - {fileID: -1569376647185775889, guid: d26147dc42cef3b459fba0c507cb4d9d, type: 3}
-    - {fileID: 5638027722608592375, guid: d26147dc42cef3b459fba0c507cb4d9d, type: 3}
-  - clips:
-    - {fileID: -6180418411058341868, guid: 219b1a5ca986fff40a6b2a73371c78b0, type: 3}
-    - {fileID: 6820189261675742829, guid: 219b1a5ca986fff40a6b2a73371c78b0, type: 3}
-    - {fileID: 2652845254095363116, guid: 219b1a5ca986fff40a6b2a73371c78b0, type: 3}
-    - {fileID: -1569376647185775889, guid: 219b1a5ca986fff40a6b2a73371c78b0, type: 3}
-    - {fileID: 5638027722608592375, guid: 219b1a5ca986fff40a6b2a73371c78b0, type: 3}
-  - clips:
-    - {fileID: -6180418411058341868, guid: 49e104b7f1b3d214ebfebe6e0fd616da, type: 3}
-    - {fileID: 6820189261675742829, guid: 49e104b7f1b3d214ebfebe6e0fd616da, type: 3}
-    - {fileID: 2652845254095363116, guid: 49e104b7f1b3d214ebfebe6e0fd616da, type: 3}
-    - {fileID: -1569376647185775889, guid: 49e104b7f1b3d214ebfebe6e0fd616da, type: 3}
-    - {fileID: 5638027722608592375, guid: 49e104b7f1b3d214ebfebe6e0fd616da, type: 3}
+  - clips: []
+  - clips: []
+  - clips: []
+  - clips: []
+  - clips: []
   depositModel: {fileID: 1312402317568518328, guid: 72b981f8e90072447bafd506528f0483, type: 3}
   lanternModel: {fileID: -6561474427222867258, guid: 0b119bc49fb6042478e6b7e5959f879c, type: 3}
   chestModel: {fileID: -5194931291617465940, guid: 5b535e4abc0b1ad48a2aef66c65f725c, type: 3}
@@ -235,6 +222,11 @@ MonoBehaviour:
   - {fileID: 2622421483585386672, guid: 26b0fcf2d71d1bb488644694f8adda2b, type: 3}
   - {fileID: -686309737951324845, guid: f4e5c551c0ef4c047b22de3d3446bad1, type: 3}
   - {fileID: 7122623643502722177, guid: d58082919da0c6b4d8b6fc6cbc6187f3, type: 3}
+  - {fileID: 4966884197089561679, guid: 28c689e79efb6c9468f8019623749d0e, type: 3}
+  - {fileID: 3721875243729441207, guid: a82067873bd62724bb09c96ed2471b4e, type: 3}
+  - {fileID: 8771091787928289351, guid: b17300e3c820bd74f82c74bb4e8dfdb9, type: 3}
+  - {fileID: 3593352793040926297, guid: 77804a1fc02ea2741aa3d9375ee18a52, type: 3}
+  - {fileID: 4813681199406985648, guid: 7fcce68970273944281e2d39b49afee7, type: 3}
 --- !u!4 &1536901915
 Transform:
   m_ObjectHideFlags: 0

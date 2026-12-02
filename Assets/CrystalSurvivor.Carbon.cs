@@ -66,18 +66,10 @@ public sealed partial class CrystalSurvivor
     private GameObject FindModel(GameObject[] models, string name) =>
         Array.Find(models, model => model && model.name == name);
 
-    // --crystal-carbon-capture: a gameplay shot with the Carbon miner, bats, beetles and props,
-    // then a close lineup of all six. Both are saved next to the player.
-    private IEnumerator CaptureCarbon()
+    private IEnumerator CapturePlay(int sourceModel, (GameObject Model, int Kind)[] foes,
+        string[] props, string file, int runningFrames)
     {
-        capturingUi = true;
-        audioEnabled = false;
-        int heroIndex = Array.FindIndex(Roster, hero => hero.SourceModel == 5);
-        GameObject bat = FindModel(wispVariants, "cave-bat");
-        GameObject beetle = FindModel(miteVariants, "crystal-beetle");
-        Debug.Log($"[CRYSTAL_CARBON] hero {heroes.Length > 5 && heroes[5]} bat {bat != null} beetle {beetle != null}");
-        yield return new WaitForSecondsRealtime(.6f);
-
+        int heroIndex = Array.FindIndex(Roster, hero => hero.SourceModel == sourceModel);
         if (heroIndex >= 0) selection = heroIndex;
         Begin();
         nextBossTime = nextTreasureTime = nextRockfall = float.MaxValue;
@@ -86,45 +78,68 @@ public sealed partial class CrystalSurvivor
         for (int i = 0; i < 8; i++)
         {
             float angle = i * .79f;
-            enemyPrefabOverride = i % 2 == 0 ? bat : beetle;
-            SpawnEnemy(i % 2 == 0 ? 1 : 0, new Vector3(Mathf.Sin(angle) * 6.4f, 0, Mathf.Cos(angle) * 4.6f));
+            var foe = foes[i % foes.Length];
+            enemyPrefabOverride = foe.Model;
+            SpawnEnemy(foe.Kind, new Vector3(Mathf.Sin(angle) * 6.4f, 0, Mathf.Cos(angle) * 4.6f));
         }
         enemyPrefabOverride = null;
-        var stage = new GameObject("Carbon props").transform;
+        var stage = new GameObject("Capture props").transform;
         stage.position = actor.position;
-        string[] props = { "scene-31-crystal-cluster", "scene-32-dynamite-crate", "scene-33-mine-lantern-post" };
         for (int i = 0; i < props.Length; i++)
         {
+            float height = props[i] is "scene-33-mine-lantern-post" or "scene-34-crystal-obelisk" ? 1.9f : 1.1f;
             Transform prop = SpawnModel(FindModel(sceneryModels, props[i]), new Vector3(-4.2f + i * 4.2f, 0f, -3.4f),
-                i == 2 ? 1.9f : 1.1f, stage, Mint, false);
+                height, stage, Mint, false);
             PlayLoop(prop.GetComponentInChildren<Animation>(), "idle");
         }
         phase = Phase.Playing;
         for (int i = 0; i < 40; i++)
         {
-            Tick(.016f, i < 20 ? Vector3.right * .4f : Vector3.zero);
+            Tick(.016f, i < runningFrames ? Vector3.right * .4f : Vector3.zero);
             yield return null;
         }
         phase = Phase.Paused;
         yield return new WaitForEndOfFrame();
-        SavePreview("CrystalSurvivor-carbon-play.png");
+        SavePreview(file);
+        Remove(stage);
+    }
 
-        // Close lineup: hero, bat, beetle, then the three props.
+    // --crystal-carbon-capture saves the Carbon and Tripo gameplay shots, then their combined lineup.
+    private IEnumerator CaptureCarbon()
+    {
+        capturingUi = true;
+        audioEnabled = false;
+        GameObject bat = FindModel(wispVariants, "cave-bat");
+        GameObject beetle = FindModel(miteVariants, "crystal-beetle");
+        Debug.Log($"[CRYSTAL_CARBON] hero {heroes.Length > 5 && heroes[5]} bat {bat != null} beetle {beetle != null}");
+        yield return new WaitForSecondsRealtime(.6f);
+
+        string[] carbonProps = { "scene-31-crystal-cluster", "scene-32-dynamite-crate", "scene-33-mine-lantern-post" };
+        yield return CapturePlay(5, new[] { (bat, 1), (beetle, 0) }, carbonProps, "CrystalSurvivor-carbon-play.png", 20);
+
+        GameObject golem = FindModel(miteVariants, "crystal-golem");
+        GameObject spider = FindModel(miteVariants, "crystal-spider");
+        GameObject boar = FindModel(miteVariants, "crystal-boar");
+        (GameObject Model, int Kind)[] tripoFoes = { (golem, 0), (spider, 0), (boar, 0) };
+        string[] tripoProps = { "scene-34-crystal-obelisk", "scene-35-crystal-crate" };
+        yield return CapturePlay(6, tripoFoes, tripoProps, "CrystalSurvivor-tripo-play.png", 40);
+        Debug.Log($"[CRYSTAL_TRIPO] hero {heroes.Length > 6 && heroes[6]} enemies {Array.FindAll(tripoFoes, foe => foe.Model != null).Length}");
+
+        // Each row shows a hero, enemies and props from one model set.
         enemies.ForEach(e => Remove(e.Root));
         enemies.Clear();
-        Destroy(stage.gameObject);
         var lineup = new GameObject("Carbon lineup").transform;
         lineup.position = actor.position;
         actorVisual.gameObject.SetActive(false);
         (GameObject Model, float Height, string Clip)[] row =
         {
             (heroes.Length > 5 ? heroes[5] : null, 1.6f, "run"), (bat, 1.1f, "walk"), (beetle, 1f, "walk"),
-            (FindModel(sceneryModels, props[0]), 1.3f, "idle"), (FindModel(sceneryModels, props[1]), 1f, "idle"),
-            (FindModel(sceneryModels, props[2]), 2.1f, "idle"),
-            (heroes.Length > 6 ? heroes[6] : null, 1.6f, "run"), (FindModel(miteVariants, "crystal-golem"), 1.2f, "walk"),
-            (FindModel(miteVariants, "crystal-spider"), .9f, "walk"), (FindModel(miteVariants, "crystal-boar"), 1f, "walk"),
-            (FindModel(sceneryModels, "scene-34-crystal-obelisk"), 1.8f, "idle"),
-            (FindModel(sceneryModels, "scene-35-crystal-crate"), 1f, "idle")
+            (FindModel(sceneryModels, carbonProps[0]), 1.3f, "idle"), (FindModel(sceneryModels, carbonProps[1]), 1f, "idle"),
+            (FindModel(sceneryModels, carbonProps[2]), 2.1f, "idle"),
+            (heroes.Length > 6 ? heroes[6] : null, 1.6f, "run"), (golem, 1.2f, "walk"),
+            (spider, .9f, "walk"), (boar, 1f, "walk"),
+            (FindModel(sceneryModels, tripoProps[0]), 1.8f, "idle"),
+            (FindModel(sceneryModels, tripoProps[1]), 1f, "idle")
         };
         for (int i = 0; i < row.Length; i++)
         {

@@ -658,8 +658,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         {
             RefreshTerrain(Vector3.zero);
             actorVisual.Rotate(0f, 13 * Time.deltaTime, 0f);
-            for (int i = 0; i < Roster.Length; i++)
-                if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) Select(i);
+            for (int i = 0; i < Roster.Length && i < 10; i++)
+                if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha0 + (i + 1) % 10))) Select(i);
             for (int i = 0; i < Chapters.Length; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.F1 + i))) SelectChapter(i);
             if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.JoystickButton7)) phase = Phase.Briefing;
@@ -715,8 +715,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase == Phase.RescueComplete)
         {
             if (Input.GetKeyDown(KeyCode.Return)) NextAfterEnding();
-            if (chapter >= RiftChapter && Input.GetKeyDown(KeyCode.E)) Begin(true);
-            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) ShowMenu();
+            else if (chapter >= RiftChapter && Input.GetKeyDown(KeyCode.E)) Begin(true);
+            else if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) ShowMenu();
             return;
         }
         if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7))
@@ -1748,7 +1748,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 if (Button(row, "", background, foreground)) Select(i);
             }
             else Fill(row, background);
-            Label(new(row.x + 13, row.y, 28, row.height), (i + 1).ToString(), 14,
+            Label(new(row.x + 13, row.y, 28, row.height), i == 9 ? "0" : (i + 1).ToString(), 14,
                 selected ? Ink : available ? h.Color : Muted, true);
             Label(new(row.x + 48, row.y, 163, row.height), h.Name, 18, foreground, true);
             Label(new(row.x + 221, row.y, 171, row.height), h.Power, 16, foreground);
@@ -1914,11 +1914,21 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             FloodgateChapter => "저수 터널 복구 완료",
             _ => Gear[chapter + 1].Name
         };
-        Label(new(332, 411, 616, 23), final ? $"{reward}   ·   {ShardLine}" : $"클리어 보상   {reward} · 공용 스킬 {(chapter == RiftChapter ? 1 : 2)}종   ·   {ShardLine}", 16, Mint, true);
+        int skillCount = 0;
+        foreach (var skill in SkillCatalog)
+            if (skill.Maps == chapter + 1) skillCount++;
+        string skillReward = skillCount > 0 ? $" · 공용 스킬 {skillCount}종" : "";
+        Label(new(332, 411, 616, 23), final ? $"{reward}   ·   {ShardLine}" : $"클리어 보상   {reward}{skillReward}   ·   {ShardLine}", 16, Mint, true);
         if (final)
         {
             if (Button(new(332, 435, 266, 54), "심층 무한 생존   E", Mint, Ink)) Begin(true);
             if (Button(new(614, 435, 242, 54), "맵 선택   Enter·Esc", new(.19f,.24f,.33f), Text)) ShowMenu();
+        }
+        else if (chapter == RiftChapter)
+        {
+            if (Button(new(332, 435, 174, 54), "다음 맵   Enter", Mint, Ink)) NextAfterEnding();
+            if (Button(new(518, 435, 198, 54), "심층 무한 생존   E", Mint, Ink)) Begin(true);
+            if (Button(new(728, 435, 150, 54), "맵 선택   Esc", new(.19f,.24f,.33f), Text)) ShowMenu();
         }
         else
         {
