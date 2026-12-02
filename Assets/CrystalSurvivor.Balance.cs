@@ -94,6 +94,7 @@ public sealed partial class CrystalSurvivor
         int preBossEnemies = -1;
         int peakEnemies = enemies.Count;
         double enemySeconds = 0;
+        Attack primaryAttack = Roster[hero].Attack;
         while ((phase is Phase.Playing or Phase.Upgrade) && elapsed < duration &&
                Time.realtimeSinceStartup - realStart <= 600f)
         {
@@ -112,8 +113,8 @@ public sealed partial class CrystalSurvivor
                 if (!BossFight && elapsed < nextBossTime && elapsed + dt >= nextBossTime)
                     preBossEnemies = enemies.Count;
                 enemySeconds += enemies.Count * (double)dt;
-                Vector3 movement = BotSteer();
-                if (BotWantsDash()) TryDash(movement);
+                Vector3 movement = BotSteer(primaryAttack);
+                if (BotWantsDash(primaryAttack, movement)) TryDash(movement);
                 Tick(dt, movement);
                 peakEnemies = Mathf.Max(peakEnemies, enemies.Count);
                 if (elapsed >= nextLog)
@@ -174,25 +175,46 @@ public sealed partial class CrystalSurvivor
         return best;
     }
 
-    // Run from nearby enemies, sidestep orbs, drift toward gems when it is safe.
-    private Vector3 BotSteer()
+    private static bool BotUsesMeleeSpacing(Attack attack) => attack is Attack.Pulse or Attack.Whip or Attack.Orbit;
+
+    private Vector3 BotSteer(Attack primaryAttack)
     {
+        bool melee = BotUsesMeleeSpacing(primaryAttack);
         Vector3 away = Vector3.zero;
+        Enemy nearest = null;
+        Vector3 fromNearest = Vector3.zero;
+        float nearestDistance = float.PositiveInfinity;
         foreach (Enemy enemy in enemies)
         {
             Vector3 d = actor.position - enemy.Root.position;
             d.y = 0f;
             float distance = d.magnitude;
-            float reach = enemy.Kind == 2 ? 9f : 5f;
+            if (melee && distance < nearestDistance)
+            {
+                nearest = enemy;
+                fromNearest = d;
+                nearestDistance = distance;
+            }
+            float reach = melee ? enemy.Size + .65f : enemy.Kind == 2 ? 9f : 5f;
             if (distance > reach || distance < .01f) continue;
             away += d / distance * ((reach - distance) / reach) * (enemy.Kind == 2 ? 3f : 1f);
         }
+        Vector3 dodge = Vector3.zero;
         foreach (EnemyShot shot in enemyShots)
         {
             Vector3 d = actor.position - shot.Root.position;
             d.y = 0f;
             if (d.sqrMagnitude > 9f || Vector3.Dot(d, shot.Direction) < 0f) continue;
-            away += Vector3.Cross(Vector3.up, shot.Direction) * Mathf.Sign(Vector3.Dot(Vector3.Cross(Vector3.up, shot.Direction), d) + .01f) * 1.5f;
+            Vector3 side = Vector3.Cross(Vector3.up, shot.Direction);
+            Vector3 sidestep = side * Mathf.Sign(Vector3.Dot(side, d) + .01f) * 1.5f;
+            if (melee) dodge += sidestep;
+            else away += sidestep;
+        }
+        if (melee)
+        {
+            if (dodge.sqrMagnitude > .01f) return dodge.normalized;
+            if (away.sqrMagnitude > .0001f) return away.normalized;
+            if (nearest != null) return BotHoldMeleeRange(primaryAttack, fromNearest, nearestDistance);
         }
         Pickup gem = null;
         float best = 14f * 14f;
@@ -208,10 +230,38 @@ public sealed partial class CrystalSurvivor
         return steer.normalized;
     }
 
-    private bool BotWantsDash()
+    private Vector3 BotHoldMeleeRange(Attack attack, Vector3 fromTarget, float distance)
     {
+        if (attack == Attack.Orbit)
+        {
+            // Orbit hits along a ring, so hold near its path instead of the center.
+            OrbitRing ring = orbitRings.Find(candidate => candidate.Weapon);
+            float radius = ring != null ? ring.Radius : 3.2f;
+            if (distance < radius - .25f) return fromTarget.normalized;
+            return distance > radius + .25f ? -fromTarget.normalized : Vector3.zero;
+        }
+
+        // Whip can acquire a target beyond the sweep. Keep kills close enough to pull in XP.
+        float reach = attack == Attack.Whip ? 3.7f : WeaponRange(attack);
+        float upper = Mathf.Min(reach * .8f, collectionRange * MagnetScale - .25f);
+        return distance > upper ? -fromTarget.normalized : Vector3.zero;
+    }
+
+    private bool BotWantsDash(Attack primaryAttack, Vector3 movement)
+    {
+        bool melee = BotUsesMeleeSpacing(primaryAttack);
         foreach (EnemyShot shot in enemyShots)
-            if ((shot.Root.position - actor.position).sqrMagnitude < 1.4f * 1.4f) return true;
+        {
+            Vector3 relative = actor.position - shot.Root.position;
+            if (relative.sqrMagnitude >= 1.4f * 1.4f) continue;
+            if (!melee) return true;
+            relative.y = 0f;
+            Vector3 side = Vector3.Cross(Vector3.up, shot.Direction);
+            if (Vector3.Dot(relative, shot.Direction) >= 0f &&
+                Vector3.Dot(movement, side) * Mathf.Sign(Vector3.Dot(side, relative) + .01f) > .5f)
+                return true;
+        }
+        if (melee) return false;
         int close = 0;
         foreach (Enemy enemy in enemies)
             if ((enemy.Root.position - actor.position).sqrMagnitude < 1.3f * 1.3f) close++;
