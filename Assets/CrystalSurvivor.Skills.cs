@@ -422,13 +422,14 @@ public sealed partial class CrystalSurvivor
             Label(new(row.x + 48f, row.y + 23f, 294f, 20f), skill.Effect, 11, Muted);
         }
 
-        if (Button(new(108, 636, 178, 36), "도감으로   T", Mint, Ink))
+        string backLabel = skillsReturnPhase == Phase.Loadout ? "장비 화면으로   G / Esc" : "도감으로   T";
+        if (Button(new(108, 636, 212, 36), backLabel, Mint, Ink))
         {
             skillLoadoutMessage = null;
-            phase = Phase.Collection;
+            phase = skillsReturnPhase;
         }
         if (skillLoadoutMessage != null)
-            Label(new(306, 636, 756, 36), skillLoadoutMessage, 16, Gold);
+            Label(new(334, 636, 728, 36), skillLoadoutMessage, 16, Gold);
     }
 
     private void DrawSkillHud() => DrawSoulstoneActionBar();

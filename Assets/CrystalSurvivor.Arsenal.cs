@@ -14,7 +14,7 @@ public sealed partial class CrystalSurvivor
     private const int RerollsPerRun = 2;
     private const int EnemyLimit = 150;
 
-    private enum OfferKind { NewWeapon, WeaponLevel, Evolve, NewPassive, PassiveLevel, Skill, Soulstone, Heal }
+    private enum OfferKind { NewWeapon, WeaponLevel, Evolve, NewPassive, PassiveLevel, Skill, Soulstone, CoreRelic, Heal }
     private enum PickupKind { Experience, Chest, Heal, Magnet }
     private enum Passive { Might, Gears, Boots, Lantern, Armor, Moss, Lens, Luck }
 
@@ -69,11 +69,11 @@ public sealed partial class CrystalSurvivor
     private float toastUntil;
 
     private float DamageScale => damageMultiplier * (1f + .10f * passiveRanks[(int)Passive.Might]);
-    private float SpeedScale => attackSpeed * (1f + .08f * passiveRanks[(int)Passive.Gears] + soulCastHaste);
+    private float SpeedScale => attackSpeed * (1f + .08f * passiveRanks[(int)Passive.Gears] + soulCastHaste + BenchmarkCastHasteBonus);
     private float MoveScale => movementMultiplier * (1f + .07f * passiveRanks[(int)Passive.Boots] + soulMoveBonus);
-    private float MagnetScale => 1f + .20f * passiveRanks[(int)Passive.Lantern];
+    private float MagnetScale => (1f + .20f * passiveRanks[(int)Passive.Lantern]) * BenchmarkMagnetMultiplier;
     private float AreaScale => 1f + .10f * passiveRanks[(int)Passive.Lens] + soulAreaBonus;
-    private float CritChance => CriticalChance + .04f * passiveRanks[(int)Passive.Luck] + soulCritChanceBonus;
+    private float CritChance => CriticalChance + .04f * passiveRanks[(int)Passive.Luck] + soulCritChanceBonus + BenchmarkCritChanceBonus;
     private float Regeneration => .3f * passiveRanks[(int)Passive.Moss] + soulRegenBonus;
     private int OwnedPassives => Array.FindAll(passiveRanks, rank => rank > 0).Length;
 
@@ -287,6 +287,7 @@ public sealed partial class CrystalSurvivor
         offerCursor = -1;
         lastCursorAxis = 0f;
         offers.Clear();
+        if (TryRollMilestoneCoreOffers()) return;
         var pool = new List<(Offer Offer, float Weight)>();
         bool weaponRoom = weapons.Count < WeaponLimit;
         foreach (Attack attack in Enum.GetValues(typeof(Attack)))
@@ -300,7 +301,7 @@ public sealed partial class CrystalSurvivor
             else if (!owned.Evolved && passiveRanks[(int)Evolutions[(int)attack].Partner] > 0 && (!endlessMode || elapsed >= EndlessEvolveTime))
             {
                 var evolution = new Offer(OfferKind.Evolve, (int)attack);
-                if (!IsCollectionBanned(evolution)) offers.Add(evolution);
+                if (!IsCollectionBanned(evolution) && !IsCollectionSealed(evolution)) offers.Add(evolution);
             }
         }
         bool passiveRoom = OwnedPassives < PassiveLimit;
@@ -323,6 +324,7 @@ public sealed partial class CrystalSurvivor
         }
         AddSoulstoneOffersToPool(pool);
         if (collectionBan.HasValue) pool.RemoveAll(entry => IsCollectionBanned(entry.Offer));
+        if (CollectionSealActive) pool.RemoveAll(entry => IsCollectionSealed(entry.Offer));
 
         int offerCount = DailyOfferCount(MetaLevel(7) > 0 ? 4 : 3);
         while (offers.Count < offerCount && pool.Count > 0)
@@ -339,7 +341,7 @@ public sealed partial class CrystalSurvivor
             offers.Add(pool[pick].Offer);
             pool.RemoveAt(pick);
         }
-        if (offers.Count > 3) offers.RemoveRange(3, offers.Count - 3);
+        if (offers.Count > offerCount) offers.RemoveRange(offerCount, offers.Count - offerCount);
         while (offers.Count < offerCount) offers.Add(new Offer(OfferKind.Heal, offers.Count));
     }
 
@@ -347,6 +349,11 @@ public sealed partial class CrystalSurvivor
     {
         if (phase != Phase.Upgrade || rerollsLeft <= 0 || chestChoice) return;
         rerollsLeft--;
+        if (coreAwakeningChoice || milestoneCoreOfferActive)
+        {
+            RollCoreRelicChoices();
+            return;
+        }
         RollOffers();
     }
 
@@ -401,6 +408,9 @@ public sealed partial class CrystalSurvivor
             case OfferKind.Soulstone:
                 ApplySoulstoneOffer(offer.Index);
                 break;
+            case OfferKind.CoreRelic:
+                ApplyCoreRelicOffer(offer.Index);
+                break;
             case OfferKind.Heal:
                 hp = Mathf.Min(maxHp, hp + maxHp * .3f);
                 break;
@@ -446,6 +456,8 @@ public sealed partial class CrystalSurvivor
             }
             case OfferKind.Soulstone:
                 return DescribeSoulstoneOffer(offer.Index);
+            case OfferKind.CoreRelic:
+                return DescribeCoreRelicOffer(offer.Index);
             default:
                 return ("회복", "수정 도시락", "체력 30% 회복", new Color(1f, .5f, .5f));
         }
@@ -611,7 +623,7 @@ public sealed partial class CrystalSurvivor
 
     private int ProgressScore()
     {
-        int score = soulCardsTaken;
+        int score = soulCardsTaken + ownedCoreRelics.Count * 3;
         foreach (Weapon weapon in weapons) score += weapon.Level + (weapon.Evolved ? 10 : 0);
         foreach (int rank in passiveRanks) score += rank;
         foreach (byte r in runSkillRanks) score += r;

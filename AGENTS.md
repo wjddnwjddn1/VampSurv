@@ -19,7 +19,10 @@
   - `Stage`, `Hazards`: 맵별 기믹(웅덩이, 광차, 수정 가시, 낙석)
   - `Meta`: 영구 강화와 수정 조각
   - `Sounds`, `Music`: 합성 효과음과 배경음악
-  - `Icons`, `Soulstone`: SDF 벡터 아이콘 생성기, 6슬롯 스킬 액션바, 13인 클래스 아키타입·전용 액티브 해금, 소울스톤 등급형 무제한 패시브·태그 시너지, 신규 Tripo 3D 보스·소환물·설비 연동
+  - `Icons`, `Soulstone`: SDF 벡터 아이콘 생성기, 6슬롯 스킬 액션바, 14인 클래스 아키타입·전용 액티브 해금, 소울스톤 등급형 무제한 패시브·태그·대시 시너지, 신규 Tripo 3D 보스·소환물·설비 연동
+  - `Difficulty`, `Progression`, `Ladder`, `HeroFeats`, `Daily`, `Collection`: 지옥 1~5 난이도, 조각 해금·업적, 난이도 클리어 스탬프, 대원 3성 도전·숙련, 일일 변칙 원정, 수집 도감·카드 제외·사전 봉인
+  - `Mobile`: 모바일 가상 조이스틱, 블루투스 게임패드, SafeArea 대응
+  - `Benchmark`: 4번째 카드·출격 준비 통합 UI, 희귀 광맥(황금 원석·뇌전핵)·심연의 공명 제단·궤도 보급 드릴, 광산 코어 각성 유물 6종·원소 연쇄 폭발, 대시 시너지 3종, 도감 사전 봉인·레벨업 건너뛰기
   - `Stress`, `Balance`: `--crystal-stress-test`, `--crystal-balance-test`
 - UI 아이콘은 `Tools/make_icons.py`로 생성합니다. 고친 뒤 다시 실행하세요.
 - 수정한 뒤에는 빌드하고 `--crystal-smoke-test`를 실행해 `CRYSTAL_SMOKE_PASS`를 확인합니다.

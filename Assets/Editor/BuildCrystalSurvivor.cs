@@ -64,6 +64,10 @@ public static class BuildCrystalSurvivor
         config.FindProperty("floodgateValveModel").objectReferenceValue = Model("floodgate-valve");
         config.FindProperty("magmaBossModel").objectReferenceValue = Model("boss-magma-colossus");
         config.FindProperty("riftBossModel").objectReferenceValue = Model("boss-rift-archon");
+        config.FindProperty("cursedShrineModel").objectReferenceValue = Model("cursed-shrine");
+        config.FindProperty("supplyDrillPodModel").objectReferenceValue = Model("supply-drill-pod");
+        config.FindProperty("goldShardVeinModel").objectReferenceValue = Model("gold-shard-vein");
+        config.FindProperty("volatileShockNodeModel").objectReferenceValue = Model("volatile-shock-node");
         SetWindowsIcon(config);
         SetIndexedSceneryModels(config);
         config.ApplyModifiedPropertiesWithoutUndo();

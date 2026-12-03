@@ -69,16 +69,18 @@ public sealed partial class CrystalSurvivor
     private bool TryDash(Vector3 movement)
     {
         if (phase != Phase.Playing || elapsed < dashReadyAt) return false;
+        Vector3 origin = actor.position;
         dashDirection = movement.sqrMagnitude > .01f ? movement.normalized : actor.forward;
         dashDirection.y = 0f;
         dashUntil = elapsed + DashDuration;
-        dashReadyAt = elapsed + DashCooldown;
+        dashReadyAt = elapsed + DashCooldown * BenchmarkDashCooldownScale;
         PlaySfx(whooshSound, .55f, 0f);
-        PlayEffect("dash", actor.position, 1.6f, () =>
+        PlayEffect("dash", origin, 1.6f, () =>
         {
-            if (FxReady) FxDash(actor.position, dashDirection, Sky);
-            else PixelBurst(actor.position, Sky, 6, .6f);
+            if (FxReady) FxDash(origin, dashDirection, Sky);
+            else PixelBurst(origin, Sky, 6, .6f);
         });
+        OnPlayerDashed(origin, dashDirection);
         return true;
     }
 
@@ -179,7 +181,8 @@ public sealed partial class CrystalSurvivor
         });
         PlayJingle(chestJingle, .6f);
 
-        if (Random.value < ChestTripleChance && choices.TrueForAll(c => c.Kind != OfferKind.Heal))
+        float tripleChance = ChestTripleChance * (HasCoreRelic(CoreRelic.MidasExtractor) ? 2.5f : 1f);
+        if (Random.value < tripleChance && choices.TrueForAll(c => c.Kind != OfferKind.Heal))
         {
             // Applied one by one so a weapon can take two levels from one chest.
             foreach (Offer choice in choices) ApplyOffer(choice);
@@ -216,6 +219,7 @@ public sealed partial class CrystalSurvivor
     private void DrawOffscreenMarkers()
     {
         DrawSupplyMarker();
+        DrawBenchmarkMarkers();
         int drawn = 0;
         foreach (Enemy enemy in enemies)
             if (enemy.Kind == 2 && drawn < 3 && DrawEdgeMarker(enemy.Root.position, "보스", Warning)) drawn++;

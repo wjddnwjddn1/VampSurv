@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &1471280791
+--- !u!1 &1484862691
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1471280793}
-  - component: {fileID: 1471280792}
+  - component: {fileID: 1484862693}
+  - component: {fileID: 1484862692}
   m_Layer: 0
   m_Name: Crystal Survivor
   m_TagString: Untagged
@@ -136,18 +136,22 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1471280792
+--- !u!114 &1484862692
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1471280791}
+  m_GameObject: {fileID: 1484862691}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0a52fa5fec2537549930bba06db58f6a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CrystalSurvivor
+  cursedShrineModel: {fileID: 5546200044714829741, guid: 211ecd74c1e850e4e8fe45758bf9d5e2, type: 3}
+  supplyDrillPodModel: {fileID: 7287217944031705719, guid: b666e169f4a4b8747add4384066479f0, type: 3}
+  goldShardVeinModel: {fileID: 6396858016795162288, guid: 10cbe7d5824232445bf789b6dc8388f2, type: 3}
+  volatileShockNodeModel: {fileID: 2133798860093193635, guid: 22e4e30401f658d4590012416a94d182, type: 3}
   menuLogo: {fileID: 2800000, guid: 52da71948d93edb4e85c778a5a00e0d6, type: 3}
   rammerModel: {fileID: 8263367612254570515, guid: ead43f2e92e8e2d498c05e002732eaf4, type: 3}
   sentinelModel: {fileID: -8776974681775432405, guid: 7478867d7dae74d46a59e75e3210a8c9, type: 3}
@@ -242,13 +246,13 @@ MonoBehaviour:
   - {fileID: 8771091787928289351, guid: b17300e3c820bd74f82c74bb4e8dfdb9, type: 3}
   - {fileID: 3593352793040926297, guid: 77804a1fc02ea2741aa3d9375ee18a52, type: 3}
   - {fileID: 4813681199406985648, guid: 7fcce68970273944281e2d39b49afee7, type: 3}
---- !u!4 &1471280793
+--- !u!4 &1484862693
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1471280791}
+  m_GameObject: {fileID: 1484862691}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -261,4 +265,4 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 1471280793}
+  - {fileID: 1484862693}

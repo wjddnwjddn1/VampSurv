@@ -250,6 +250,7 @@ public sealed partial class CrystalSurvivor
         }
         for (; column < PassiveLimit; column++)
             RoundFill(new Rect(left + 16 + column * 52, top + 164, 46, 40), new Color(1f, 1f, 1f, .05f), 11);
+        DrawCoreRelicHud(left + 16f, top + 210f, false);
 
         if (toastText != null && Time.unscaledTime < toastUntil)
         {
@@ -281,14 +282,22 @@ public sealed partial class CrystalSurvivor
         float t = Time.unscaledTime - upgradeShownAt;
         Fill(guiScreenBounds, new Color(.03f, .04f, .08f, .88f));
 
+        bool coreHeader = coreAwakeningChoice || milestoneCoreOfferActive;
+        Color headerColor = coreHeader ? new Color(.55f, .92f, 1f) : Gold;
+        string headerTitle = coreHeader ? "코어 각성!" : chestChoice ? "보물상자!" : "LEVEL UP!";
+        string headerSub = coreHeader ? "빌드 방향을 바꾸는 광산 코어를 선택하세요 (최대 3개)"
+            : chestChoice ? "보상 하나를 골라주세요" : $"레벨 {level + 1}  ·  하나를 골라주세요";
+
         float bounce = 1f + .18f * Mathf.Exp(-t * 5f) * Mathf.Sin(t * 16f);
         Matrix4x4 saved = GUI.matrix;
         GUIUtility.ScaleAroundPivot(Vector2.one * bounce, new Vector2(640, 196) * guiScale + new Vector2(guiOffsetX, guiOffsetY));
-        Label(new Rect(340, 160, 600, 72), chestChoice ? "보물상자!" : "LEVEL UP!", 56, Gold, true, TextAnchor.MiddleCenter);
+        Label(new Rect(280, 160, 720, 72), headerTitle, 56, headerColor, true, TextAnchor.MiddleCenter);
         GUI.matrix = saved;
-        Label(new Rect(340, 228, 600, 30), chestChoice ? "보상 하나를 골라주세요" : $"레벨 {level + 1}  ·  하나를 골라주세요", 18, Text, false, TextAnchor.MiddleCenter);
+        Label(new Rect(280, 228, 720, 30), headerSub, 18, Text, false, TextAnchor.MiddleCenter);
 
-        const float width = 300f, gap = 22f, top = 282f, height = 250f;
+        float width = offers.Count >= 4 ? 268f : 300f;
+        float gap = offers.Count >= 4 ? 16f : 22f;
+        const float top = 282f, height = 250f;
         float left = (1280f - (offers.Count * width + (offers.Count - 1) * gap)) / 2f;
         bool showBanish = offers.Exists(CanBanishCollectionOffer);
         Vector2 pointer = Event.current.mousePosition;
@@ -305,20 +314,22 @@ public sealed partial class CrystalSurvivor
             bool hover = mouseOver || i == offerCursor;
             Rect box = new(hit.x, hit.y + (1f - ease) * 70f - (hover ? 8f : 0f), width, height);
 
-            bool highTier = offers[i].Kind is OfferKind.Evolve
+            bool highTier = offers[i].Kind is OfferKind.Evolve or OfferKind.CoreRelic
                 || (offers[i].Kind == OfferKind.Soulstone && UnpackSoulstoneOffer(offers[i].Index).Rarity != SoulstoneRarity.Common)
                 || (offers[i].Kind == OfferKind.Skill && offers[i].Index == (int)CurrentClassSpec.ExclusiveSkill);
             if (highTier || hover)
                 RoundFill(new Rect(box.x - 2f, box.y - 2f, box.width + 4f, box.height + 4f), Fade(offer.Color, ease * (hover ? .9f : .55f)), 24);
             Card(box, Fade(hover ? PanelLightColor : PanelColor, ease), 22);
             RoundFill(new Rect(box.x + 22, box.y + 10, box.width - 44, 6), Fade(offer.Color, ease), 3);
-            RoundFill(new Rect(box.x + 20, box.y + 26, Mathf.Min(210, 26 + offer.Tag.Length * 14), 28), Fade(offer.Color, ease), 14);
-            Label(new Rect(box.x + 20, box.y + 26, Mathf.Min(210, 26 + offer.Tag.Length * 14), 28), offer.Tag, 13, Fade(Ink, ease), true, TextAnchor.MiddleCenter);
-            Rect iconBox = new(box.x + width - 78, box.y + 20, 58, 58);
+            float tagW = Mathf.Min(width - 96f, 26f + offer.Tag.Length * 13.5f);
+            RoundFill(new Rect(box.x + 18, box.y + 26, tagW, 28), Fade(offer.Color, ease), 14);
+            Label(new Rect(box.x + 18, box.y + 26, tagW, 28), offer.Tag, 13, Fade(Ink, ease), true, TextAnchor.MiddleCenter);
+            Rect iconBox = new(box.x + width - 74, box.y + 20, 56, 56);
             if (!DrawIcon(OfferIconId(offers[i]), iconBox, ease))
             {
                 Texture2D custom = offers[i].Kind == OfferKind.Skill ? GetSkillGlyphIcon(offers[i].Index)
                     : offers[i].Kind == OfferKind.Soulstone ? GetSoulstoneCardIcon((int)UnpackSoulstoneOffer(offers[i].Index).Mod, UnpackSoulstoneOffer(offers[i].Index).Rarity)
+                    : offers[i].Kind == OfferKind.CoreRelic ? GetCoreRelicIcon(offers[i].Index)
                     : null;
                 if (custom)
                 {
@@ -328,10 +339,10 @@ public sealed partial class CrystalSurvivor
                     GUI.color = prev;
                 }
             }
-            Label(new Rect(box.x + 20, box.y + 82, width - 40, 38), offer.Name, 23, Fade(Text, ease), true);
-            Label(new Rect(box.x + 20, box.y + 122, width - 40, 74), offer.Detail, 15, Fade(Muted, ease), wrap: true);
-            RoundFill(new Rect(box.x + 20, box.y + height - 52, width - 40, 34), Fade(hover ? offer.Color : new Color(1f, 1f, 1f, .08f), ease), 17);
-            Label(new Rect(box.x + 20, box.y + height - 52, width - 40, 34), i == offerCursor ? "Enter로 선택" : $"선택  [{i + 1}]", 15, Fade(hover ? Ink : Text, ease), true, TextAnchor.MiddleCenter);
+            Label(new Rect(box.x + 18, box.y + 82, width - 36, 36), offer.Name, offers.Count >= 4 ? 20 : 23, Fade(Text, ease), true);
+            Label(new Rect(box.x + 18, box.y + 120, width - 36, 76), offer.Detail, offers.Count >= 4 ? 14 : 15, Fade(Muted, ease), wrap: true);
+            RoundFill(new Rect(box.x + 18, box.y + height - 52, width - 36, 34), Fade(hover ? offer.Color : new Color(1f, 1f, 1f, .08f), ease), 17);
+            Label(new Rect(box.x + 18, box.y + height - 52, width - 36, 34), i == offerCursor ? "Enter로 선택" : $"선택  [{i + 1}]", 15, Fade(hover ? Ink : Text, ease), true, TextAnchor.MiddleCenter);
             if (GUI.Button(hit, GUIContent.none, GUIStyle.none))
             {
                 ChooseUpgrade(i);
@@ -344,12 +355,33 @@ public sealed partial class CrystalSurvivor
                 return;
             }
         }
-        float footerY = showBanish ? 605 : 560;
+        float footerY = showBanish ? 602 : 558;
         bool hasReplace = RunSkillReplacementVictim() >= 0 && offers.Exists(o => o.Kind == OfferKind.Skill && SkillRank(o.Index) == 0);
-        if (hasReplace && Button(new Rect(rerollsLeft > 0 && !chestChoice ? 310 : 510, footerY, 260, 44), $"교체 슬롯 변경  Tab · {SkillCatalog[RunSkillReplacementVictim()].Name}", PanelLightColor, Gold))
-            replaceSkillCursor = (replaceSkillCursor + 1) % Mathf.Max(1, DynamicRunSkillLimit);
-        if (rerollsLeft > 0 && !chestChoice && Button(new Rect(hasReplace ? 600 : 540, footerY, 200, 44), $"다시 뽑기 R  ·  {rerollsLeft}", PanelLightColor, Text))
-            Reroll();
+        bool hasReroll = rerollsLeft > 0 && !chestChoice;
+        bool hasSkip = CanSkipLevelUp;
+        float replaceW = hasReplace ? 296f : 0f;
+        float rerollW = hasReroll ? 204f : 0f;
+        float skipW = hasSkip ? 320f : 0f;
+        int btnCount = (hasReplace ? 1 : 0) + (hasReroll ? 1 : 0) + (hasSkip ? 1 : 0);
+        float footerTotalW = replaceW + rerollW + skipW + Mathf.Max(0, btnCount - 1) * 14f;
+        float fx = (1280f - footerTotalW) * .5f;
+        if (hasReplace)
+        {
+            if (Button(new Rect(fx, footerY, replaceW, 44), $"교체 슬롯  Tab · {SkillCatalog[RunSkillReplacementVictim()].Name}", PanelLightColor, Gold))
+                replaceSkillCursor = (replaceSkillCursor + 1) % Mathf.Max(1, DynamicRunSkillLimit);
+            fx += replaceW + 14f;
+        }
+        if (hasReroll)
+        {
+            if (Button(new Rect(fx, footerY, rerollW, 44), $"다시 뽑기 R  ·  {rerollsLeft}", PanelLightColor, Text))
+            {
+                Reroll();
+                return;
+            }
+            fx += rerollW + 14f;
+        }
+        if (hasSkip && Button(new Rect(fx, footerY, skipW, 44), "건너뛰기 G · 경험치 30% + 조각 3", PanelLightColor, Mint))
+            SkipLevelUp();
     }
 
     // Run the player with --crystal-ui-capture to save screenshots of the main screens (UI included).
@@ -476,6 +508,7 @@ public sealed partial class CrystalSurvivor
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-result.png");
         yield return new WaitForSecondsRealtime(.5f);
         yield return CaptureDailyUi();
+        yield return CaptureBenchmarkUi();
         Application.Quit(0);
     }
 
@@ -559,7 +592,7 @@ public sealed partial class CrystalSurvivor
         OfferKind.Evolve => EvolvedIconId((Attack)offer.Index),
         OfferKind.NewPassive or OfferKind.PassiveLevel => PassiveIconId(offer.Index),
         OfferKind.Skill => SkillIconId(offer.Index),
-        OfferKind.Soulstone => null,
+        OfferKind.Soulstone or OfferKind.CoreRelic => null,
         _ => "heal"
     };
 
@@ -568,7 +601,8 @@ public sealed partial class CrystalSurvivor
     {
         Rect card = new(340, 516, 600, 196);
         Card(card, PanelColor, 22);
-        Label(new Rect(card.x + 20, card.y + 8, 300, 26), "현재 빌드", 15, Text, true);
+        Label(new Rect(card.x + 20, card.y + 8, 220, 26), "현재 빌드", 15, Text, true);
+        DrawCoreRelicHud(card.x + 130f, card.y + 7f, true);
         for (int i = 0; i < weapons.Count; i++)
         {
             Weapon weapon = weapons[i];

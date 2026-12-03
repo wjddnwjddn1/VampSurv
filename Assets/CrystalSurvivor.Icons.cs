@@ -118,9 +118,28 @@ public sealed partial class CrystalSurvivor
             SoulstoneMod.ProjectileSynergy => (IconGlyph.Buckshot, rc),
             SoulstoneMod.BlastSynergy => (IconGlyph.Volcano, rc),
             SoulstoneMod.MeleeSynergy => (IconGlyph.Cleave, rc),
-            _ => (IconGlyph.StormCloud, rc)
+            SoulstoneMod.ElementalSynergy => (IconGlyph.StormCloud, rc),
+            SoulstoneMod.DashVolt => (IconGlyph.ChainZap, new Color(.42f, .86f, 1f)),
+            SoulstoneMod.DashReload => (IconGlyph.BoostChevrons, rc),
+            _ => (IconGlyph.ShockRings, rc)
         };
         return BuildGlyphBadge(key, glyph, c, Color.Lerp(c, Color.white, .62f));
+    }
+
+    private Texture2D GetCoreRelicIcon(int coreIndex)
+    {
+        int key = 1200 + coreIndex;
+        if (glyphIconCache.TryGetValue(key, out Texture2D cached) && cached) return cached;
+        (IconGlyph glyph, Color c) = (CoreRelic)coreIndex switch
+        {
+            CoreRelic.RicochetPrism => (IconGlyph.SplitPrism, new Color(.45f, .92f, 1f)),
+            CoreRelic.SiegeOverclock => (IconGlyph.HasteCoil, new Color(.42f, .96f, .78f)),
+            CoreRelic.ElementalDetonator => (IconGlyph.Volcano, new Color(1f, .52f, .24f)),
+            CoreRelic.BloodstoneFury => (IconGlyph.HeartBurst, new Color(1f, .36f, .46f)),
+            CoreRelic.SingularityCore => (IconGlyph.FrostVortex, new Color(.84f, .52f, 1f)),
+            _ => (IconGlyph.RiftDiamond, Gold)
+        };
+        return BuildGlyphBadge(key, glyph, c, Color.Lerp(c, Color.white, .68f));
     }
 
     private Texture2D BuildGlyphBadge(int cacheKey, IconGlyph glyph, Color primary, Color coreColor, int size = 64)

@@ -37,7 +37,8 @@ public sealed partial class CrystalSurvivor
     {
         Multicast, BonusProjectile, AreaSize, CastHaste, CritMastery, DurationBoost,
         BurnImbue, ShockImbue, BleedImbue, Fortress,
-        ProjectileSynergy, BlastSynergy, MeleeSynergy, ElementalSynergy
+        ProjectileSynergy, BlastSynergy, MeleeSynergy, ElementalSynergy,
+        DashVolt, DashReload, DashShockwave
     }
 
     private enum SoulZoneKind { FrostVortex, MagmaPool, ArcanePool, VenomPool, ArrowRain, Whirlwind, Turret }
@@ -393,6 +394,7 @@ public sealed partial class CrystalSurvivor
         if (enemy == null || enemy.Health <= 0f || stacks <= 0) return;
         enemy.BleedStacks = Mathf.Min(25, enemy.BleedStacks + stacks);
         enemy.BleedTime = Mathf.Max(enemy.BleedTime, duration * soulDurationScale);
+        CheckElementalReactions(enemy);
     }
 
     private void ApplySoulstoneOnHitProcs(Enemy enemy)
@@ -818,7 +820,10 @@ public sealed partial class CrystalSurvivor
             (SoulstoneMod.BurnImbue, .65f),
             (SoulstoneMod.ShockImbue, .65f),
             (SoulstoneMod.BleedImbue, .65f),
-            (SoulstoneMod.Fortress, .58f)
+            (SoulstoneMod.Fortress, .58f),
+            (SoulstoneMod.DashVolt, .60f),
+            (SoulstoneMod.DashReload, .62f),
+            (SoulstoneMod.DashShockwave, .60f)
         };
         for (int pick = 0; pick < 3 && baseCandidates.Count > 0; pick++)
         {
@@ -915,6 +920,11 @@ public sealed partial class CrystalSurvivor
                 soulElemDamage += .24f;
                 soulAfflictedAmp += .16f;
                 break;
+            case SoulstoneMod.DashVolt:
+            case SoulstoneMod.DashReload:
+            case SoulstoneMod.DashShockwave:
+                ApplyDashSoulstone(mod, r);
+                break;
         }
     }
 
@@ -939,7 +949,10 @@ public sealed partial class CrystalSurvivor
             SoulstoneMod.ProjectileSynergy => ("태그 시너지", "[투사체] 일제 사격", "투사체 피해 +20% · 투사체 다중 시전 +16%", col),
             SoulstoneMod.BlastSynergy => ("태그 시너지", "[광역] 연쇄 폭발", "광역 피해 +22% · 전체 범위 +14%", col),
             SoulstoneMod.MeleeSynergy => ("태그 시너지", "[근접] 광전사의 피", "근접·물리 피해 +24% · 초당 회복 +0.4", col),
-            _ => ("태그 시너지", "[원소] 원소 과부하", "원소 피해 +24% · 상태이상 대상 추가 피해 +16%", col)
+            SoulstoneMod.ElementalSynergy => ("태그 시너지", "[원소] 원소 과부하", "원소 피해 +24% · 상태이상 대상 추가 피해 +16%", col),
+            SoulstoneMod.DashVolt => ("대시 시너지", "섬광 잔상", $"대시 위치에 뇌전 잔상 방출 (감전 + 피해 +{(r == 2 ? 54 : r == 1 ? 38 : 26)})", new Color(.42f, .86f, 1f)),
+            SoulstoneMod.DashReload => ("대시 시너지", "전술 재장전", $"대시 시 스킬 쿨타임 -{(r == 2 ? "2.6" : r == 1 ? "1.8" : "1.2")}초 · 2초간 치명·가속 상승", col),
+            _ => ("대시 시너지", "충격 돌파", $"대시 착지 지점에 물리 충격파 폭발 (피해 +{(r == 2 ? 64 : r == 1 ? 46 : 32)})", col)
         };
     }
 

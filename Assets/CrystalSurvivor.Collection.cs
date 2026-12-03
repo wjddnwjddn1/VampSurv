@@ -173,6 +173,7 @@ public sealed partial class CrystalSurvivor
         collectionBanishReady = false;
         if (!CollectionEnabled) return;
         LoadCollection();
+        LoadCollectionSeals();
         if ((collectionRewardMask & CollectionRerollReward) != 0) rerollsLeft++;
         collectionBanishReady = (collectionRewardMask & CollectionBanishReward) != 0;
     }
@@ -220,7 +221,11 @@ public sealed partial class CrystalSurvivor
     private void OpenCollection()
     {
         if (!CollectionEnabled && collectionPreview == null) return;
-        if (collectionPreview == null) LoadCollection();
+        if (collectionPreview == null)
+        {
+            LoadCollection();
+            LoadCollectionSeals();
+        }
         SelectCollectionTab(0);
         phase = Phase.Collection;
     }
@@ -271,9 +276,11 @@ public sealed partial class CrystalSurvivor
         Fill(guiScreenBounds, new(.018f, .027f, .049f, .90f));
         Card(new(78, 34, 1124, 654), new(.06f, .104f, .15f), 20f);
         Label(new(110, 51, 280, 52), "도감", 38, Text, true);
-        if (Button(new(831, 56, 182, 44), "출격 스킬 장착", PanelLightColor, Mint)) phase = Phase.Skills;
+        if (Button(new(831, 56, 182, 44), "출격 스킬 장착", PanelLightColor, Mint)) OpenSkillsFrom(Phase.Collection);
         if (Button(new(1023, 56, 147, 44), "돌아가기  T", PanelLightColor, Text)) phase = Phase.Menu;
-        Label(new(110, 105, 1060, 27), $"전체 수집  {seen.Count}/{total}  ·  {percent}%", 17, Mint, true);
+        Label(new(110, 105, 1060, 27),
+            $"전체 수집  {seen.Count}/{total}  ·  {percent}%   |   사전 봉인  {collectionSealed.Count}/{MaxSealedEntries}  (발견 항목 클릭 시 런 등장 제외)",
+            16, Mint, true);
         RoundFill(new(110, 138, 1060, 8), PanelLightColor, 4);
         if (seen.Count > 0) RoundFill(new(110, 138, 1060f * seen.Count / total, 8), Mint, 4);
 
@@ -307,10 +314,21 @@ public sealed partial class CrystalSurvivor
             slot++;
             if (y + CollectionCell <= 0f || y >= CollectionViewport.height) continue;
             bool discovered = seen.Contains(entry.Key);
-            RoundFill(new(x, y, 254, CollectionCell), discovered ? PanelLightColor : new(.075f, .12f, .18f), 12f);
+            bool canSeal = discovered && CanSealCollectionEntry(entry);
+            bool isSealed = canSeal && IsCollectionEntrySealed(entry);
+            Rect cellRect = new(x, y, 254, CollectionCell);
+            RoundFill(cellRect, isSealed ? new(.24f, .13f, .17f) : discovered ? PanelLightColor : new(.075f, .12f, .18f), 12f);
             DrawCollectionIcon(entry, new(x + 10, y + 14, 44, 44), discovered);
-            Label(new(x + 63, y + 6, 181, 25), discovered ? entry.Name : "미발견", 16, discovered ? Text : Muted, true);
+            Label(new(x + 63, y + 6, isSealed ? 132 : 181, 25), discovered ? entry.Name : "미발견", 16,
+                isSealed ? Coral : discovered ? Text : Muted, true);
+            if (isSealed)
+            {
+                RoundFill(new(x + 196, y + 8, 48, 20), Coral, 10f);
+                Label(new(x + 196, y + 8, 48, 20), "봉인됨", 11, Ink, true, TextAnchor.MiddleCenter);
+            }
             if (discovered) Label(new(x + 63, y + 31, 181, 35), entry.Detail, 12, Muted, wrap: true);
+            if (canSeal && collectionPreview == null && GUI.Button(cellRect, GUIContent.none, GUIStyle.none))
+                ToggleCollectionSeal(entry);
         }
         GUI.EndGroup();
 

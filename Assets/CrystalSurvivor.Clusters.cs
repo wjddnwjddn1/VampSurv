@@ -94,13 +94,14 @@ public sealed partial class CrystalSurvivor
             float reach = range + ClusterRadius;
             if (offset.sqrMagnitude < reach * reach) BreakCluster(i);
         }
+        HitBenchmarkVeins(center, range);
     }
 
     private bool HitClusterByShot(Vector3 position)
     {
-        int before = clusters.Count;
+        int before = clusters.Count + activeFieldVeins.Count;
         HitClusters(position, .15f);
-        return clusters.Count != before;
+        return clusters.Count + activeFieldVeins.Count != before;
     }
 
     private void BreakCluster(int index)

@@ -167,7 +167,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public bool InWater;
         public float ShotCooldown, VolleyWindup, TraitTimer;
         public EliteTrait Trait;
-        public float BurnTime, BurnDps, BurnClock, ShockTime, BleedTime;
+        public float BurnTime, BurnDps, BurnClock, ShockTime, BleedTime, ReactionCooldown;
         public int BleedStacks, BossVariant;
         public string VariantName, BossTitle;
         public Transform ShooterOrb;
@@ -183,7 +183,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public Vector3 Launch;
         public PickupKind Kind;
     }
-    private sealed class Projectile { public Transform Root; public Vector3 Direction; public float Life, Hit, Radius; public bool Explosive, Evolved; public Color Color; public string Source; public ShotStyle Style; public SkillTag Tags; }
+    private sealed class Projectile { public Transform Root; public Vector3 Direction; public float Life, Hit, Radius; public bool Explosive, Evolved; public Color Color; public string Source; public ShotStyle Style; public SkillTag Tags; public int RicochetsLeft; public Enemy IgnoreEnemy; }
     private sealed class Mine { public Transform Root, Light; public float Age, Damage, Radius; public Color Color; public string Source; public SkillTag Tags; }
     private sealed class Effect { public Transform Root; public Vector3 Drift; public float Life, MaxLife, Radius; public bool Ring; public string Pool; }
     private readonly List<Enemy> enemies = new();
@@ -611,6 +611,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         ResetHazards();
         ResetStage();
         ResetTreasure();
+        ResetBenchmarkRun();
         if (!endlessMode && (chapter is 1 or RiftChapter or FloodgateChapter)) PlaceRelay();
         phase = Phase.Playing;
         ApplyDailyStart();
@@ -653,6 +654,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         foreach (var shot in shots) ReleaseShot(shot.Root, ShotPool(shot.Style));
         ClearEnemyShots();
         ClearClusters();
+        ClearBenchmarkActors();
         ResetHazards();
         ResetStage();
         pendingSplits.Clear();
@@ -715,10 +717,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         if (phase == Phase.Skills)
         {
-            if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed())
+            if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.G) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed())
             {
                 skillLoadoutMessage = null;
-                phase = Phase.Collection;
+                phase = skillsReturnPhase;
             }
             return;
         }
@@ -726,7 +728,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         {
             for (int i = 0; i < Gear.Length && i < 9; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) EquipGear(i);
-            if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) phase = Phase.Menu;
+            if (Input.GetKeyDown(KeyCode.G) || Input.GetKeyDown(KeyCode.JoystickButton2)) OpenSkillsFrom(Phase.Loadout);
+            else if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) phase = Phase.Menu;
             return;
         }
         if (phase == Phase.Meta)
@@ -751,9 +754,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         {
             if (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.JoystickButton4))
                 replaceSkillCursor = (replaceSkillCursor + 1) % Mathf.Max(1, DynamicRunSkillLimit);
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < offers.Count && i < 4; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) ChooseUpgrade(i);
             if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.JoystickButton3)) Reroll();
+            else if (Input.GetKeyDown(KeyCode.G) || Input.GetKeyDown(KeyCode.JoystickButton1)) SkipLevelUp();
             else UpdateOfferCursor();
             return;
         }
@@ -855,6 +859,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         UpdateWaves(dt);
         UpdateSupply(dt);
         UpdateClusters(dt);
+        UpdateBenchmarkSystems(dt, moving);
+        if (phase != Phase.Playing) return;
         UpdateHazards(dt);
         UpdateStage(dt);
         UpdateTreasure(dt);
@@ -1304,7 +1310,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Color tint = color ?? Accent;
         var root = SpawnStyledShot(shotStyle, actor.position + direction * .35f + Vector3.up * .48f, direction, burst, tint);
         shots.Add(new Projectile { Root = root, Direction = direction, Life = .85f, Hit = damage, Explosive = burst, Radius = radius, Color = tint,
-            Source = damageSource, Style = shotStyle, Evolved = shotEvolved, Tags = currentDamageTags });
+            Source = damageSource, Style = shotStyle, Evolved = shotEvolved, Tags = currentDamageTags,
+            RicochetsLeft = !burst && HasCoreRelic(CoreRelic.RicochetPrism) ? 1 : 0 });
     }
 
     private void MoveShots(float dt)
@@ -1322,6 +1329,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             float impactFraction = 1f;
             foreach (var e in enemies)
             {
+                if (e == shot.IgnoreEnemy) continue;
                 Vector3 delta = e.Root.position - start;
                 delta.y = 0;
                 float fraction = Mathf.Clamp01(Vector3.Dot(delta, move) / Mathf.Max(.001f, move.sqrMagnitude));
@@ -1390,6 +1398,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                     Vector3 struck = impact.Root.position;
                     Hurt(impact, shot.Hit);
                     StyledHit(shot, struck);
+                    if (TryRicochetShot(shot, impact, struck))
+                    {
+                        damageSource = null;
+                        currentDamageTags = SkillTag.None;
+                        continue;
+                    }
                 }
                 damageSource = null;
                 currentDamageTags = SkillTag.None;
@@ -1425,12 +1439,14 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void Hurt(Enemy enemy, float damage)
     {
         bool critical = Random.value < CritChance;
-        float dealt = damage * DamageScale * SoulstoneTagMultiplier(currentDamageTags, enemy) * (critical ? CriticalMultiplier + soulCritDamageBonus : 1f);
+        float dealt = damage * DamageScale * BenchmarkDamageMultiplier(enemy) * SoulstoneTagMultiplier(currentDamageTags, enemy) * (critical ? CriticalMultiplier + soulCritDamageBonus : 1f);
         CountDamage(Mathf.Min(dealt, Mathf.Max(0f, enemy.Health)));
         enemy.Health -= dealt;
         enemy.Visual.localScale = enemy.Kind == 2 ? new Vector3(1.08f, .92f, 1.08f)
             : critical ? new Vector3(1.26f, .72f, 1.26f) : new Vector3(1.16f, .80f, 1.16f);
         ReactToHit(enemy, dealt, critical);
+        OnBenchmarkHit(enemy, dealt, critical);
+        if (!enemies.Contains(enemy)) return;
         if (enemy.Health > 0)
         {
             ApplySoulstoneOnHitProcs(enemy);
@@ -1439,6 +1455,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         kills++;
         CountCombo();
         Vector3 origin = enemy.Root.position;
+        OnBenchmarkKill(enemy, origin);
         Color burst = VariantShardColor(enemy);
         PlayEffect(enemy.Kind == 2 ? "boss_kill" : "kill", origin, enemy.Kind == 2 ? 4f : .85f, () =>
         {
@@ -1612,7 +1629,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             }
         }
         hp = Mathf.Max(0, hp - amount);
-        hitFlash = .32f;
+        hitFlash = .32f + BenchmarkExtraInvuln;
         Sound(hitSound);
         Shake(.22f, .2f);
         HitStop(.045f);
@@ -1810,10 +1827,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     {
         if (phase != Phase.Upgrade) return;
         if (choice < 0 || choice >= offers.Count) return;
+        milestoneCoreOfferActive = false;
         ApplyOffer(offers[choice]);
-        if (chestChoice)
+        if (chestChoice || coreAwakeningChoice)
         {
             chestChoice = false;
+            coreAwakeningChoice = false;
             if (experience >= nextExperience) RollOffers();
             else phase = Phase.Playing;
             return;
@@ -2097,34 +2116,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         DrawDailyButton(new(744, 28, 480, 112));
     }
 
-    private void DrawLoadout()
-    {
-        Fill(guiScreenBounds, new(.018f,.027f,.049f,.86f));
-        Fill(new(213, 70, 854, 580), new(.06f,.104f,.15f));
-        Label(new(248, 96, 784, 52), "탐사 장비", 38, Text, true);
-        Label(new(250, 154, 784, 29), "출발할 때 장비 한 개를 가져갈 수 있습니다.", 18, Muted);
-        for (int i = 0; i < Gear.Length; i++)
-        {
-            bool available = IsGearAvailable(i);
-            bool equipped = equippedGear == i;
-            var item = Gear[i];
-            Rect row = new(250, 198 + i * 53, 780, 46);
-            Color background = equipped ? new(.19f, .33f, .36f) : new(.10f, .15f, .23f);
-            if (available)
-            {
-                if (Button(row, "", background, Text)) EquipGear(i);
-            }
-            else Fill(row, background);
-            Texture2D gearIcon = GetGearGlyphIcon(i);
-            if (gearIcon) GUI.DrawTexture(new Rect(row.x + 10, row.y + 6, 34, 34), gearIcon, ScaleMode.ScaleToFit, true);
-            Label(new(row.x + 54, row.y, 186, row.height), $"{i + 1}  {item.Name}", 18, available ? Text : Muted, true);
-            Label(new(row.x + 244, row.y, 236, row.height), item.Bonus, 15, Muted);
-            string status = equipped ? "장착 중" : available ? "장착 가능" : item.Requirement;
-            Label(new(row.x + 486, row.y, 279, row.height), status, 14, available ? Mint : Muted,
-                false, TextAnchor.MiddleRight);
-        }
-        if (Button(new(250, 582, 177, 44), "돌아가기   R", Mint, Ink)) phase = Phase.Menu;
-    }
+    private void DrawLoadout() => DrawEnhancedLoadout();
 
     private void DrawBriefing()
     {
@@ -2672,6 +2664,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestSoulstoneAndTripoAssets();
             TestMobileControls();
             TestDailyExpedition();
+            TestBenchmarkSystems();
             Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy projectile flight and impact bounds, enemy warning removal, maps and unlocks, daily expedition");
             Application.Quit(0);
         }

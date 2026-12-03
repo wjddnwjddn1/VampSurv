@@ -14,6 +14,7 @@ public sealed partial class CrystalSurvivor
     {
         enemy.BurnDps = Mathf.Max(enemy.BurnDps, dps * soulBurnAmp);
         enemy.BurnTime = Mathf.Max(enemy.BurnTime, duration * soulDurationScale);
+        CheckElementalReactions(enemy);
     }
 
     private void AreaBurn(Vector3 center, float range, float dps)
