@@ -18,7 +18,7 @@ public static class BuildCrystalSurvivor
             "dwarf-engineer", "crystal-golem", "crystal-spider", "crystal-boar" };
         // Cartoon remakes (Tripo MCP) replace the original five heroes when present.
         var toon = names.Select(name => $"toon-{name}").ToArray();
-        var cartoon = toon.Concat(new[] { "toon-hunter", "toon-druid", "toon-mushroom", "toon-lizard", "toon-ghost-miner" }).ToArray();
+        var cartoon = toon.Concat(new[] { "toon-hunter", "toon-druid", "toon-mushroom", "toon-lizard", "toon-ghost-miner", "toon-momo" }).ToArray();
         var heroModels = names.Select(name => Model($"toon-{name}") != null ? $"toon-{name}" : name).ToArray();
         foreach (string name in names.Concat(names.Select(name => $"actions-{name}")).Append("golem").Append("crystal-dwarf").Concat(carbon).Concat(cartoon))
             ImportLegacyAnimation(name);
@@ -27,7 +27,7 @@ public static class BuildCrystalSurvivor
         var game = new GameObject("Crystal Survivor").AddComponent<CrystalSurvivor>();
         var config = new SerializedObject(game);
         config.FindProperty("propShader").objectReferenceValue = Shader.Find("Standard");
-        SetModels(config, "heroes", heroModels.Concat(new[] { "miner-hero", "dwarf-engineer", "toon-hunter", "toon-druid", "crystal-dwarf" }).ToArray());
+        SetModels(config, "heroes", heroModels.Concat(new[] { "miner-hero", "dwarf-engineer", "toon-hunter", "toon-druid", "crystal-dwarf", "toon-momo" }).ToArray());
         SetModels(config, "enemyModels", "mite", "wisp", "golem");
         SetModels(config, "miteVariants", "mite-amber", "mite-ice", "mite-jade", "crystal-beetle",
             "crystal-golem", "crystal-spider", "crystal-boar", "toon-mushroom", "toon-lizard");
@@ -95,12 +95,12 @@ public static class BuildCrystalSurvivor
         var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(iconPath);
         if (icon == null) return;
         config.FindProperty("menuLogo").objectReferenceValue = icon;
-        var group = BuildTargetGroup.Standalone;
-        int[] sizes = PlayerSettings.GetIconSizesForTargetGroup(group);
+        var namedTarget = UnityEditor.Build.NamedBuildTarget.Standalone;
+        int[] sizes = PlayerSettings.GetIconSizes(namedTarget, IconKind.Any);
         if (sizes != null && sizes.Length > 0)
         {
             var icons = Enumerable.Repeat(icon, sizes.Length).ToArray();
-            PlayerSettings.SetIconsForTargetGroup(group, icons);
+            PlayerSettings.SetIcons(namedTarget, icons, IconKind.Any);
         }
     }
 
@@ -203,5 +203,46 @@ public static class BuildCrystalSurvivor
         if (report.summary.result != BuildResult.Succeeded)
             throw new InvalidOperationException($"macOS build failed: {report.summary.result}");
         Debug.Log($"CRYSTAL_BUILD_PASS {report.summary.totalSize} bytes");
+    }
+
+    [MenuItem("Crystal Survivor/Build Android APK")]
+    public static void Android()
+    {
+        Prepare();
+        Directory.CreateDirectory("Build");
+        EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
+        EditorUserBuildSettings.buildAppBundle = false;
+        PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.crystalcavern.crystalsurvivor");
+        PlayerSettings.bundleVersion = "1.0.0";
+        PlayerSettings.Android.bundleVersionCode = 1;
+        PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)26;
+        PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
+        PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+        PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+        PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+        PlayerSettings.allowedAutorotateToPortrait = false;
+        PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+        PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+        PlayerSettings.allowedAutorotateToLandscapeRight = true;
+
+        var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Branding/CrystalSurvivorIcon.png");
+        if (icon != null)
+        {
+            var androidTarget = UnityEditor.Build.NamedBuildTarget.Android;
+            int[] sizes = PlayerSettings.GetIconSizes(androidTarget, IconKind.Any);
+            if (sizes != null && sizes.Length > 0)
+                PlayerSettings.SetIcons(androidTarget, Enumerable.Repeat(icon, sizes.Length).ToArray(), IconKind.Any);
+        }
+
+        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+        {
+            scenes = new[] { ScenePath },
+            locationPathName = "Build/CrystalSurvivor.apk",
+            target = BuildTarget.Android,
+            options = BuildOptions.CompressWithLz4HC
+        });
+        if (report.summary.result != BuildResult.Succeeded)
+            throw new InvalidOperationException($"Android build failed: {report.summary.result}");
+        Debug.Log($"CRYSTAL_ANDROID_BUILD_PASS {report.summary.totalSize} bytes");
     }
 }

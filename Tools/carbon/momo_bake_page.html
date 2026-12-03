@@ -1,0 +1,18 @@
+<meta charset="utf-8"><body style="margin:0;background:#eee">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';window.THREE=THREE;
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(240,300);document.body.append(r.domElement);
+const sc=new THREE.Scene();sc.background=new THREE.Color(0xeeeeee);sc.add(new THREE.HemisphereLight(0xffffff,0x888888,3));
+const cam=new THREE.PerspectiveCamera(35,240/300,.01,100);
+const grid=new THREE.GridHelper(4,20);sc.add(grid);
+window.load=async(f)=>{const g=await new GLTFLoader().loadAsync(f);window.g=g;sc.add(g.scene);window.mixer=new THREE.AnimationMixer(g.scene);
+ g.scene.updateMatrixWorld(true);const bx=new THREE.Box3().setFromObject(g.scene,true);window.H=Math.max(.01,bx.max.y-bx.min.y);window.C=bx.getCenter(new THREE.Vector3());window.Y0=bx.min.y;grid.scale.setScalar(H);grid.position.y=bx.min.y;return g.animations.map(a=>[a.name,a.duration])};
+window.pose=(name,t,side)=>{mixer.stopAllAction();const c=g.animations.find(a=>a.name===name);const a=mixer.clipAction(c);a.play();mixer.setTime(t);
+ const v=side?[0.2,1.0,3.4]:[3.2,1.0,1.4];cam.position.set(C.x+v[0]*H,Y0+v[1]*H,C.z+v[2]*H);cam.lookAt(C.x,Y0+.5*H,C.z);r.render(sc,cam);return r.domElement.toDataURL()};
+window.rest=()=>{mixer.stopAllAction();g.scene.traverse(o=>{if(o.isBone&&o.userData.r0)o.quaternion.copy(o.userData.r0)})};
+window.init=()=>{g.scene.traverse(o=>{if(o.isBone){o.userData.r0=o.quaternion.clone();o.userData.p0=o.position.clone()}})};
+window.pose2=(spec,view)=>{mixer.stopAllAction();g.scene.traverse(o=>{if(o.isBone){o.quaternion.copy(o.userData.r0);o.position.copy(o.userData.p0)}});
+ for(const [n,[x,y,z]] of Object.entries(spec)){const b=g.scene.getObjectByName(n);b.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x*Math.PI/180,y*Math.PI/180,z*Math.PI/180)))}
+ const v={front:[3.2,1.0,1.4],side:[0.2,1.0,3.4],top:[3,2.5,0.01]}[view||'front'];cam.position.set(...v);cam.lookAt(0,.5,0);r.render(sc,cam);return r.domElement.toDataURL()};
+</script>

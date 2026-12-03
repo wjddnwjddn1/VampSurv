@@ -227,7 +227,7 @@ public sealed partial class CrystalSurvivor
     private bool DrawEdgeMarker(Vector3 world, string title, Color color)
     {
         Vector2 point = WorldToGui(world + Vector3.up * .4f, out bool visible);
-        const float left = 70f, right = 1210f, top = 124f, bottom = 650f;
+        const float left = 70f, right = 1210f, top = 124f, bottom = 595f;
         // Hide the marker while any part of the target is still on screen.
         bool inside = visible && point.x > -30f && point.x < 1310f && point.y > 40f && point.y < 750f;
         if (inside) return false;

@@ -114,6 +114,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     };
     private enum Attack { Bolt, Fan, Pulse, Chain, Burst, Pierce, Mine, Resonance, Whip, Orbit }
     private const int DwarfModel = 9;
+    private const int MomoModel = 10;
     private sealed class Hero
     {
         public readonly string Name, Power, Description;
@@ -144,7 +145,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         new("드워프 기술자", "연쇄 번개", "수정 배낭의 전류를 최대 세 마리에게 전달", new Color(.55f, .85f, 1f), 132, 4.9f, .76f, Attack.Chain, 6),
         new("동굴 사냥꾼", "수정 채찍", "앞쪽의 적을 넓게 휩쓸어 밀어냄", new Color(1f, .55f, .62f), 118, 5.35f, .95f, Attack.Whip, 7),
         new("수정 드루이드", "궤도 수정", "주위를 도는 수정이 닿는 적을 계속 타격", new Color(.50f, 1f, .70f), 104, 5.2f, 4.4f, Attack.Orbit, 8, 1),
-        new("수정 드워프", "충격파", "가까이 다가온 적 모두를 타격", new Color(.34f, .80f, .94f), 142, 4.7f, .87f, Attack.Pulse, DwarfModel)
+        new("수정 드워프", "충격파", "가까이 다가온 적 모두를 타격", new Color(.34f, .80f, .94f), 142, 4.7f, .87f, Attack.Pulse, DwarfModel),
+        // Original bunny mascot made with Tripo3D (not based on any existing character design).
+        new("모모", "통통 폭죽", "깡총 뛰어 던진 수정이 닿은 곳에서 터짐", new Color(.72f, .62f, 1f), 108, 5.7f, .74f, Attack.Burst, MomoModel)
     };
 
     private sealed class Enemy
@@ -180,8 +183,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public Vector3 Launch;
         public PickupKind Kind;
     }
-    private sealed class Projectile { public Transform Root; public Vector3 Direction; public float Life, Hit, Radius; public bool Explosive, Evolved; public Color Color; public string Source; public ShotStyle Style; }
-    private sealed class Mine { public Transform Root, Light; public float Age, Damage, Radius; public Color Color; public string Source; }
+    private sealed class Projectile { public Transform Root; public Vector3 Direction; public float Life, Hit, Radius; public bool Explosive, Evolved; public Color Color; public string Source; public ShotStyle Style; public SkillTag Tags; }
+    private sealed class Mine { public Transform Root, Light; public float Age, Damage, Radius; public Color Color; public string Source; public SkillTag Tags; }
     private sealed class Effect { public Transform Root; public Vector3 Drift; public float Life, MaxLife, Radius; public bool Ring; public string Pool; }
     private readonly List<Enemy> enemies = new();
     private readonly List<Pickup> pickups = new();
@@ -247,6 +250,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         // Tests always run on the original (Hard) tuning, whatever the player saved.
         if (smokeTesting) gameDifficulty = Difficulty.Hard;
         else LoadDifficulty();
+        InitMobilePlatform();
         world = new GameObject("Crystal Cavern").transform;
         MakeArena();
         uiFont = LoadInstalledUiFont(22);
@@ -254,6 +258,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         audioSource.playOnAwake = false;
         sfxSource = gameObject.AddComponent<AudioSource>();
         sfxSource.playOnAwake = false;
+        collectSfxSource = gameObject.AddComponent<AudioSource>();
+        collectSfxSource.playOnAwake = false;
         killSound = Tone("Kill", 300, 140, .09f);
         LoadEffectSheets();
         CreateParticleSystems();
@@ -658,17 +664,19 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Time.timeScale = phase is Phase.Paused or Phase.Upgrade or Phase.Victory ? 0f : Time.unscaledTime < hitStopUntil ? .06f : 1f;
         view.orthographicSize = Mathf.Max(9.9f, 14.6f / view.aspect);
         if (Input.GetKeyDown(KeyCode.M)) audioEnabled = !audioEnabled;
+        PollTouchControls();
         UpdateMusic();
         if (phase == Phase.Menu)
         {
             RefreshTerrain(Vector3.zero);
             actorVisual.Rotate(0f, 13 * Time.deltaTime, 0f);
+            UpdateMenuGamepad();
             for (int i = 0; i < Roster.Length && i < 10; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha0 + (i + 1) % 10))) Select(i);
             for (int i = 0; i < Chapters.Length; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.F1 + i))) SelectChapter(i);
             if (Input.GetKeyDown(KeyCode.D)) CycleDifficulty();
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.JoystickButton7)) phase = Phase.Briefing;
+            if (Input.GetKeyDown(KeyCode.Return) || GamepadPausePressed()) phase = Phase.Briefing;
             if (EndlessUnlocked && Input.GetKeyDown(KeyCode.E)) Begin(true);
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.R)) phase = Phase.Loadout;
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.T)) phase = Phase.Skills;
@@ -677,7 +685,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         if (phase == Phase.Skills)
         {
-            if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Escape))
+            if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed())
             {
                 skillLoadoutMessage = null;
                 phase = Phase.Menu;
@@ -688,23 +696,24 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         {
             for (int i = 0; i < Gear.Length && i < 9; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) EquipGear(i);
-            if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.Escape)) phase = Phase.Menu;
+            if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) phase = Phase.Menu;
             return;
         }
         if (phase == Phase.Meta)
         {
-            if (Input.GetKeyDown(KeyCode.U) || Input.GetKeyDown(KeyCode.Escape)) phase = Phase.Menu;
+            if (Input.GetKeyDown(KeyCode.U) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) phase = Phase.Menu;
             return;
         }
         if (phase == Phase.Briefing)
         {
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.JoystickButton7) || Input.GetKeyDown(KeyCode.JoystickButton0)) Begin();
-            if (Input.GetKeyDown(KeyCode.Escape)) phase = Phase.Menu;
+            if (Input.GetKeyDown(KeyCode.Return) || GamepadConfirmPressed()) Begin();
+            if (Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) phase = Phase.Menu;
             return;
         }
         if (phase == Phase.Upgrade)
         {
-            if (Input.GetKeyDown(KeyCode.Tab)) replaceSkillCursor = (replaceSkillCursor + 1) % RunSkillLimit;
+            if (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.JoystickButton4))
+                replaceSkillCursor = (replaceSkillCursor + 1) % Mathf.Max(1, DynamicRunSkillLimit);
             for (int i = 0; i < 3; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) ChooseUpgrade(i);
             if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.JoystickButton3)) Reroll();
@@ -713,26 +722,32 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         if (phase == Phase.Defeat)
         {
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.JoystickButton7)) Begin(endlessMode);
-            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) ShowMenu();
+            if (Input.GetKeyDown(KeyCode.Return) || GamepadConfirmPressed()) Begin(endlessMode);
+            if (Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) ShowMenu();
             return;
         }
         if (phase == Phase.Victory)
         {
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.JoystickButton0)) ContinueAfterVictory();
-            if (Input.GetKeyDown(KeyCode.Escape)) ShowMenu();
+            if (Input.GetKeyDown(KeyCode.Return) || GamepadConfirmPressed()) ContinueAfterVictory();
+            if (Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) ShowMenu();
             return;
         }
         if (phase == Phase.RescueComplete)
         {
-            if (Input.GetKeyDown(KeyCode.Return)) NextAfterEnding();
+            if (Input.GetKeyDown(KeyCode.Return) || GamepadConfirmPressed()) NextAfterEnding();
             else if (chapter >= RiftChapter && Input.GetKeyDown(KeyCode.E)) Begin(true);
-            else if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) ShowMenu();
+            else if (Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) ShowMenu();
             return;
         }
-        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7))
+        if (Input.GetKeyDown(KeyCode.Escape) || GamepadPausePressed())
         {
             phase = phase == Phase.Playing ? Phase.Paused : Phase.Playing;
+            return;
+        }
+        if (phase == Phase.Paused)
+        {
+            if (GamepadConfirmPressed()) phase = Phase.Playing;
+            else if (GamepadBackPressed()) ShowMenu();
             return;
         }
         if (phase != Phase.Playing) return;
@@ -742,8 +757,15 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) movement.z -= 1;
         if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) movement.x += 1;
         if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) movement.x -= 1;
-        movement = movement.sqrMagnitude > 0f ? movement.normalized : GamepadStick();
-        if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.JoystickButton0) || Input.GetKeyDown(KeyCode.JoystickButton5))
+        if (movement.sqrMagnitude > 0f) movement = movement.normalized;
+        else if (touchMoveVector.sqrMagnitude > 0f) movement = touchMoveVector;
+        else
+        {
+            Vector3 stick = GamepadStick();
+            if (stick.sqrMagnitude > 0f) { gamepadActive = true; touchControlsActive = false; }
+            movement = stick;
+        }
+        if (Input.GetKeyDown(KeyCode.Space) || touchDashQueued || GamepadDashPressed())
             TryDash(movement.normalized);
         Tick(Time.deltaTime, movement);
     }
@@ -862,7 +884,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             }
         }
         PayShards(true);
-        PlayAction(actorMotion, "jump");
+        PlayAction(actorMotion, actorMotion && actorMotion.GetClip("cheer") ? "cheer" : "jump");
         Sound(bossSound);
         PlaySfx(victorySound, .6f, 0f);
         phase = Phase.RescueComplete;
@@ -1188,7 +1210,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 new(.70f, .085f, .70f), Ink, root);
         var lamp = Shape("Arming light", PrimitiveType.Cube, new(0, .24f, 0),
             Vector3.one * .17f, color, root);
-        mines.Add(new Mine { Root = root, Light = lamp, Damage = damage, Radius = radius, Color = color, Source = damageSource });
+        mines.Add(new Mine { Root = root, Light = lamp, Damage = damage, Radius = radius, Color = color, Source = damageSource, Tags = currentDamageTags });
         if (FxReady)
         {
             FxDust(position, .6f, 4, new Color(.55f, .5f, .42f));
@@ -1209,9 +1231,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             float blast = mine.Radius;
             Color color = mine.Color;
             damageSource = mine.Source;
+            currentDamageTags = mine.Tags;
             AreaHit(center, blast, mine.Damage, color, showRing: false);
             AreaBurn(center, blast, mine.Damage * .25f);
             damageSource = null;
+            currentDamageTags = SkillTag.None;
             PlaySfx(boomSound, .7f);
             PlayEffect("explosion", center, blast * AreaScale * 2f, () =>
             {
@@ -1233,7 +1257,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Color tint = color ?? Accent;
         var root = SpawnStyledShot(shotStyle, actor.position + direction * .35f + Vector3.up * .48f, direction, burst, tint);
         shots.Add(new Projectile { Root = root, Direction = direction, Life = .85f, Hit = damage, Explosive = burst, Radius = radius, Color = tint,
-            Source = damageSource, Style = shotStyle, Evolved = shotEvolved });
+            Source = damageSource, Style = shotStyle, Evolved = shotEvolved, Tags = currentDamageTags });
     }
 
     private void MoveShots(float dt)
@@ -1275,9 +1299,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 if (shot.Explosive)
                 {
                     damageSource = shot.Source;
+                    currentDamageTags = shot.Tags;
                     AreaHit(wall, shot.Radius, shot.Hit, shot.Color, showRing: false);
                     AreaBurn(wall, shot.Radius, shot.Hit * .25f);
                     damageSource = null;
+                    currentDamageTags = SkillTag.None;
                     PlaySfx(boomSound, .55f);
                     float blast = shot.Radius * AreaScale;
                     Color tint = shot.Color;
@@ -1295,6 +1321,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (impact != null)
             {
                 damageSource = shot.Source;
+                currentDamageTags = shot.Tags;
                 if (shot.Explosive)
                 {
                     Vector3 position = impact.Root.position;
@@ -1318,6 +1345,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                     StyledHit(shot, struck);
                 }
                 damageSource = null;
+                currentDamageTags = SkillTag.None;
             }
             if (impact == null && HitClusterByShot(shot.Root.position)) shot.Life = 0f;
             if (shot.Life > 0 && impact == null) continue;
@@ -1350,7 +1378,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void Hurt(Enemy enemy, float damage)
     {
         bool critical = Random.value < CritChance;
-        float dealt = damage * DamageScale * SoulstoneTagMultiplier(SkillTag.None, enemy) * (critical ? CriticalMultiplier + soulCritDamageBonus : 1f);
+        float dealt = damage * DamageScale * SoulstoneTagMultiplier(currentDamageTags, enemy) * (critical ? CriticalMultiplier + soulCritDamageBonus : 1f);
         CountDamage(Mathf.Min(dealt, Mathf.Max(0f, enemy.Health)));
         enemy.Health -= dealt;
         enemy.Visual.localScale = enemy.Kind == 2 ? new Vector3(1.08f, .92f, 1.08f)
@@ -1456,11 +1484,17 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (pull.sqrMagnitude > .005f) enemy.Root.rotation = Quaternion.LookRotation(pull);
             enemy.Step += dt * (enemy.Kind == 2 ? 8 : 13) * StatusSpeedFactor(enemy);
             if (enemy.Motion) PlayLoop(enemy.Motion, "walk");
-            else if (enemy.Kind == 1 || (enemy.Kind == 2 && enemy.BossVariant > 0))
+            else if (enemy.Kind == 1 || (enemy.Kind == 2 && enemy.BossVariant == 2))
             {
                 float lift = enemy.Kind == 2 ? .28f : .30f;
                 enemy.Visual.localPosition = Vector3.up * (Mathf.Sin(enemy.Step * .42f) * .13f + lift);
                 enemy.Visual.localRotation = Quaternion.Euler(Mathf.Sin(enemy.Step * .31f) * 4f, 0f, Mathf.Cos(enemy.Step * .42f) * 5f);
+            }
+            else if (enemy.Kind == 2 && enemy.BossVariant == 1)
+            {
+                // Grounded heavy march for Magma Colossus
+                enemy.Visual.localPosition = Vector3.up * (Mathf.Abs(Mathf.Sin(enemy.Step * .65f)) * .07f);
+                enemy.Visual.localRotation = Quaternion.Euler(Mathf.Cos(enemy.Step * .65f) * 2.5f, 0f, Mathf.Sin(enemy.Step * .65f) * 4f);
             }
             else
             {
@@ -1735,6 +1769,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         experience -= nextExperience;
         level++;
+        if (level >= 3) UnlockHeroExclusiveMastery();
         nextExperience += endlessMode ? 3 + level / 3 + level * level / 50 : 3 + level / 4;
         PlayEffect("levelup", actor.position, 3f, () =>
         {
@@ -1868,9 +1903,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     {
         if (modelShowcase) return;
         if (balanceTesting && Event.current.type is not (EventType.Layout or EventType.Repaint)) return;
-        float scale = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
-        float offsetX = (Screen.width - 1280f * scale) / 2f;
-        float offsetY = (Screen.height - 720f * scale) / 2f;
+        Rect safe = Screen.safeArea;
+        if (safe.width < 100f || safe.height < 100f) safe = new Rect(0f, 0f, Screen.width, Screen.height);
+        float scale = Mathf.Min(safe.width / 1280f, safe.height / 720f);
+        float offsetX = safe.x + (safe.width - 1280f * scale) * .5f;
+        float offsetY = (Screen.height - safe.yMax) + (safe.height - 720f * scale) * .5f;
         GUI.matrix = Matrix4x4.TRS(new Vector3(offsetX, offsetY, 0), Quaternion.identity, Vector3.one * scale);
         guiScale = scale;
         guiOffsetX = offsetX;
@@ -1888,7 +1925,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         DrawDamageNumbers(scale, offsetX, offsetY);
         DrawCasualHud();
         if (!endlessMode) DrawRescueObjective(scale, offsetX, offsetY);
-        if (phase == Phase.Playing) DrawBanner();
+        if (phase == Phase.Playing)
+        {
+            DrawBanner();
+            DrawMobileControls();
+        }
         if (phase == Phase.Upgrade) DrawCasualUpgrades();
         if (phase == Phase.Paused)
         {
@@ -1926,7 +1967,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         float titleX = menuLogo ? 158f : 62f;
         Label(new(titleX, 32, 500, 30), "CRYSTAL SURVIVOR  ·  SOULSTONE EDITION", 18, Mint, true);
         Label(new(titleX - 4f, 56, 510, 76), "수정 광산", 62, Text, true);
-        Label(new(62, 146, 606, 28), "13인의 광산 대원과 6슬롯 스킬·무제한 특성 빌드로 심층을 돌파하세요.", 17, Muted);
+        Label(new(62, 146, 606, 28), "14인의 광산 대원과 6슬롯 스킬·무제한 특성 빌드로 심층을 돌파하세요.", 17, Muted);
         for (int i = 0; i < Roster.Length; i++)
         {
             Hero h = Roster[i];
@@ -2014,9 +2055,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Texture2D gearIcon = GetGearGlyphIcon(i);
             if (gearIcon) GUI.DrawTexture(new Rect(row.x + 10, row.y + 6, 34, 34), gearIcon, ScaleMode.ScaleToFit, true);
             Label(new(row.x + 54, row.y, 186, row.height), $"{i + 1}  {item.Name}", 18, available ? Text : Muted, true);
-            Label(new(row.x + 245, row.y, 260, row.height), item.Bonus, 16, Muted);
+            Label(new(row.x + 244, row.y, 236, row.height), item.Bonus, 15, Muted);
             string status = equipped ? "장착 중" : available ? "장착 가능" : item.Requirement;
-            Label(new(row.x + 488, row.y, 277, row.height), status, 15, available ? Mint : Muted,
+            Label(new(row.x + 486, row.y, 279, row.height), status, 14, available ? Mint : Muted,
                 false, TextAnchor.MiddleRight);
         }
         if (Button(new(250, 582, 177, 44), "돌아가기   R", Mint, Ink)) phase = Phase.Menu;
@@ -2052,10 +2093,13 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             0 => "구조 승강기", 1 => "배수로 출구", 2 => "임시 봉쇄 장치",
             3 => "채굴기 차단기", FloodgateChapter => "비상 배수구", _ => "최종 봉쇄 장치"
         };
+        string bossName = chapter is 2 or 3 && magmaBossModel ? "용암 거신"
+            : chapter == RiftChapter && bossesDefeated >= 1 && riftBossModel ? "균열 집정관"
+            : "수정 골렘";
         string goal = rescueStep switch
         {
             RescueStep.Signal => preparation,
-            RescueStep.Guardian => $"수정 골렘 처치   {bossesDefeated}/{GuardianGoal}",
+            RescueStep.Guardian => $"{bossName} 처치   {bossesDefeated}/{GuardianGoal}",
             _ => liftProgress > 0f ? "승강기 호출 중" : $"{destination}까지   {Mathf.CeilToInt(Vector3.Distance(actor.position, rescueLift.position))}m"
         };
         string radio = rescueStep switch
@@ -2067,7 +2111,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             RescueStep.Signal when chapter == 3 => "관제소  |  채굴기 주변을 확보하세요.",
             RescueStep.Signal when chapter == FloodgateChapter => "수문 안에서 버티고 붉은 역류 구간을 피하세요.",
             RescueStep.Signal => "관제소  |  표시 안에서 각 균열을 안정화하세요.",
-            RescueStep.Guardian => "관제소  |  골렘이 깨어났습니다.",
+            RescueStep.Guardian => $"관제소  |  {bossName}이(가) 깨어났습니다.",
             RescueStep.Lift when chapter == 0 => "승강기 원 안에서 구조 승강기를 호출하세요.",
             RescueStep.Lift when chapter == 1 => "관제소  |  배수로가 열렸습니다. 아래층으로 가세요.",
             RescueStep.Lift when chapter == 3 => "관제소  |  차단기까지 가서 채굴기를 멈추세요.",
@@ -2553,6 +2597,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestFloodgate(capture);
             TestDifficulty();
             TestSoulstoneAndTripoAssets();
+            TestMobileControls();
             Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy projectile flight and impact bounds, enemy warning removal, maps and unlocks");
             Application.Quit(0);
         }

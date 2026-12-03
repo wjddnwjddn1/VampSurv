@@ -1,0 +1,286 @@
+using UnityEngine;
+
+// Mobile touch virtual joystick, dash/pause buttons, SafeArea layout,
+// and extended Bluetooth/USB gamepad navigation for Android/iOS & desktop.
+public sealed partial class CrystalSurvivor
+{
+    private const float JoyRadius = 68f;
+    private const float JoyDeadzone = 8f;
+    private static readonly Vector2 JoyIdleCenter = new(146f, 562f);
+    private static readonly Rect TouchDashRect = new(1122f, 514f, 118f, 118f);
+    private static readonly Rect TouchPauseRect = new(1210f, 18f, 54f, 44f);
+
+    private int joyFingerId = -1;
+    private Vector2 joyOrigin = JoyIdleCenter;
+    private Vector2 joyKnob = JoyIdleCenter;
+    private Vector3 touchMoveVector;
+    private bool touchDashQueued;
+    private bool touchControlsActive;
+    private bool gamepadActive;
+    private float menuAxisCooldown;
+
+    private bool ShowTouchOverlay =>
+        !smokeTesting && !capturingUi && !balanceTesting &&
+        ((Application.isMobilePlatform && !gamepadActive) || touchControlsActive);
+
+    private void InitMobilePlatform()
+    {
+        Input.multiTouchEnabled = true;
+        if (!Application.isMobilePlatform) return;
+        touchControlsActive = true;
+        Screen.sleepTimeout = SleepTimeout.NeverSleep;
+        Screen.autorotateToPortrait = false;
+        Screen.autorotateToPortraitUpsideDown = false;
+        Screen.autorotateToLandscapeLeft = true;
+        Screen.autorotateToLandscapeRight = true;
+        Screen.orientation = ScreenOrientation.AutoRotation;
+    }
+
+    private Vector2 ScreenToGui(Vector2 screenPos)
+    {
+        float scale = Mathf.Max(.001f, guiScale);
+        float guiX = (screenPos.x - guiOffsetX) / scale;
+        float guiY = ((Screen.height - screenPos.y) - guiOffsetY) / scale;
+        return new Vector2(guiX, guiY);
+    }
+
+    private static Vector3 ComputeJoystickVector(Vector2 origin, Vector2 current)
+    {
+        Vector2 delta = current - origin;
+        float mag = delta.magnitude;
+        if (mag < JoyDeadzone) return Vector3.zero;
+        Vector2 clamped = Vector2.ClampMagnitude(delta, JoyRadius);
+        float norm = (clamped.magnitude - JoyDeadzone) / (JoyRadius - JoyDeadzone);
+        Vector2 dir = clamped.normalized * Mathf.Clamp01(norm);
+        return new Vector3(dir.x, 0f, -dir.y);
+    }
+
+    private void ResetTouchControls()
+    {
+        joyFingerId = -1;
+        joyOrigin = JoyIdleCenter;
+        joyKnob = JoyIdleCenter;
+        touchMoveVector = Vector3.zero;
+        touchDashQueued = false;
+    }
+
+    private void PollTouchControls()
+    {
+        touchDashQueued = false;
+        if (phase != Phase.Playing)
+        {
+            if (joyFingerId != -1) ResetTouchControls();
+            if (Input.touchCount > 0)
+            {
+                touchControlsActive = true;
+                gamepadActive = false;
+            }
+            return;
+        }
+
+        if (Input.touchCount == 0)
+        {
+            if (joyFingerId != -1)
+            {
+                joyFingerId = -1;
+                joyOrigin = JoyIdleCenter;
+                joyKnob = JoyIdleCenter;
+                touchMoveVector = Vector3.zero;
+            }
+            return;
+        }
+
+        touchControlsActive = true;
+        gamepadActive = false;
+        bool joyStillAlive = false;
+
+        for (int i = 0; i < Input.touchCount; i++)
+        {
+            Touch touch = Input.GetTouch(i);
+            Vector2 guiPos = ScreenToGui(touch.position);
+
+            if (touch.phase == TouchPhase.Began)
+            {
+                if (TouchPauseRect.Contains(guiPos))
+                {
+                    phase = Phase.Paused;
+                    ResetTouchControls();
+                    return;
+                }
+                if (TouchDashRect.Contains(guiPos))
+                {
+                    touchDashQueued = true;
+                    continue;
+                }
+                if (joyFingerId == -1 && guiPos.x < 780f && guiPos.y > 110f)
+                {
+                    joyFingerId = touch.fingerId;
+                    joyOrigin = new Vector2(
+                        Mathf.Clamp(guiPos.x, 90f, 520f),
+                        Mathf.Clamp(guiPos.y, 260f, 620f));
+                    joyKnob = joyOrigin;
+                    touchMoveVector = Vector3.zero;
+                    joyStillAlive = true;
+                }
+            }
+            else if (touch.fingerId == joyFingerId)
+            {
+                if (touch.phase is TouchPhase.Ended or TouchPhase.Canceled)
+                {
+                    joyFingerId = -1;
+                    joyOrigin = JoyIdleCenter;
+                    joyKnob = JoyIdleCenter;
+                    touchMoveVector = Vector3.zero;
+                }
+                else
+                {
+                    Vector2 delta = Vector2.ClampMagnitude(guiPos - joyOrigin, JoyRadius);
+                    joyKnob = joyOrigin + delta;
+                    touchMoveVector = ComputeJoystickVector(joyOrigin, guiPos);
+                    joyStillAlive = true;
+                }
+            }
+        }
+
+        if (joyFingerId != -1 && !joyStillAlive)
+        {
+            joyFingerId = -1;
+            joyOrigin = JoyIdleCenter;
+            joyKnob = JoyIdleCenter;
+            touchMoveVector = Vector3.zero;
+        }
+    }
+
+    private bool GamepadPausePressed()
+    {
+        bool pressed = Input.GetKeyDown(KeyCode.JoystickButton7) || Input.GetKeyDown(KeyCode.JoystickButton10);
+        if (pressed) { gamepadActive = true; touchControlsActive = false; }
+        return pressed;
+    }
+
+    private bool GamepadDashPressed()
+    {
+        bool pressed = Input.GetKeyDown(KeyCode.JoystickButton0)
+            || Input.GetKeyDown(KeyCode.JoystickButton2)
+            || Input.GetKeyDown(KeyCode.JoystickButton5);
+        if (pressed) { gamepadActive = true; touchControlsActive = false; }
+        return pressed;
+    }
+
+    private bool GamepadConfirmPressed()
+    {
+        bool pressed = Input.GetKeyDown(KeyCode.JoystickButton0) || Input.GetKeyDown(KeyCode.JoystickButton7);
+        if (pressed) { gamepadActive = true; touchControlsActive = false; }
+        return pressed;
+    }
+
+    private bool GamepadBackPressed()
+    {
+        bool pressed = Input.GetKeyDown(KeyCode.JoystickButton1);
+        if (pressed) { gamepadActive = true; touchControlsActive = false; }
+        return pressed;
+    }
+
+    private void UpdateMenuGamepad()
+    {
+        menuAxisCooldown = Mathf.Max(0f, menuAxisCooldown - Time.unscaledDeltaTime);
+        float hx = Input.GetAxisRaw("Horizontal");
+        float vy = Input.GetAxisRaw("Vertical");
+        if (Mathf.Abs(hx) > .55f || Mathf.Abs(vy) > .55f)
+        {
+            gamepadActive = true;
+            touchControlsActive = false;
+            if (menuAxisCooldown <= 0f)
+            {
+                int delta = Mathf.Abs(hx) >= Mathf.Abs(vy) ? (hx > 0f ? 1 : -1) : (vy < 0f ? 2 : -2);
+                int next = selection;
+                for (int tries = 0; tries < Roster.Length; tries++)
+                {
+                    next = (next + delta + Roster.Length) % Roster.Length;
+                    if (IsHeroAvailable(next)) { Select(next); break; }
+                }
+                menuAxisCooldown = .22f;
+            }
+        }
+        if (Input.GetKeyDown(KeyCode.JoystickButton4))
+        {
+            gamepadActive = true; touchControlsActive = false;
+            int prev = (chapter - 1 + Chapters.Length) % Chapters.Length;
+            for (int tries = 0; tries < Chapters.Length; tries++)
+            {
+                if (IsChapterAvailable(prev)) { SelectChapter(prev); break; }
+                prev = (prev - 1 + Chapters.Length) % Chapters.Length;
+            }
+        }
+        if (Input.GetKeyDown(KeyCode.JoystickButton5))
+        {
+            gamepadActive = true; touchControlsActive = false;
+            int next = (chapter + 1) % Chapters.Length;
+            for (int tries = 0; tries < Chapters.Length; tries++)
+            {
+                if (IsChapterAvailable(next)) { SelectChapter(next); break; }
+                next = (next + 1) % Chapters.Length;
+            }
+        }
+        if (Input.GetKeyDown(KeyCode.JoystickButton3)) { gamepadActive = true; touchControlsActive = false; CycleDifficulty(); }
+        if (Input.GetKeyDown(KeyCode.JoystickButton2)) { gamepadActive = true; touchControlsActive = false; phase = Phase.Skills; }
+        if (Input.GetKeyDown(KeyCode.JoystickButton0)) { gamepadActive = true; touchControlsActive = false; phase = Phase.Briefing; }
+    }
+
+    private void DrawMobileControls()
+    {
+        if (phase != Phase.Playing) return;
+
+        // Top-right pause button (always handy on touch & clickable on desktop)
+        if (ShowTouchOverlay)
+        {
+            if (Button(TouchPauseRect, "II", new Color(.08f, .12f, .20f, .86f), Text))
+            {
+                phase = Phase.Paused;
+                ResetTouchControls();
+                return;
+            }
+
+            // Virtual joystick (floating when pressed, subtle hint when idle)
+            bool dragging = joyFingerId != -1;
+            Vector2 center = dragging ? joyOrigin : JoyIdleCenter;
+            Vector2 knob = dragging ? joyKnob : JoyIdleCenter;
+            float alpha = dragging ? .82f : .34f;
+            float baseDia = JoyRadius * 2f;
+            RoundFill(new Rect(center.x - JoyRadius, center.y - JoyRadius, baseDia, baseDia),
+                new Color(.07f, .12f, .20f, alpha * .65f), JoyRadius);
+            RoundFill(new Rect(center.x - JoyRadius + 4f, center.y - JoyRadius + 4f, baseDia - 8f, baseDia - 8f),
+                new Color(.32f, .92f, .80f, alpha * .18f), JoyRadius - 4f);
+            const float knobR = 28f;
+            RoundFill(new Rect(knob.x - knobR, knob.y - knobR, knobR * 2f, knobR * 2f),
+                new Color(.42f, .96f, .84f, dragging ? .88f : .48f), knobR);
+            if (!dragging)
+                Label(new Rect(center.x - 42f, center.y + JoyRadius + 4f, 84f, 18f), "이동", 11,
+                    new Color(1f, 1f, 1f, .45f), true, TextAnchor.MiddleCenter);
+
+            // Bottom-right circular Dash button
+            float remain = Mathf.Max(0f, dashReadyAt - elapsed);
+            bool ready = remain <= .02f;
+            float r = TouchDashRect.width * .5f;
+            RoundFill(new Rect(TouchDashRect.x - 3f, TouchDashRect.y - 3f, TouchDashRect.width + 6f, TouchDashRect.height + 6f),
+                ready ? Fade(Mint, .78f) : new Color(1f, 1f, 1f, .18f), r + 3f);
+            RoundFill(TouchDashRect, ready ? new Color(.09f, .20f, .27f, .88f) : new Color(.06f, .09f, .15f, .78f), r);
+            string dashText = ready ? "대시" : $"{remain:0.0}";
+            Label(TouchDashRect, dashText, ready ? 22 : 24, ready ? Mint : Muted, true, TextAnchor.MiddleCenter);
+        }
+    }
+
+    private void TestMobileControls()
+    {
+        if (ComputeJoystickVector(Vector2.zero, new Vector2(4f, 0f)) != Vector3.zero)
+            throw new System.Exception("Joystick deadzone failed");
+        Vector3 up = ComputeJoystickVector(new Vector2(100f, 100f), new Vector2(100f, 20f));
+        if (up.z <= .95f || Mathf.Abs(up.x) > .01f)
+            throw new System.Exception("Joystick forward mapping failed");
+        Vector3 right = ComputeJoystickVector(new Vector2(100f, 100f), new Vector2(300f, 100f));
+        if (right.magnitude > 1.01f || right.x <= .95f)
+            throw new System.Exception("Joystick clamp failed");
+        if (!uiFont)
+            throw new System.Exception("UI font (Pretendard / OS fallback) was not loaded");
+    }
+}

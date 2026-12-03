@@ -282,13 +282,16 @@ public sealed partial class CrystalSurvivor
                     GUI.color = prev;
                 }
             }
-            Label(new Rect(box.x + 20, box.y + 66, width - 40, 44), offer.Name, 27, Fade(Text, ease), true);
-            Label(new Rect(box.x + 20, box.y + 112, width - 40, 74), offer.Detail, 16, Fade(Muted, ease), wrap: true);
+            Label(new Rect(box.x + 20, box.y + 82, width - 40, 38), offer.Name, 23, Fade(Text, ease), true);
+            Label(new Rect(box.x + 20, box.y + 122, width - 40, 74), offer.Detail, 15, Fade(Muted, ease), wrap: true);
             RoundFill(new Rect(box.x + 20, box.y + height - 52, width - 40, 34), Fade(hover ? offer.Color : new Color(1f, 1f, 1f, .08f), ease), 17);
             Label(new Rect(box.x + 20, box.y + height - 52, width - 40, 34), i == offerCursor ? "Enter로 선택" : $"선택  [{i + 1}]", 15, Fade(hover ? Ink : Text, ease), true, TextAnchor.MiddleCenter);
             if (GUI.Button(hit, GUIContent.none, GUIStyle.none)) ChooseUpgrade(i);
         }
-        if (rerollsLeft > 0 && !chestChoice && Button(new Rect(540, 560, 200, 44), $"다시 뽑기 R  ·  {rerollsLeft}", PanelLightColor, Text))
+        bool hasReplace = RunSkillReplacementVictim() >= 0 && offers.Exists(o => o.Kind == OfferKind.Skill && SkillRank(o.Index) == 0);
+        if (hasReplace && Button(new Rect(rerollsLeft > 0 && !chestChoice ? 310 : 510, 560, 260, 44), $"교체 슬롯 변경  Tab · {SkillCatalog[RunSkillReplacementVictim()].Name}", PanelLightColor, Gold))
+            replaceSkillCursor = (replaceSkillCursor + 1) % Mathf.Max(1, DynamicRunSkillLimit);
+        if (rerollsLeft > 0 && !chestChoice && Button(new Rect(hasReplace ? 600 : 540, 560, 200, 44), $"다시 뽑기 R  ·  {rerollsLeft}", PanelLightColor, Text))
             Reroll();
     }
 

@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &351486612
+--- !u!1 &1471280791
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 351486614}
-  - component: {fileID: 351486613}
+  - component: {fileID: 1471280793}
+  - component: {fileID: 1471280792}
   m_Layer: 0
   m_Name: Crystal Survivor
   m_TagString: Untagged
@@ -136,13 +136,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &351486613
+--- !u!114 &1471280792
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 351486612}
+  m_GameObject: {fileID: 1471280791}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0a52fa5fec2537549930bba06db58f6a, type: 3}
@@ -177,6 +177,7 @@ MonoBehaviour:
   - {fileID: 8771091787928289351, guid: faf19be59a2d6cd4bae42da8f943cae6, type: 3}
   - {fileID: 8771091787928289351, guid: 8cb535eef0e2ebe4893198469c1f6459, type: 3}
   - {fileID: 8771091787928289351, guid: f56dbc950debc4c47ac8f36d92545a59, type: 3}
+  - {fileID: 8771091787928289351, guid: cbf7808f5e854c72a609766068bce547, type: 3}
   enemyModels:
   - {fileID: -4930076355450151998, guid: 2ca2f706c4f794d46a1b6c27dcd87451, type: 3}
   - {fileID: -6705581116104749635, guid: fdde8a049d18dbe4fb1e0160e7698f24, type: 3}
@@ -241,13 +242,13 @@ MonoBehaviour:
   - {fileID: 8771091787928289351, guid: b17300e3c820bd74f82c74bb4e8dfdb9, type: 3}
   - {fileID: 3593352793040926297, guid: 77804a1fc02ea2741aa3d9375ee18a52, type: 3}
   - {fileID: 4813681199406985648, guid: 7fcce68970273944281e2d39b49afee7, type: 3}
---- !u!4 &351486614
+--- !u!4 &1471280793
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 351486612}
+  m_GameObject: {fileID: 1471280791}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -260,4 +261,4 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 351486614}
+  - {fileID: 1471280793}

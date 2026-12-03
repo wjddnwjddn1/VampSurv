@@ -26,7 +26,7 @@ public sealed partial class CrystalSurvivor
     private readonly List<DamageText> damageTexts = new();
     private readonly Dictionary<int, GUIStyle> labelStyles = new();
     private GUIStyle buttonStyle;
-    private AudioSource sfxSource;
+    private AudioSource sfxSource, collectSfxSource;
     private AudioClip killSound;
     private Vector3 cameraBase;
     private float shakeTime, shakeDuration, shakeStrength;
@@ -260,8 +260,9 @@ public sealed partial class CrystalSurvivor
         collectCombo = Time.unscaledTime - lastCollectSound < .45f ? Mathf.Min(collectCombo + 1, PentatonicRatios.Length - 1) : 0;
         lastCollectSound = Time.unscaledTime;
         if (!audioEnabled) return;
-        sfxSource.pitch = PentatonicRatios[collectCombo];
-        sfxSource.PlayOneShot(collectSound, .62f);
+        AudioSource targetSource = collectSfxSource ? collectSfxSource : sfxSource;
+        targetSource.pitch = PentatonicRatios[collectCombo];
+        targetSource.PlayOneShot(collectSound, .62f);
     }
 
     private void TestFeedbackAndPixelFx()

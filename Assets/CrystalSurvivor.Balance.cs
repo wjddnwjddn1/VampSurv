@@ -189,6 +189,13 @@ public sealed partial class CrystalSurvivor
                 OfferKind.NewWeapon => 30,
                 OfferKind.WeaponLevel => 20,
                 OfferKind.Heal => hp < maxHp * .5f ? 40 : 1,
+                OfferKind.Soulstone => UnpackSoulstoneOffer(offers[i].Index).Rarity switch
+                {
+                    SoulstoneRarity.Epic => 24,
+                    SoulstoneRarity.Rare => 17,
+                    _ => 12
+                },
+                OfferKind.Skill => offers[i].Index == (int)CurrentClassSpec.ExclusiveSkill ? 22 : 14,
                 OfferKind.NewPassive => 15,
                 OfferKind.PassiveLevel => 10,
                 _ => 5
