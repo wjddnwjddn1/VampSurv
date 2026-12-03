@@ -17,7 +17,7 @@ public sealed partial class CrystalSurvivor
     private Enemy finalBoss;
     private float bossWarnedFor = -1f;
     private const string BestSurvivalKey = "crystal-best-survival";
-    private readonly float[] bestSurvivalTimes = { -1f, -1f, -1f };
+    private readonly float[] bestSurvivalTimes = { -1f, -1f, -1f, -1f, -1f, -1f, -1f, -1f };
     private string CurrentBestSurvivalKey => gameDifficulty == Difficulty.Hard
         ? BestSurvivalKey : $"{BestSurvivalKey}-{DifficultyId}";
 

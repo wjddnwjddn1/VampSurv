@@ -78,13 +78,18 @@ public sealed partial class CrystalSurvivor
     private void DrawDifficultyPicker()
     {
         Label(new(62, 514, 100, 36), "난이도  D", 15, Muted, true);
-        for (int i = 0; i < DifficultyNames.Length; i++)
+        // Easy / Hard / Very Hard, then one Hell button that steps through Hell 1..5 on each click.
+        for (int i = 0; i <= (int)Difficulty.VeryHard; i++)
         {
             bool selected = (Difficulty)i == gameDifficulty;
             Color background = selected ? Mint : new Color(.19f, .24f, .33f);
-            if (Button(new(166 + i * 152, 514, 146, 36), DifficultyNames[i], background, selected ? Ink : Text) && !selected)
+            if (Button(new(166 + i * 114, 514, 108, 36), DifficultyNames[i], background, selected ? Ink : Text) && !selected)
                 SetDifficulty((Difficulty)i);
         }
+        Color hellRed = new(1f, .32f, .30f);
+        string hellLabel = IsHell ? $"{DifficultyName}  ▶" : "지옥";
+        if (Button(new(166 + 3 * 114, 514, 108, 36), hellLabel, IsHell ? hellRed : new Color(.30f, .13f, .15f), IsHell ? Ink : hellRed))
+            SetDifficulty(IsHell && HellTier < HellTiers ? gameDifficulty + 1 : Difficulty.Hell1);
     }
 
     private void DrawCasualHud()

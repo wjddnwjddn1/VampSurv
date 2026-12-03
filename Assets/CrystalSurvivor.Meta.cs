@@ -77,8 +77,8 @@ public sealed partial class CrystalSurvivor
     }
 
     // Shards for this run: kills, time survived, bosses, and a bonus for clearing a story map.
-    private int ShardsEarned(bool cleared) =>
-        kills / 12 + Mathf.FloorToInt(elapsed / 60f) * 4 + bossesDefeated * 25 + (cleared ? 40 : 0);
+    private int ShardsEarned(bool cleared) => Mathf.FloorToInt(ShardRewardScale *
+        (kills / 12 + Mathf.FloorToInt(elapsed / 60f) * 4 + bossesDefeated * 25 + (cleared ? 40 : 0)));
 
     // Pays only what is new since the last payout, so a run that continues after victory still earns.
     private void PayShards(bool cleared)
