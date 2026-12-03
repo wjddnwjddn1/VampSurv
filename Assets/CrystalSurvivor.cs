@@ -1910,7 +1910,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private bool IsHeroAvailable(int index)
     {
         if (index < 0 || index >= Roster.Length) return false;
-        if (TestBuild) return true;
+        if (TestBuild && !smokeTesting) return true; // smoke tests still check the real locks
         if (!IsHeroOwned(index)) return false;
         if (HeroUnlocks[index].Shards > 0) return true;
         Hero hero = Roster[index];
