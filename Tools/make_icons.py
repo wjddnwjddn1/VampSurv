@@ -430,7 +430,306 @@ def s15():  # 중력 수정
     return img
 
 
-SKILLS = [s00, s01, s02, s03, s04, s05, s06, s07, s08, s09, s10, s11, s12, s13, s14, s15]
+def s16():  # 산탄 난사 (ScatterVolley)
+    img, d = canvas()
+    for a, dist in ((-28, 10), (-10, 13), (10, 13), (28, 10), (0, 7)):
+        r = math.radians(a - 45)
+        cx, cy = 8 + math.cos(r) * dist, 24 + math.sin(r) * dist
+        gem(d, cx, cy, 5, 9, GOLD, GOLD_D, tilt=a + 45)
+    d.ellipse([4, 21, 11, 28], fill=ORANGE)
+    return img
+
+
+def s17():  # 비전 유성 (ArcaneMeteor)
+    img, d = canvas()
+    d.line([(26, 4), (15, 15)], fill=PURPLE, width=5)
+    d.line([(28, 8), (19, 17)], fill=SKY, width=2)
+    d.ellipse([5, 13, 19, 27], fill=PURPLE_D)
+    d.ellipse([8, 16, 16, 24], fill=PURPLE)
+    d.ellipse([10, 18, 14, 22], fill=WHITE)
+    return img
+
+
+def s18():  # 회전 분쇄날 (WhirlwindBlade)
+    img, d = canvas()
+    ring(d, 16, 16, 11, MINT, 2)
+    for a in (0, 90, 180, 270):
+        r = math.radians(a)
+        x1, y1 = 16 + math.cos(r) * 6, 16 + math.sin(r) * 6
+        x2, y2 = 16 + math.cos(r + .55) * 14, 16 + math.sin(r + .55) * 14
+        x3, y3 = 16 + math.cos(r - .25) * 13, 16 + math.sin(r - .25) * 13
+        d.polygon([(x1, y1), (x2, y2), (x3, y3)], fill=STEEL)
+    d.ellipse([12, 12, 20, 20], fill=GOLD)
+    return img
+
+
+def s19():  # 뇌전 폭풍 (ThunderStorm)
+    img, d = canvas()
+    d.ellipse([4, 4, 20, 13], fill=STEEL_D)
+    d.ellipse([11, 3, 28, 13], fill=STEEL)
+    bolt(d, 7, 11, .95, YELLOW)
+    bolt(d, 18, 11, 1.05, SKY)
+    return img
+
+
+def s20():  # 마그마 분출 (MagmaEruption)
+    img, d = canvas()
+    d.polygon([(4, 28), (11, 14), (21, 14), (28, 28)], fill=BROWN_D)
+    d.polygon([(9, 28), (13, 15), (19, 15), (23, 28)], fill=ORANGE_D)
+    flame(d, 16, 11, 7, ORANGE, YELLOW)
+    for x, y in ((7, 8), (25, 7), (16, 3)):
+        d.ellipse([x - 2, y - 2, x + 2, y + 2], fill=YELLOW)
+    return img
+
+
+def s21():  # 수정 화살비 (CrystalArrowRain)
+    img, d = canvas()
+    for x, y in ((8, 6), (16, 4), (24, 7)):
+        d.line([(x, y), (x - 3, y + 16)], fill=SKY, width=2)
+        d.polygon([(x - 3, y + 20), (x - 7, y + 14), (x + 1, y + 15)], fill=MINT)
+    return img
+
+
+def s22():  # 자동 포탑 (AutoTurret)
+    img, d = canvas()
+    d.rectangle([6, 22, 26, 27], fill=STEEL_D)
+    d.rectangle([11, 14, 21, 22], fill=GOLD_D)
+    d.rectangle([8, 8, 22, 15], fill=GOLD)
+    d.rectangle([20, 10, 29, 13], fill=STEEL)
+    d.ellipse([12, 10, 16, 14], fill=SKY)
+    return img
+
+
+def s23():  # 공허 눈보라 (VoidBlizzard)
+    img, d = canvas()
+    d.arc([3, 3, 29, 29], 0, 290, fill=SKY, width=2)
+    d.arc([7, 7, 25, 25], 90, 360, fill=PURPLE, width=2)
+    gem(d, 16, 16, 8, 12, SKY, PURPLE_D)
+    return img
+
+
+def s24():  # 맹독 구름 (VenomCloud)
+    img, d = canvas()
+    for x, y, r in ((11, 18, 7), (20, 17, 8), (15, 12, 7)):
+        d.ellipse([x - r, y - r, x + r, y + r], fill=GREEN_D)
+    for x, y, r in ((12, 17, 4), (20, 16, 5), (15, 11, 4)):
+        d.ellipse([x - r, y - r, x + r, y + r], fill=GREEN)
+    for x, y in ((8, 7), (25, 8), (16, 26)):
+        d.ellipse([x - 2, y - 2, x + 2, y + 2], fill=MINT)
+    return img
+
+
+SKILLS = [s00, s01, s02, s03, s04, s05, s06, s07, s08, s09, s10, s11, s12, s13, s14, s15,
+          s16, s17, s18, s19, s20, s21, s22, s23, s24]
+
+
+# ---------- soulstone traits (17) ----------
+
+def ss_multicast():
+    img, d = canvas()
+    for off, col in ((-5, SKY_D), (0, SKY), (5, MINT)):
+        gem(d, 16 + off, 16 - abs(off) * .4, 7, 15, col, PURPLE_D)
+    return img
+
+
+def ss_proj():
+    img, d = canvas()
+    for a in (-30, 0, 30):
+        gem(d, 16 + a * .26, 15, 6, 14, MINT, SKY_D, tilt=a)
+    return img
+
+
+def ss_area():
+    img, d = canvas()
+    ring(d, 16, 16, 12, MINT, 2)
+    ring(d, 16, 16, 6, SKY, 2)
+    for dx, dy in ((-12, 0), (12, 0), (0, -12), (0, 12)):
+        d.ellipse([15 + dx, 15 + dy, 17 + dx, 17 + dy], fill=WHITE)
+    return img
+
+
+def ss_haste():
+    img, d = canvas()
+    for y in (10, 18):
+        d.polygon([(7, y + 5), (16, y - 3), (25, y + 5), (21, y + 5), (16, y), (11, y + 5)], fill=GOLD)
+    return img
+
+
+def ss_crit():
+    img, d = canvas()
+    ring(d, 16, 16, 11, CORAL, 2)
+    d.line([(16, 2), (16, 30)], fill=WHITE, width=2)
+    d.line([(2, 16), (30, 16)], fill=WHITE, width=2)
+    d.ellipse([13, 13, 19, 19], fill=GOLD)
+    return img
+
+
+def ss_duration():
+    img, d = canvas()
+    d.polygon([(8, 4), (24, 4), (18, 15), (24, 28), (8, 28), (14, 15)], fill=SKY_D)
+    d.polygon([(11, 6), (21, 6), (16, 14)], fill=GOLD)
+    d.polygon([(11, 26), (21, 26), (16, 19)], fill=MINT)
+    return img
+
+
+def ss_burn():
+    img, d = canvas()
+    flame(d, 16, 18, 10, ORANGE, YELLOW)
+    return img
+
+
+def ss_shock():
+    img, d = canvas()
+    bolt(d, 12, 3, 1.65, SKY)
+    return img
+
+
+def ss_bleed():
+    img, d = canvas()
+    d.polygon([(16, 4), (24, 18), (20, 27), (12, 27), (8, 18)], fill=CORAL_D)
+    d.ellipse([10, 15, 22, 27], fill=CORAL)
+    d.ellipse([12, 18, 16, 23], fill=WHITE)
+    return img
+
+
+def ss_fortress():
+    img = p_armor()
+    d = ImageDraw.Draw(img)
+    gem(d, 16, 16, 6, 9, MINT, MINT_D)
+    return img
+
+
+def ss_syn_proj():
+    img = s16()
+    ring(ImageDraw.Draw(img), 16, 16, 13, SKY, 1)
+    return img
+
+
+def ss_syn_blast():
+    img = s20()
+    ring(ImageDraw.Draw(img), 16, 16, 13, ORANGE, 1)
+    return img
+
+
+def ss_syn_melee():
+    img, d = canvas()
+    d.line([(6, 26), (25, 7)], fill=STEEL, width=4)
+    d.line([(6, 7), (25, 26)], fill=CORAL, width=4)
+    d.ellipse([12, 12, 20, 20], fill=GOLD)
+    return img
+
+
+def ss_syn_elem():
+    img, d = canvas()
+    gem(d, 16, 8, 6, 9, ORANGE, ORANGE_D)
+    gem(d, 9, 21, 6, 9, SKY, SKY_D)
+    gem(d, 23, 21, 6, 9, PURPLE, PURPLE_D)
+    d.ellipse([13, 13, 19, 19], fill=WHITE)
+    return img
+
+
+def ss_dash_volt():
+    img, d = canvas()
+    for y in (10, 16, 22):
+        d.line([(4, y), (13, y)], fill=SKY, width=2)
+    bolt(d, 16, 4, 1.5, YELLOW)
+    return img
+
+
+def ss_dash_reload():
+    img, d = canvas()
+    d.arc([5, 5, 27, 27], 30, 310, fill=MINT, width=3)
+    d.polygon([(24, 4), (29, 12), (20, 11)], fill=GOLD)
+    bolt(d, 13, 9, .95, WHITE)
+    return img
+
+
+def ss_dash_wave():
+    img, d = canvas()
+    d.arc([4, 4, 28, 28], -65, 65, fill=MINT, width=3)
+    d.arc([8, 8, 24, 24], -65, 65, fill=SKY, width=2)
+    d.polygon([(5, 16), (15, 10), (15, 22)], fill=GOLD)
+    return img
+
+
+SOULSTONES = [
+    ss_multicast, ss_proj, ss_area, ss_haste, ss_crit, ss_duration,
+    ss_burn, ss_shock, ss_bleed, ss_fortress,
+    ss_syn_proj, ss_syn_blast, ss_syn_melee, ss_syn_elem,
+    ss_dash_volt, ss_dash_reload, ss_dash_wave
+]
+
+
+# ---------- core relics (6) & gear (7) ----------
+
+def core_ricochet():
+    img, d = canvas()
+    d.line([(4, 24), (15, 9), (27, 21)], fill=SKY, width=3)
+    gem(d, 15, 9, 7, 10, MINT, SKY_D)
+    d.ellipse([24, 18, 29, 23], fill=GOLD)
+    return img
+
+
+def core_siege():
+    img, d = canvas()
+    d.polygon([(16, 3), (28, 10), (28, 22), (16, 29), (4, 22), (4, 10)], fill=MINT_D)
+    d.polygon([(16, 6), (25, 11), (25, 21), (16, 26), (7, 21), (7, 11)], fill=MINT)
+    d.rectangle([13, 10, 19, 22], fill=INK)
+    d.rectangle([10, 13, 22, 19], fill=GOLD)
+    return img
+
+
+def core_elemental():
+    img, d = canvas()
+    flame(d, 12, 17, 8, ORANGE, YELLOW)
+    gem(d, 21, 15, 8, 14, SKY, PURPLE_D, tilt=18)
+    return img
+
+
+def core_bloodstone():
+    img, d = canvas()
+    gem(d, 16, 16, 14, 22, CORAL, CORAL_D)
+    d.ellipse([13, 12, 19, 18], fill=GOLD)
+    return img
+
+
+def core_singularity():
+    img, d = canvas()
+    ring(d, 16, 16, 12, PURPLE, 2)
+    d.ellipse([8, 8, 24, 24], fill=PURPLE_D)
+    d.ellipse([11, 11, 21, 21], fill=INK)
+    d.ellipse([14, 14, 18, 18], fill=WHITE)
+    return img
+
+
+def core_midas():
+    img, d = canvas()
+    gem(d, 16, 15, 14, 20, GOLD, GOLD_D)
+    gem(d, 8, 21, 6, 10, YELLOW, GOLD_D, tilt=-25)
+    gem(d, 24, 21, 6, 10, YELLOW, GOLD_D, tilt=25)
+    return img
+
+
+CORES = [core_ricochet, core_siege, core_elemental, core_bloodstone, core_singularity, core_midas]
+
+
+def g_basic():
+    img, d = canvas()
+    d.line([(8, 24), (23, 9)], fill=BROWN, width=3)
+    d.polygon([(16, 5), (27, 10), (24, 14), (15, 9)], fill=STEEL)
+    return img
+
+
+def g_medal():
+    img, d = canvas()
+    d.polygon([(11, 4), (16, 13), (21, 4)], fill=CORAL)
+    d.ellipse([7, 11, 25, 29], fill=GOLD)
+    d.ellipse([10, 14, 22, 26], fill=YELLOW)
+    gem(d, 16, 20, 6, 8, MINT, MINT_D)
+    return img
+
+
+GEARS = [g_basic, p_armor, p_lantern, p_boots, p_gears, s15, g_medal]
 
 
 def heal():
@@ -450,7 +749,13 @@ def main():
     for key, draw in PASSIVES.items():
         finish(draw(), f"passive_{key}")
     for i, draw in enumerate(SKILLS):
-        finish(draw(), f"skill_{i:02d}")
+        finish(draw(), f"skill_{i:02d}", sparkle=i >= 16)
+    for i, draw in enumerate(SOULSTONES):
+        finish(draw(), f"soulstone_{i:02d}")
+    for i, draw in enumerate(CORES):
+        finish(draw(), f"core_{i}", outline=(55, 35, 75, 255), sparkle=True)
+    for i, draw in enumerate(GEARS):
+        finish(draw(), f"gear_{i}")
     finish(heal(), "heal")
     print("icons written to", OUT)
 

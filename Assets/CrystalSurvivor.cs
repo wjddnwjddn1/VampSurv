@@ -286,6 +286,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-model-capture") >= 0) StartCoroutine(CaptureModels());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-carbon-capture") >= 0) StartCoroutine(CaptureCarbon());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-cartoon-capture") >= 0) StartCoroutine(CaptureCartoon());
+        else if (Array.Exists(Environment.GetCommandLineArgs(), a => a.StartsWith("--crystal-portrait-bake", StringComparison.Ordinal)))
+            StartCoroutine(BakeHeroPortraitsCoroutine());
     }
 
     private static AudioClip Tone(string label, float low, float high, float seconds)
@@ -496,6 +498,23 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Transform mount = new GameObject("Specialist equipment").transform;
         mount.SetParent(visual, false);
         mount.localRotation = Quaternion.Euler(0f, -90f, 0f);
+        bool isToon = model && model.name.StartsWith("toon-", StringComparison.Ordinal);
+        if (isToon)
+        {
+            mount.localScale = Vector3.one * (height * .26f);
+            mount.localPosition = new Vector3(0f, height * .82f, 0f);
+            for (int i = -1; i <= 1; i++)
+            {
+                if (hero.Attack == Attack.Mine && i == 0) continue;
+                var crest = Shape("Specialist crystal", PrimitiveType.Sphere,
+                    new(i * .42f, .62f + (i == 0 ? .18f : 0f), -.10f),
+                    new(.16f, .30f, .16f), hero.Color, mount);
+                if (experienceCrystalMesh) crest.GetComponent<MeshFilter>().sharedMesh = experienceCrystalMesh;
+                crest.localRotation = Quaternion.Euler(0f, 45f, i * -20f);
+            }
+            return visual;
+        }
+
         mount.localScale = Vector3.one * height;
 
         switch (hero.Attack)
@@ -702,16 +721,16 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 if (Input.GetKeyDown(KeyCode.Return) || GamepadPausePressed()) phase = Phase.Briefing;
                 else if (EndlessUnlocked && Input.GetKeyDown(KeyCode.E)) Begin(true);
             }
-            if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.R)) phase = Phase.Loadout;
+            if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.R)) OpenLoadoutMenu();
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.T)) OpenCollection();
-            if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.U)) phase = Phase.Meta;
+            if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.U)) OpenMetaMenu();
             return;
         }
         if (phase == Phase.Collection)
         {
             if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed())
                 phase = Phase.Menu;
-            else if (Input.GetKeyDown(KeyCode.JoystickButton2)) phase = Phase.Skills;
+            else if (Input.GetKeyDown(KeyCode.JoystickButton2)) OpenSkillsFrom(Phase.Collection);
             else UpdateCollectionScroll();
             return;
         }
@@ -722,19 +741,22 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 skillLoadoutMessage = null;
                 phase = skillsReturnPhase;
             }
+            else UpdateSkillsNavigation();
             return;
         }
         if (phase == Phase.Loadout)
         {
             for (int i = 0; i < Gear.Length && i < 9; i++)
-                if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) EquipGear(i);
+                if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) { EquipGear(i); loadoutCursor = i; }
             if (Input.GetKeyDown(KeyCode.G) || Input.GetKeyDown(KeyCode.JoystickButton2)) OpenSkillsFrom(Phase.Loadout);
             else if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) phase = Phase.Menu;
+            else UpdateLoadoutNavigation();
             return;
         }
         if (phase == Phase.Meta)
         {
             if (Input.GetKeyDown(KeyCode.U) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) phase = Phase.Menu;
+            else UpdateMetaNavigation();
             return;
         }
         if (phase == Phase.Achievements)
@@ -886,6 +908,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         UpdateStatuses(dt);
         if (phase != Phase.Playing) return;
         UpdateBleedStatuses(dt);
+        if (phase != Phase.Playing) return;
+        FlushCoreBlasts();
         if (phase != Phase.Playing) return;
         MoveEnemies(dt);
         if (phase != Phase.Playing) return;
@@ -1240,6 +1264,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         for (int i = 0; i < hitCount; i++)
         {
             Enemy victim = hits[i].Enemy;
+            if (!enemies.Contains(victim)) continue;
             if (FxReady) EmitHitSparks(victim.Root.position + Vector3.up * .3f, direction, false, color);
             else PixelBurst(victim.Root.position, color, 4, .38f);
             Hurt(victim, damage);
@@ -1432,7 +1457,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         range *= AreaScale;
         if (showRing) Ring(center, range, color);
         for (int i = enemies.Count - 1; i >= 0; i--)
+        {
+            if (i >= enemies.Count) continue;
             if ((enemies[i].Root.position - center).sqrMagnitude < range * range) Hurt(enemies[i], damage);
+        }
         HitClusters(center, range);
     }
 
@@ -2030,17 +2058,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             DrawPauseBuild();
         }
         if (phase == Phase.Victory) DrawVictory();
-        if (phase == Phase.Defeat)
-        {
-            Panel("탐험 종료", endlessMode
-                ? $"생존 {Clock(elapsed)}/15:00  ·  {(elapsed >= BestSurvival && elapsed > 0f ? "신기록!" : $"최고 {Clock(BestSurvival)}")}  ·  처치 {kills}"
-                : $"생존 {Mathf.FloorToInt(elapsed)}초    처치 {kills}    골렘 {bossesDefeated}    레벨 {level}");
-            if (runShardsPaid) Label(new(426, 334, 428, 22), ShardLine, 15, Gold, true, TextAnchor.MiddleCenter);
-            Label(new(426, 420, 428, 22), DifficultyName, 14, Mint, true, TextAnchor.MiddleCenter);
-            if (Button(new(444, 364, 192, 52), "다시 도전", Mint, Ink)) Begin(endlessMode);
-            DrawDamageReport();
-            if (Button(new(644, 364, 192, 52), "캐릭터 선택", new(.19f,.24f,.33f), Text)) ShowMenu();
-        }
+        if (phase == Phase.Defeat) DrawRunSummaryScreen(false);
     }
 
     private void DrawMenu()
@@ -2051,7 +2069,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         float titleX = menuLogo ? 158f : 62f;
         Label(new(titleX, 31, 500, 24), "CRYSTAL SURVIVOR  ·  SOULSTONE EDITION", 18, Mint, true);
         Label(new(titleX - 4f, 56, 510, 76), "수정 광산", 62, Text, true);
-        Label(new(62, 146, 606, 28), "14인의 광산 대원과 6슬롯 스킬·무제한 특성 빌드로 심층을 돌파하세요.", 17, Muted);
+        Label(new(62, 138, 606, 26), "14인의 광산 대원과 6슬롯 스킬·코어 각성 빌드로 심층을 돌파하세요.", 16, Muted);
         for (int i = 0; i < Roster.Length; i++)
         {
             Hero h = Roster[i];
@@ -2059,28 +2077,33 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             bool selected = MenuHeroIndex == i;
             int col = i % 2;
             int line = i / 2;
-            Rect row = new(62 + col * 286, 184 + line * 45, 276, 38);
+            Rect row = new(62 + col * 286, 170 + line * 47, 276, 42);
             Color background = selected ? h.Color : new Color(.10f, .14f, .21f);
             Color foreground = selected ? Ink : available ? Text : Muted;
             if (Button(row, "", background, foreground)) PreviewHero(i);
-            Texture2D heroBadge = GetHeroGlyphIcon(i);
-            if (heroBadge)
+            Rect iconBox = new(row.x + 5, row.y + 4, 34, 34);
+            RoundFill(iconBox, selected ? new Color(.06f, .09f, .15f, .85f) : Fade(h.Color, available ? .22f : .08f), 9f);
+            if (!DrawIcon($"portrait_{i}", new Rect(iconBox.x + 1, iconBox.y + 1, 32, 32), available ? 1f : .42f))
             {
-                Color prev = GUI.color;
-                GUI.color = new Color(1f, 1f, 1f, available ? 1f : .4f);
-                GUI.DrawTexture(new Rect(row.x + 6, row.y + 5, 30, 30), heroBadge, ScaleMode.ScaleToFit, true);
-                GUI.color = prev;
+                Texture2D heroBadge = GetHeroGlyphIcon(i);
+                if (heroBadge)
+                {
+                    Color prev = GUI.color;
+                    GUI.color = new Color(1f, 1f, 1f, available ? 1f : .4f);
+                    GUI.DrawTexture(new Rect(row.x + 6, row.y + 6, 30, 30), heroBadge, ScaleMode.ScaleToFit, true);
+                    GUI.color = prev;
+                }
             }
-            Label(new(row.x + 42, row.y + 2, 198, 19), h.Name, 15, foreground, true);
+            Label(new(row.x + 45, row.y + 3, 195, 20), h.Name, 15, foreground, true);
             string sub = available ? $"{HeroClassSpecs[i].Archetype} · {h.Power}" : HeroLockText(i);
-            Label(new(row.x + 42, row.y + 20, 226, 17), sub, 11, selected ? Ink : Muted);
+            Label(new(row.x + 45, row.y + 22, 224, 17), sub, 11, selected ? Ink : Muted);
             DrawHeroStamp(row, i);
             DrawHeroFeatStars(row, i);
         }
         DrawDifficultyPicker();
         bool canDeploy = CanDeployMenuHero;
         if (Button(new(62, 565, 250, 59), "스토리 시작   Enter", Mint, Ink, canDeploy)) phase = Phase.Briefing;
-        if (Button(new(330, 565, 170, 59), "", Gold, Ink)) phase = Phase.Meta;
+        if (Button(new(330, 565, 170, 59), "", Gold, Ink)) OpenMetaMenu();
         Label(new(330, 571, 170, 25), "영구 강화   U", 18, Ink, true, TextAnchor.MiddleCenter);
         Label(new(330, 596, 170, 20), $"수정 조각 {ShardBank:N0}", 13, Ink, false, TextAnchor.MiddleCenter);
         if (Button(new(510, 565, 106, 59), "업적   A", new(.19f,.24f,.33f), Text)) OpenAchievements();
@@ -2091,7 +2114,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         else Label(new(62, 638, 265, 44), "5맵 클리어 후 무한 생존 해금", 16, Muted);
         if (Button(new(330, 638, 133, 44), "장비   R", new(.19f,.24f,.33f), Text))
-            phase = Phase.Loadout;
+            OpenLoadoutMenu();
         if (!smokeTesting && !balanceTesting && Button(new(471, 638, 145, 44), "도감   T", new(.19f,.24f,.33f), Text))
             OpenCollection();
         Card(new(744, 298, 480, 402), new(.035f,.055f,.09f,.95f), 20f);

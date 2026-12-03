@@ -183,9 +183,17 @@ public sealed partial class CrystalSurvivor
         Hero hero = Roster[index];
         HeroClassSpec spec = HeroClassSpecs[index];
         var skill = SkillCatalog[(int)spec.ExclusiveSkill];
-        Label(new(766, 309, 436, 22), $"{hero.Name}  ·  {spec.Archetype}", 15, Mint, true);
-        Label(new(766, 331, 436, 32), hero.Power, 25, hero.Color, true);
-        Label(new(766, 363, 436, 22), hero.Description, 14, Text);
+        Rect frame = new(766, 309, 52, 52);
+        RoundFill(new(frame.x - 2, frame.y - 2, frame.width + 4, frame.height + 4), Fade(hero.Color, .75f), 14f);
+        RoundFill(frame, new Color(.08f, .12f, .20f), 12f);
+        if (!DrawIcon($"portrait_{index}", new Rect(frame.x + 2, frame.y + 2, 48, 48), IsHeroAvailable(index) ? 1f : .55f))
+        {
+            Texture2D fallback = GetHeroGlyphIcon(index);
+            if (fallback) GUI.DrawTexture(new Rect(frame.x + 6, frame.y + 6, 40, 40), fallback, ScaleMode.ScaleToFit, true);
+        }
+        Label(new(828, 309, 374, 22), $"{hero.Name}  ·  {spec.Archetype}", 15, Mint, true);
+        Label(new(828, 331, 374, 32), hero.Power, 25, hero.Color, true);
+        Label(new(766, 365, 436, 22), hero.Description, 14, Text);
         Label(new(766, 385, 436, 20), $"고유 특성: {spec.Trait}", 12, Sky, true);
         Label(new(766, 405, 436, 20), $"전용 스킬: {skill.Name} — {skill.Effect}", 12, Gold, true);
         if (IsHeroAvailable(index))

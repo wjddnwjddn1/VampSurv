@@ -183,13 +183,9 @@ public sealed partial class CrystalSurvivor
             if (menuAxisCooldown <= 0f)
             {
                 int delta = Mathf.Abs(hx) >= Mathf.Abs(vy) ? (hx > 0f ? 1 : -1) : (vy < 0f ? 2 : -2);
-                int next = selection;
-                for (int tries = 0; tries < Roster.Length; tries++)
-                {
-                    next = (next + delta + Roster.Length) % Roster.Length;
-                    if (IsHeroAvailable(next)) { Select(next); break; }
-                }
-                menuAxisCooldown = .22f;
+                int next = (MenuHeroIndex + delta + Roster.Length) % Roster.Length;
+                PreviewHero(next);
+                menuAxisCooldown = .20f;
             }
         }
         if (Input.GetKeyDown(KeyCode.JoystickButton4))
@@ -213,8 +209,15 @@ public sealed partial class CrystalSurvivor
             }
         }
         if (Input.GetKeyDown(KeyCode.JoystickButton3)) { gamepadActive = true; touchControlsActive = false; CycleDifficulty(); }
-        if (Input.GetKeyDown(KeyCode.JoystickButton2)) { gamepadActive = true; touchControlsActive = false; OpenCollection(); }
-        if (Input.GetKeyDown(KeyCode.JoystickButton0)) { gamepadActive = true; touchControlsActive = false; phase = Phase.Briefing; }
+        if (Input.GetKeyDown(KeyCode.JoystickButton2)) { gamepadActive = true; touchControlsActive = false; OpenLoadoutMenu(); }
+        if (Input.GetKeyDown(KeyCode.JoystickButton6)) { gamepadActive = true; touchControlsActive = false; OpenMetaMenu(); }
+        if (Input.GetKeyDown(KeyCode.JoystickButton0))
+        {
+            gamepadActive = true; touchControlsActive = false;
+            int heroIdx = MenuHeroIndex;
+            if (CanDeployMenuHero) phase = Phase.Briefing;
+            else if (CanBuyHero(heroIdx) && BuyHero(heroIdx)) Select(heroIdx);
+        }
     }
 
     private void DrawMobileControls()

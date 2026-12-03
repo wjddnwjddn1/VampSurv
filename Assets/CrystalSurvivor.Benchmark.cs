@@ -79,7 +79,27 @@ public sealed partial class CrystalSurvivor
         "보스 처치마다 영구 수정 조각 +5 즉시 획득"
     };
 
+    private readonly struct PendingCoreBlast
+    {
+        public readonly Vector3 Center;
+        public readonly float Radius, Damage;
+        public readonly string Source;
+        public readonly SkillTag Tags;
+        public readonly Color Color;
+
+        public PendingCoreBlast(Vector3 center, float radius, float damage, string source, SkillTag tags, Color color)
+        {
+            Center = center;
+            Radius = radius;
+            Damage = damage;
+            Source = source;
+            Tags = tags;
+            Color = color;
+        }
+    }
+
     private readonly List<CoreRelic> ownedCoreRelics = new();
+    private readonly List<PendingCoreBlast> pendingCoreBlasts = new();
     private readonly HashSet<int> offeredCoreMilestones = new();
     private readonly List<FieldVein> activeFieldVeins = new();
     private readonly HashSet<(CollectionKind Kind, string Id)> collectionSealed = new();
@@ -138,6 +158,7 @@ public sealed partial class CrystalSurvivor
     private void ResetBenchmarkRun()
     {
         ownedCoreRelics.Clear();
+        pendingCoreBlasts.Clear();
         offeredCoreMilestones.Clear();
         coreAwakeningChoice = false;
         milestoneCoreOfferActive = false;
@@ -149,9 +170,9 @@ public sealed partial class CrystalSurvivor
         dashBuffUntil = dashBuffHaste = dashBuffCrit = 0f;
         bloodstoneKillCounter = 0;
 
-        nextVeinTime = 18f;
-        nextShrineTime = endlessMode ? 38f : 32f;
-        nextDrillTime = endlessMode ? 52f : 44f;
+        nextVeinTime = 22f;
+        nextShrineTime = endlessMode ? 65f : 42f;
+        nextDrillTime = endlessMode ? 55f : 46f;
 
         if (!smokeTesting && !balanceTesting)
         {
@@ -237,14 +258,20 @@ public sealed partial class CrystalSurvivor
             bool equipped = equippedGear == i;
             var item = Gear[i];
             Rect row = new(198, 152 + i * 64, 884, 56);
-            Color background = equipped ? new(.19f, .33f, .36f) : new(.10f, .15f, .23f);
+            if (loadoutCursor == i)
+                RoundFill(new(row.x - 2f, row.y - 2f, row.width + 4f, row.height + 4f), Mint, 16f);
+            Color background = equipped ? new(.19f, .33f, .36f) : loadoutCursor == i ? new(.14f, .21f, .31f) : new(.10f, .15f, .23f);
             if (available)
             {
                 if (Button(row, "", background, Text)) EquipGear(i);
             }
             else Fill(row, background);
-            Texture2D gearIcon = GetGearGlyphIcon(i);
-            if (gearIcon) GUI.DrawTexture(new Rect(row.x + 12, row.y + 10, 36, 36), gearIcon, ScaleMode.ScaleToFit, true);
+            Rect iconRect = new(row.x + 12, row.y + 10, 36, 36);
+            if (!DrawIcon($"gear_{i}", iconRect, available ? 1f : .45f))
+            {
+                Texture2D gearIcon = GetGearGlyphIcon(i);
+                if (gearIcon) GUI.DrawTexture(iconRect, gearIcon, ScaleMode.ScaleToFit, true);
+            }
             Label(new(row.x + 60, row.y + 6, 200, 24), $"{i + 1}  {item.Name}", 18, available ? Text : Muted, true);
             Label(new(row.x + 60, row.y + 30, 560, 20), $"{item.Bonus}  ·  특수: {BenchmarkGearPerks[i]}", 13, equipped ? Mint : Muted);
             string status = equipped ? "장착 중" : available ? "장착 가능" : item.Requirement;
@@ -281,7 +308,7 @@ public sealed partial class CrystalSurvivor
 
     private void UpdateFieldVeins(float dt)
     {
-        if (!smokeTesting && !BossFight && elapsed >= nextVeinTime)
+        if (!smokeTesting && (!balanceTesting || balanceIncludeBenchmark) && !BossFight && elapsed >= nextVeinTime)
         {
             nextVeinTime = elapsed + Random.Range(28f, 40f);
             if (activeFieldVeins.Count < 2)
@@ -408,9 +435,9 @@ public sealed partial class CrystalSurvivor
     {
         if (activeShrine == null)
         {
-            if (!smokeTesting && !BossFight && ownedCoreRelics.Count < MaxCoreRelics && elapsed >= nextShrineTime)
+            if (!smokeTesting && (!balanceTesting || balanceIncludeBenchmark) && !BossFight && elapsed >= nextShrineTime)
             {
-                nextShrineTime = elapsed + Random.Range(68f, 88f);
+                nextShrineTime = elapsed + Random.Range(85f, 110f);
                 float angle = Random.Range(0f, Mathf.PI * 2f);
                 Vector3 spot = FindObjectiveSpace(actor.position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * Random.Range(11f, 15f));
                 SpawnCursedShrine(spot);
@@ -510,7 +537,7 @@ public sealed partial class CrystalSurvivor
     {
         if (activeDrillDrop == null)
         {
-            if (!smokeTesting && !BossFight && (endlessMode || chapter >= 1) && elapsed >= nextDrillTime)
+            if (!smokeTesting && (!balanceTesting || balanceIncludeBenchmark) && !BossFight && (endlessMode || chapter >= 1) && elapsed >= nextDrillTime)
             {
                 nextDrillTime = elapsed + Random.Range(62f, 82f);
                 float angle = Random.Range(0f, Mathf.PI * 2f);
@@ -669,9 +696,9 @@ public sealed partial class CrystalSurvivor
     private bool TryRollMilestoneCoreOffers()
     {
         milestoneCoreOfferActive = false;
-        if (smokeTesting || balanceTesting || capturingUi || dailyRun.HasValue) return false;
+        if (smokeTesting || (balanceTesting && !balanceIncludeBenchmark) || (capturingUi && !balanceTesting) || dailyRun.HasValue) return false;
         int nextLv = level + 1;
-        if (nextLv is not (5 or 12) || ownedCoreRelics.Count >= MaxCoreRelics || offeredCoreMilestones.Contains(nextLv))
+        if (nextLv is not (8 or 18) || ownedCoreRelics.Count >= MaxCoreRelics || offeredCoreMilestones.Contains(nextLv))
             return false;
         offeredCoreMilestones.Add(nextLv);
         milestoneCoreOfferActive = RollCoreRelicChoices();
@@ -685,7 +712,7 @@ public sealed partial class CrystalSurvivor
         foreach (CoreRelic relic in Enum.GetValues(typeof(CoreRelic)))
             if (!ownedCoreRelics.Contains(relic))
                 candidates.Add(relic);
-        if (candidates.Count == 0) return false;
+        if (candidates.Count == 0 || ownedCoreRelics.Count >= MaxCoreRelics) return false;
 
         int targetCount = DailyOfferCount(3);
         while (offers.Count < targetCount && candidates.Count > 0)
@@ -701,10 +728,12 @@ public sealed partial class CrystalSurvivor
     {
         if (!RollCoreRelicChoices())
         {
-            hp = Mathf.Min(maxHp, hp + maxHp * .35f);
+            offers.Clear();
+            SoulstoneMod[] epicPool = { SoulstoneMod.Multicast, SoulstoneMod.BonusProjectile, SoulstoneMod.AreaSize, SoulstoneMod.CastHaste, SoulstoneMod.CritMastery };
+            for (int i = 0; i < 3; i++)
+                offers.Add(new Offer(OfferKind.Soulstone, PackSoulstoneOffer(epicPool[(kills + i) % epicPool.Length], SoulstoneRarity.Epic)));
+            hp = Mathf.Min(maxHp, hp + maxHp * .30f);
             AwardLiveShards(6);
-            ShowToast("코어 슬롯 포화 · 체력 35% 회복 + 수정 조각 +6");
-            return;
         }
         upgradeShownAt = Time.unscaledTime;
         offerCursor = -1;
@@ -826,23 +855,36 @@ public sealed partial class CrystalSurvivor
 
     private void TriggerCoreReactionBlast(Vector3 center, float radius, float baseDamage, string sourceName, SkillTag tags, Color color)
     {
+        if (pendingCoreBlasts.Count < 24)
+            pendingCoreBlasts.Add(new PendingCoreBlast(center, radius, baseDamage, sourceName, tags, color));
+    }
+
+    private void FlushCoreBlasts()
+    {
+        if (pendingCoreBlasts.Count == 0 || triggeringCoreReaction) return;
         triggeringCoreReaction = true;
         string saved = damageSource;
         SkillTag savedTags = currentDamageTags;
-        damageSource = sourceName;
-        currentDamageTags = tags;
         try
         {
-            AreaHit(center, radius, baseDamage, color, showRing: !FxReady);
-            if (FxReady)
+            for (int i = 0; i < pendingCoreBlasts.Count; i++)
             {
-                FxExplosion(center, radius * AreaScale * .85f, color);
-                FxShockwave(center, radius * AreaScale, color, .30f, .25f);
+                if (phase != Phase.Playing && !smokeTesting) break;
+                PendingCoreBlast blast = pendingCoreBlasts[i];
+                damageSource = blast.Source;
+                currentDamageTags = blast.Tags;
+                AreaHit(blast.Center, blast.Radius, blast.Damage, blast.Color, showRing: !FxReady);
+                if (FxReady)
+                {
+                    FxExplosion(blast.Center, blast.Radius * AreaScale * .85f, blast.Color);
+                    FxShockwave(blast.Center, blast.Radius * AreaScale, blast.Color, .30f, .25f);
+                }
+                PlaySfx(boomSound, .42f, .18f);
             }
-            PlaySfx(boomSound, .42f, .18f);
         }
         finally
         {
+            pendingCoreBlasts.Clear();
             damageSource = saved;
             currentDamageTags = savedTags;
             triggeringCoreReaction = false;
@@ -1189,12 +1231,14 @@ public sealed partial class CrystalSurvivor
         float hpBeforeMelt = second.Health;
         second.Root.position = first.Root.position + Vector3.right * 1.2f;
         ApplyBurn(first, 10f, 2f);
+        FlushCoreBlasts();
         if (first.SlowTime != 0f || first.BurnTime != 0f || second.Health >= hpBeforeMelt)
             throw new Exception("Elemental Detonator did not trigger Melt Blast on Frost + Burn");
 
         float hpBeforeRupture = second.Health;
         first.ReactionCooldown = 0f;
         ApplyBleed(first, 4);
+        FlushCoreBlasts();
         if (first.BleedStacks != 0 || second.Health >= hpBeforeRupture)
             throw new Exception("Elemental Detonator did not trigger Erosion Rupture at 4 Bleed stacks");
 
@@ -1239,6 +1283,13 @@ public sealed partial class CrystalSurvivor
         SkipLevelUp();
         if (level != prevLevel + 1 || experience <= 0 || phase != Phase.Playing)
             throw new Exception("Level-Up Skip did not advance level, refund 30% XP, and return to Playing");
+
+        // 8. Verify 14 baked 3D hero portraits & unified pixel-art icons in Resources/UI/Icons
+        for (int i = 0; i < Roster.Length; i++)
+            if (!Icon($"portrait_{i}"))
+                throw new Exception($"Missing hero portrait_{i} in Resources/UI/Icons");
+        if (!Icon("skill_24") || !Icon("soulstone_16") || !Icon("core_5") || !Icon("gear_6"))
+            throw new Exception("Missing unified pixel-art icons in Resources/UI/Icons");
 
         ClearBenchmarkActors();
     }

@@ -394,6 +394,8 @@ public sealed partial class CrystalSurvivor
             bool available = IsSkillAvailable(i);
             bool equipped = System.Array.IndexOf(equippedSkills, i) >= 0;
             bool isExclusive = i >= ExclusiveSkillStartIndex;
+            if (skillsCursor == i)
+                RoundFill(new(row.x - 2f, row.y - 2f, row.width + 4f, row.height + 4f), Mint, 14f);
             Color background = equipped ? new(.19f, .34f, .37f) : isExclusive ? new(.13f, .14f, .24f) : new(.10f, .15f, .23f);
             if (available)
             {

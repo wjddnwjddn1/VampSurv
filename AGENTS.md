@@ -18,11 +18,12 @@
   - `Status`, `WeaponLooks`: 상태이상(빙결·화상·감전)과 무기별 탄 모양
   - `Stage`, `Hazards`: 맵별 기믹(웅덩이, 광차, 수정 가시, 낙석)
   - `Meta`: 영구 강화와 수정 조각
-  - `Sounds`, `Music`: 합성 효과음과 배경음악
-  - `Icons`, `Soulstone`: SDF 벡터 아이콘 생성기, 6슬롯 스킬 액션바, 14인 클래스 아키타입·전용 액티브 해금, 소울스톤 등급형 무제한 패시브·태그·대시 시너지, 신규 Tripo 3D 보스·소환물·설비 연동
+  - `Music`: 맵 테마 3종(갱도·화염공방·균열심층) 및 보스 1·2페이즈 합성 배경음악
+  - `Icons`, `Soulstone`: SDF 벡터 폴백 아이콘, 6슬롯 스킬 액션바, 14인 클래스 아키타입·전용 액티브 해금, 소울스톤 등급형 무제한 패시브·태그·대시 시너지, 신규 Tripo 3D 보스·소환물·설비 연동
   - `Difficulty`, `Progression`, `Ladder`, `HeroFeats`, `Daily`, `Collection`: 지옥 1~5 난이도, 조각 해금·업적, 난이도 클리어 스탬프, 대원 3성 도전·숙련, 일일 변칙 원정, 수집 도감·카드 제외·사전 봉인
   - `Mobile`: 모바일 가상 조이스틱, 블루투스 게임패드, SafeArea 대응
   - `Benchmark`: 4번째 카드·출격 준비 통합 UI, 희귀 광맥(황금 원석·뇌전핵)·심연의 공명 제단·궤도 보급 드릴, 광산 코어 각성 유물 6종·원소 연쇄 폭발, 대시 시너지 3종, 도감 사전 봉인·레벨업 건너뛰기
-  - `Stress`, `Balance`: `--crystal-stress-test`, `--crystal-balance-test`
+  - `Polish`: 14인 3D 초상화 자동 베이커(`--crystal-portrait-bake`), 피해량·DPS 막대그래프 및 완성 빌드 2단 결과 대시보드, 서브메뉴 게임패드·방향키 내비게이션
+  - `Stress`, `Balance`: `--crystal-stress-test`, `--crystal-balance-test` (`--crystal-balance-benchmark=1`, `--crystal-balance-fast`)
 - UI 아이콘은 `Tools/make_icons.py`로 생성합니다. 고친 뒤 다시 실행하세요.
 - 수정한 뒤에는 빌드하고 `--crystal-smoke-test`를 실행해 `CRYSTAL_SMOKE_PASS`를 확인합니다.

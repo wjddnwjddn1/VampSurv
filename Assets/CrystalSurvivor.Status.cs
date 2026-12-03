@@ -20,8 +20,11 @@ public sealed partial class CrystalSurvivor
     private void AreaBurn(Vector3 center, float range, float dps)
     {
         range *= AreaScale;
-        foreach (Enemy enemy in enemies)
-            if ((enemy.Root.position - center).sqrMagnitude < range * range) ApplyBurn(enemy, dps);
+        for (int i = enemies.Count - 1; i >= 0; i--)
+        {
+            if (i >= enemies.Count) continue;
+            if ((enemies[i].Root.position - center).sqrMagnitude < range * range) ApplyBurn(enemies[i], dps);
+        }
     }
 
     private void ApplyShock(Enemy enemy, float duration)

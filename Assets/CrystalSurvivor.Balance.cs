@@ -10,7 +10,7 @@ public sealed partial class CrystalSurvivor
     private const float BalanceDefaultMinutes = 15f;
     private const float BalanceStep = 1f / 64f;
     private const float BalanceSpeed = 4f;
-    private bool balanceTesting;
+    private bool balanceTesting, balanceIncludeBenchmark, balanceFastMode;
 
     private IEnumerator BalanceTest()
     {
@@ -19,6 +19,8 @@ public sealed partial class CrystalSurvivor
         string minutesOption = BalanceOption(args, "--crystal-balance-minutes=");
         string seedOption = BalanceOption(args, "--crystal-balance-seed=");
         string difficultyOption = BalanceOption(args, "--crystal-balance-difficulty=");
+        balanceIncludeBenchmark = BalanceOption(args, "--crystal-balance-benchmark=") == "1";
+        balanceFastMode = Array.IndexOf(args, "--crystal-balance-fast") >= 0;
         bool allHeroes = string.Equals(heroOption, "all", StringComparison.OrdinalIgnoreCase);
         int firstHero = allHeroes ? 0 : selection;
         if (heroOption != null && !allHeroes &&
@@ -127,7 +129,9 @@ public sealed partial class CrystalSurvivor
                Time.realtimeSinceStartup - realStart <= 600f)
         {
             // Pace the bot with real time and cap work per frame. Combat uses the same steps at any FPS.
-            budget += Mathf.Min(Time.unscaledDeltaTime * BalanceSpeed, .25f);
+            float speed = balanceFastMode ? 64f : BalanceSpeed;
+            float maxSlice = balanceFastMode ? 4f : .25f;
+            budget += Mathf.Min(Time.unscaledDeltaTime * speed, maxSlice);
             outsideRandom = Random.state;
             Random.state = runRandom;
             while ((phase is Phase.Playing or Phase.Upgrade) && elapsed < duration)
@@ -175,9 +179,11 @@ public sealed partial class CrystalSurvivor
     {
         var build = new System.Text.StringBuilder();
         foreach (Weapon weapon in weapons) build.Append(weapon.Attack).Append(weapon.Evolved ? "*" : weapon.Level.ToString()).Append(' ');
+        var cores = new System.Text.StringBuilder();
+        foreach (CoreRelic relic in ownedCoreRelics) cores.Append(relic).Append(' ');
         double averageEnemies = elapsed > 0f ? enemySeconds / elapsed : 0;
         Debug.Log($"{tag} t={Clock(elapsed)} lv={level} hp={hp:F0}/{maxHp:F0} kills={kills} enemies={enemies.Count} " +
-                  $"bosses={bossesDefeated} weapons=[{build.ToString().Trim()}] passives={OwnedPassives} " +
+                  $"bosses={bossesDefeated} weapons=[{build.ToString().Trim()}] cores=[{cores.ToString().Trim()}] passives={OwnedPassives} " +
                   $"avgEnemies={averageEnemies.ToString("F2", CultureInfo.InvariantCulture)} peakEnemies={peakEnemies} " +
                   $"preBossEnemies={preBossEnemies} bossArena={(BossFight ? 1 : 0)}{suffix}");
     }
@@ -191,6 +197,7 @@ public sealed partial class CrystalSurvivor
             int score = offers[i].Kind switch
             {
                 OfferKind.Evolve => 50,
+                OfferKind.CoreRelic => 45,
                 OfferKind.NewWeapon => 30,
                 OfferKind.WeaponLevel => 20,
                 OfferKind.Heal => hp < maxHp * .5f ? 40 : 1,
@@ -275,6 +282,15 @@ public sealed partial class CrystalSurvivor
             return (tangent + outward * correction).normalized;
         }
         Vector3 toward = gem != null ? (gem.Root.position - actor.position).normalized * .7f : Vector3.zero;
+        if (balanceIncludeBenchmark && hp > maxHp * .55f)
+        {
+            if (activeDrillDrop != null && activeDrillDrop.Landed && !activeDrillDrop.Claimed)
+                toward = (activeDrillDrop.Position - actor.position).normalized * .95f;
+            else if (activeShrine != null && (activeShrine.Position - actor.position).sqrMagnitude < 20f * 20f)
+                toward = (activeShrine.Position - actor.position).normalized * .90f;
+            else if (activeFieldVeins.Count > 0 && (activeFieldVeins[0].Root.position - actor.position).sqrMagnitude < 16f * 16f)
+                toward = (activeFieldVeins[0].Root.position - actor.position).normalized * .85f;
+        }
         toward.y = 0f;
         Vector3 steer = away.sqrMagnitude > .04f ? away + toward * .3f : toward;
         if (steer.sqrMagnitude < .01f) steer = new Vector3(Mathf.Cos(elapsed * .3f), 0f, Mathf.Sin(elapsed * .3f));

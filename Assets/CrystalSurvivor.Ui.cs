@@ -179,9 +179,12 @@ public sealed partial class CrystalSurvivor
         }
 
         DrawOverheadHealth();
-        DrawSkillHud();
-        DrawArsenalHud();
-        if (!mobileTouch) DrawDashChip();
+        if (phase is not (Phase.Defeat or Phase.Victory))
+        {
+            DrawSkillHud();
+            DrawArsenalHud();
+            if (!mobileTouch) DrawDashChip();
+        }
 
         if (endlessMode)
         {
@@ -592,7 +595,8 @@ public sealed partial class CrystalSurvivor
         OfferKind.Evolve => EvolvedIconId((Attack)offer.Index),
         OfferKind.NewPassive or OfferKind.PassiveLevel => PassiveIconId(offer.Index),
         OfferKind.Skill => SkillIconId(offer.Index),
-        OfferKind.Soulstone or OfferKind.CoreRelic => null,
+        OfferKind.Soulstone => $"soulstone_{(int)UnpackSoulstoneOffer(offer.Index).Mod:00}",
+        OfferKind.CoreRelic => $"core_{offer.Index}",
         _ => "heal"
     };
 

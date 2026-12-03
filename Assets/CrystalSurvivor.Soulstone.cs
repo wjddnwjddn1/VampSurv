@@ -62,7 +62,7 @@ public sealed partial class CrystalSurvivor
     {
         new("속사 총잡이", "시전 빈도 +14% · 이동 속도 +6%", SkillTag.Projectile | SkillTag.Physical, SkillId.ScatterVolley),
         new("비전 마법사", "공격 범위 +18% · 다중 시전 +12%", SkillTag.Projectile | SkillTag.Arcane, SkillId.ArcaneMeteor),
-        new("중장갑 근접 전사", "근접·광역 범위 +18% · 초당 체력 +0.5", SkillTag.Melee | SkillTag.Area | SkillTag.Physical, SkillId.WhirlwindBlade),
+        new("중장갑 근접 전사", "근접·광역 피해 +18% · 범위 +18% · 초당 체력 +0.5", SkillTag.Melee | SkillTag.Area | SkillTag.Physical, SkillId.WhirlwindBlade),
         new("전기술사", "치명타 확률 +10% · 감전 부여 +20%", SkillTag.Beam | SkillTag.Shock, SkillId.ThunderStorm),
         new("화염 폭파술사", "화상 피해 +30% · 폭발 범위 +14%", SkillTag.Projectile | SkillTag.Area | SkillTag.Fire, SkillId.MagmaEruption),
         new("저격 궁수", "치명타 확률 +16% · 치명타 피해 +35%", SkillTag.Projectile | SkillTag.Beam | SkillTag.Physical, SkillId.CrystalArrowRain),
@@ -239,6 +239,7 @@ public sealed partial class CrystalSurvivor
                 soulMulticastChance += .12f;
                 break;
             case 2:
+                soulMeleeDamage += .18f;
                 soulAreaBonus += .18f;
                 soulRegenBonus += .5f;
                 break;
@@ -783,12 +784,13 @@ public sealed partial class CrystalSurvivor
             currentDamageTags = zone.Tags;
             for (int e = enemies.Count - 1; e >= 0; e--)
             {
+                if (e >= enemies.Count) continue;
                 Enemy victim = enemies[e];
                 if ((victim.Root.position - zone.Position).sqrMagnitude > zone.Radius * zone.Radius) continue;
                 if (zone.Kind == SoulZoneKind.MagmaPool) ApplyBurn(victim, 8f);
                 else if (zone.Kind == SoulZoneKind.FrostVortex) victim.SlowTime = Mathf.Max(victim.SlowTime, 1.8f * soulDurationScale);
                 else if (zone.Kind is SoulZoneKind.VenomPool or SoulZoneKind.Whirlwind) ApplyBleed(victim, 1);
-                Hurt(victim, zone.Damage);
+                if (enemies.Contains(victim)) Hurt(victim, zone.Damage);
             }
             HitClusters(zone.Position, zone.Radius);
             damageSource = prevSource;

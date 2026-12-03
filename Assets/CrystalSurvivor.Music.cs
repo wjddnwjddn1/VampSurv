@@ -1,21 +1,27 @@
 using UnityEngine;
 
-// Background music, synthesized at start-up: a calm minor loop for exploring and a faster, darker loop
-// for boss fights. The two cross-fade with the game state; M mutes them with the other sounds.
+// Background music, synthesized at start-up on a worker thread:
+// - 3 regional exploration themes (Cavern/Flooded, Molten/Workshop, Rift/Endless Abyss)
+// - 2 boss battle themes (Guardian Phase 1 & Enraged / Final Boss Phase 2)
+// Smoothly cross-faded with map theme and live boss phase; M mutes with other sounds.
 public sealed partial class CrystalSurvivor
 {
-    private AudioSource musicCalm, musicBoss;
+    private AudioSource[] musicThemes;
+    private AudioSource musicBoss, musicBossFury;
     private const int MusicRate = 22050;
-
-    // The samples are computed on a worker thread; the clips are made on the main thread once both are ready.
     private System.Threading.Tasks.Task<float[][]> musicJob;
+
+    private enum MusicMood { Cavern, Molten, Abyss, Boss, BossFury }
 
     private void CreateMusic()
     {
         musicJob = System.Threading.Tasks.Task.Run(() => new[]
         {
-            ComposeLoop("Mine theme", 100f, new[] { 57, 53, 48, 55 }, false),
-            ComposeLoop("Boss theme", 132f, new[] { 50, 46, 45, 45 }, true)
+            ComposeLoop("Cavern theme", 100f, new[] { 57, 53, 48, 55 }, MusicMood.Cavern),
+            ComposeLoop("Molten workshop theme", 112f, new[] { 50, 53, 46, 45 }, MusicMood.Molten),
+            ComposeLoop("Rift abyss theme", 106f, new[] { 52, 48, 55, 50 }, MusicMood.Abyss),
+            ComposeLoop("Boss theme", 132f, new[] { 50, 46, 45, 45 }, MusicMood.Boss),
+            ComposeLoop("Boss fury theme", 148f, new[] { 50, 53, 49, 45 }, MusicMood.BossFury)
         });
     }
 
@@ -24,9 +30,15 @@ public sealed partial class CrystalSurvivor
         if (musicJob == null || !musicJob.IsCompleted) return;
         float[][] loops = musicJob.IsFaulted ? null : musicJob.Result;
         musicJob = null;
-        if (loops == null) return;
-        musicCalm = MakeMusicSource("Mine theme", loops[0]);
-        musicBoss = MakeMusicSource("Boss theme", loops[1]);
+        if (loops == null || loops.Length < 5) return;
+        musicThemes = new[]
+        {
+            MakeMusicSource("Cavern theme", loops[0]),
+            MakeMusicSource("Molten workshop theme", loops[1]),
+            MakeMusicSource("Rift abyss theme", loops[2])
+        };
+        musicBoss = MakeMusicSource("Boss theme", loops[3]);
+        musicBossFury = MakeMusicSource("Boss fury theme", loops[4]);
     }
 
     private AudioSource MakeMusicSource(string label, float[] samples)
@@ -44,9 +56,10 @@ public sealed partial class CrystalSurvivor
 
     private static float Midi(int note) => 440f * Mathf.Pow(2f, (note - 69) / 12f);
 
-    // Two passes over a four-chord progression (one bar each): bass, soft pad, an arpeggio and light percussion.
-    private static float[] ComposeLoop(string label, float bpm, int[] roots, bool boss)
+    private static float[] ComposeLoop(string label, float bpm, int[] roots, MusicMood mood)
     {
+        bool boss = mood is MusicMood.Boss or MusicMood.BossFury;
+        bool fury = mood == MusicMood.BossFury;
         float beat = 60f / bpm;
         int bars = roots.Length * 2;
         int samples = Mathf.RoundToInt(MusicRate * beat * 4f * bars);
@@ -54,42 +67,59 @@ public sealed partial class CrystalSurvivor
         var random = new System.Random(label.GetHashCode());
         int[] minor = { 0, 3, 7, 10 };
         int[] major = { 0, 4, 7, 11 };
+        int[] phrygian = { 0, 1, 7, 10 };
+
         for (int bar = 0; bar < bars; bar++)
         {
             int root = roots[bar % roots.Length];
-            // Minor chords on the i and iv, major on the others, so the loop has a little lift.
-            int[] chord = boss ? minor : (bar % roots.Length is 0 ? minor : major);
+            int[] chord = fury ? phrygian
+                : boss ? minor
+                : mood == MusicMood.Molten ? (bar % 2 == 0 ? minor : phrygian)
+                : bar % roots.Length == 0 ? minor : major;
             float barStart = bar * beat * 4f;
 
-            // Pad: the chord held for the whole bar with a slow swell.
+            // Pad swell
+            Wave padWave = mood == MusicMood.Abyss ? Wave.Triangle : Wave.Sine;
             for (int n = 0; n < 3; n++)
-                AddNote(data, barStart, beat * 4f, Midi(root + 12 + chord[n]), boss ? .035f : .045f, .5f, Wave.Sine);
+                AddNote(data, barStart, beat * 4f, Midi(root + 12 + chord[n]), boss ? .034f : .044f, .45f, padWave);
 
-            // Bass: root on each beat for the boss, on beats 1 and 3 otherwise.
-            int bassHits = boss ? 8 : 2;
+            // Bassline
+            int bassHits = fury ? 8 : boss ? 8 : mood == MusicMood.Molten ? 4 : 2;
             for (int b = 0; b < bassHits; b++)
             {
                 float length = beat * 4f / bassHits;
-                int note = root - 12 + (boss && b % 2 == 1 ? 12 : 0);
-                AddNote(data, barStart + b * length, length * .9f, Midi(note), boss ? .11f : .13f, .01f, boss ? Wave.Square : Wave.Triangle);
+                int note = root - 12 + ((boss || mood == MusicMood.Molten) && b % 2 == 1 ? 12 : 0);
+                Wave bassWave = boss || mood == MusicMood.Molten ? Wave.Square : Wave.Triangle;
+                AddNote(data, barStart + b * length, length * .88f, Midi(note), boss ? .105f : .12f, .01f, bassWave);
             }
 
-            // Arpeggio in eighths; the second pass climbs an octave so the loop does not feel too short.
+            // Melodic / Crystalline Arpeggio
+            int steps = fury ? 16 : 8;
             int octave = bar >= roots.Length ? 24 : 12;
-            for (int e = 0; e < 8; e++)
+            for (int e = 0; e < steps; e++)
             {
-                int tone = chord[(e * (boss ? 3 : 1)) % chord.Length];
-                AddNote(data, barStart + e * beat * .5f, beat * .45f, Midi(root + octave + tone), boss ? .045f : .04f, .005f, Wave.Triangle);
+                int stride = fury ? 3 : mood == MusicMood.Abyss ? 2 : (boss ? 3 : 1);
+                int tone = chord[(e * stride) % chord.Length];
+                float noteStart = barStart + e * (beat * 4f / steps);
+                float noteLen = (beat * 4f / steps) * .85f;
+                AddNote(data, noteStart, noteLen, Midi(root + octave + tone), fury ? .042f : .040f, .005f, Wave.Triangle);
+                if (mood == MusicMood.Abyss && e % 2 == 0)
+                    AddNote(data, noteStart, noteLen * 1.2f, Midi(root + octave + 12 + tone), .022f, .004f, Wave.Sine);
             }
 
-            // Percussion: a soft kick on the beat and a short noise hat on the off-beat.
+            // Percussion
             for (int b = 0; b < 4; b++)
             {
-                if (boss || b % 2 == 0) AddKick(data, barStart + b * beat, boss ? .32f : .2f);
-                AddHat(data, barStart + b * beat + beat * .5f, boss ? .05f : .03f, random);
+                if (boss || mood == MusicMood.Molten || b % 2 == 0)
+                    AddKick(data, barStart + b * beat, fury ? .36f : boss ? .30f : .19f);
+                if (fury)
+                    AddKick(data, barStart + b * beat + beat * .5f, .20f);
+                AddHat(data, barStart + b * beat + beat * .5f, fury ? .06f : boss ? .048f : .028f, random);
+                if (mood == MusicMood.Molten && b % 2 == 1)
+                    AddHat(data, barStart + b * beat, .038f, random);
             }
         }
-        // Soft clip so stacked layers never crackle.
+
         for (int i = 0; i < samples; i++) data[i] = (float)System.Math.Tanh(data[i] * 1.4f) * .7f;
         return data;
     }
@@ -100,7 +130,7 @@ public sealed partial class CrystalSurvivor
         int count = Mathf.RoundToInt(length * MusicRate);
         for (int i = 0; i < count; i++)
         {
-            int index = (from + i) % data.Length; // wrap so the tail of the last bar rings into the first
+            int index = (from + i) % data.Length;
             float t = i / (float)MusicRate;
             float envelope = Mathf.Min(1f, t / Mathf.Max(.002f, attack)) * Mathf.Pow(1f - i / (float)count, 1.5f);
             data[index] += Osc(wave, frequency * Mathf.PI * 2f * t) * envelope * gain;
@@ -111,12 +141,12 @@ public sealed partial class CrystalSurvivor
     {
         int from = Mathf.RoundToInt(start * MusicRate);
         int count = Mathf.RoundToInt(.16f * MusicRate);
-        float phase = 0f;
+        float p = 0f;
         for (int i = 0; i < count; i++)
         {
             float t = i / (float)count;
-            phase += Mathf.Lerp(120f, 45f, t) * Mathf.PI * 2f / MusicRate;
-            data[(from + i) % data.Length] += Mathf.Sin(phase) * (1f - t) * (1f - t) * gain;
+            p += Mathf.Lerp(120f, 45f, t) * Mathf.PI * 2f / MusicRate;
+            data[(from + i) % data.Length] += Mathf.Sin(p) * (1f - t) * (1f - t) * gain;
         }
     }
 
@@ -128,7 +158,7 @@ public sealed partial class CrystalSurvivor
         for (int i = 0; i < count; i++)
         {
             float noise = (float)random.NextDouble() * 2f - 1f;
-            float high = noise - last; // crude high-pass so it sounds like a hat, not a hiss
+            float high = noise - last;
             last = noise;
             data[(from + i) % data.Length] += high * (1f - i / (float)count) * gain;
         }
@@ -136,17 +166,35 @@ public sealed partial class CrystalSurvivor
 
     private const float MusicVolume = .32f;
 
+    private int ActiveExplorationThemeIndex()
+    {
+        if (phase is Phase.Menu or Phase.Loadout or Phase.Meta or Phase.Achievements or Phase.Collection or Phase.Skills)
+            return chapter is 2 or 3 ? 1 : chapter == RiftChapter ? 2 : 0;
+        if (endlessMode || chapter == RiftChapter) return 2;
+        if (chapter is 2 or 3) return 1;
+        return 0;
+    }
+
     private void UpdateMusic()
     {
         FinishMusic();
-        if (!musicCalm || !musicBoss) return;
+        if (musicThemes == null || !musicBoss || !musicBossFury) return;
         bool playing = phase is Phase.Playing or Phase.Upgrade or Phase.Paused or Phase.Victory;
-        bool boss = playing && (BossFight || enemies.Exists(e => e.Kind == 2));
+        Enemy liveBoss = playing ? enemies.Find(e => e.Kind == 2) : null;
+        bool bossActive = playing && (BossFight || liveBoss != null);
+        bool furyActive = bossActive && liveBoss != null && (liveBoss.Enraged || liveBoss == finalBoss || liveBoss.BossVariant == 2);
+
         float master = audioEnabled ? MusicVolume : 0f;
-        float calmTarget = boss ? 0f : master * (phase == Phase.Paused ? .45f : playing ? 1f : .7f);
-        float bossTarget = boss ? master * (phase == Phase.Paused ? .45f : 1f) : 0f;
-        float step = Time.unscaledDeltaTime * .8f;
-        musicCalm.volume = Mathf.MoveTowards(musicCalm.volume, calmTarget, step);
-        musicBoss.volume = Mathf.MoveTowards(musicBoss.volume, bossTarget, step);
+        float duck = phase == Phase.Paused ? .45f : playing ? 1f : .7f;
+        int activeTheme = ActiveExplorationThemeIndex();
+        float step = Time.unscaledDeltaTime * .85f;
+
+        for (int i = 0; i < musicThemes.Length; i++)
+        {
+            float target = !bossActive && i == activeTheme ? master * duck : 0f;
+            musicThemes[i].volume = Mathf.MoveTowards(musicThemes[i].volume, target, step);
+        }
+        musicBoss.volume = Mathf.MoveTowards(musicBoss.volume, bossActive && !furyActive ? master * duck : 0f, step);
+        musicBossFury.volume = Mathf.MoveTowards(musicBossFury.volume, furyActive ? master * duck : 0f, step);
     }
 }

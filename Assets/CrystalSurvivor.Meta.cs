@@ -158,7 +158,9 @@ public sealed partial class CrystalSurvivor
             bool maxed = level >= item.MaxLevel;
             bool affordable = !maxed && ShardBank >= MetaCost(i);
             Rect row = new(250 + i % 2 * 400, 180 + i / 2 * 80, 380, 72);
-            RoundFill(row, new(.10f, .15f, .23f), 14f);
+            if (metaCursor == i)
+                RoundFill(new(row.x - 2f, row.y - 2f, row.width + 4f, row.height + 4f), Mint, 16f);
+            RoundFill(row, metaCursor == i ? new(.14f, .21f, .31f) : new(.10f, .15f, .23f), 14f);
             Label(new(row.x + 16, row.y + 6, 150, 24), item.Name, 18, Text, true);
             Label(new(row.x + 16, row.y + 36, 220, 24), item.Effect, 15, Muted);
             for (int pip = 0; pip < item.MaxLevel; pip++)
