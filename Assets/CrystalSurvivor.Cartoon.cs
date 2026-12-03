@@ -627,10 +627,10 @@ public sealed partial class CrystalSurvivor
         var lineup = new GameObject("Cartoon lineup").transform;
         lineup.position = actor.position;
         actorVisual.gameObject.SetActive(false);
-        string[] names = { "toon-scout", "toon-mage", "toon-warden", "toon-spark", "toon-ember", "toon-hunter", "toon-druid" };
+        string[] names = { "toon-scout", "toon-mage", "toon-warden", "toon-spark", "toon-ember", "toon-hunter", "toon-druid", "toon-momo" };
         for (int i = 0; i < names.Length; i++)
         {
-            Transform model = SpawnModel(FindModel(heroes, names[i]), new Vector3(-6f + i * 2f, 0f, 1.5f), HeroHeight, lineup, Mint, true);
+            Transform model = SpawnModel(FindModel(heroes, names[i]), new Vector3(-(names.Length - 1) + i * 2f, 0f, 1.5f), HeroHeight, lineup, Mint, true);
             model.localRotation = Quaternion.Euler(0f, 90f, 0f) * Quaternion.Euler(0f, -25f, 0f);
             AddBlobShadow(model, HeroHeight);
             PlayLoop(model.GetComponentInChildren<Animation>(), "idle");

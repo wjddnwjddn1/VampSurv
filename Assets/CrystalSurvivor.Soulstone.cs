@@ -71,7 +71,8 @@ public sealed partial class CrystalSurvivor
         new("전류 대장장이", "다중 시전 +12% · 감전 부여 +18%", SkillTag.Beam | SkillTag.Shock | SkillTag.Lasting, SkillId.AutoTurret),
         new("사슬 사냥꾼", "치명타 확률 +12% · 침식 출혈 +22%", SkillTag.Melee | SkillTag.Physical, SkillId.VenomCloud),
         new("자연 비전사", "지속시간 +22% · 초당 체력 +0.4", SkillTag.Lasting | SkillTag.Arcane, SkillId.ArcaneMeteor),
-        new("룬 수호병", "근접 피해 +16% · 공격 범위 +15%", SkillTag.Melee | SkillTag.Area | SkillTag.Physical, SkillId.WhirlwindBlade)
+        new("룬 수호병", "근접 피해 +16% · 공격 범위 +15%", SkillTag.Melee | SkillTag.Area | SkillTag.Physical, SkillId.WhirlwindBlade),
+        new("깡총 폭죽사", "이동 속도 +10% · 폭발 범위 +12%", SkillTag.Projectile | SkillTag.Area | SkillTag.Fire, SkillId.MagmaEruption)
     };
 
     private const int ExclusiveSkillStartIndex = 16;
@@ -275,6 +276,10 @@ public sealed partial class CrystalSurvivor
             case 12:
                 soulMeleeDamage += .16f;
                 soulAreaBonus += .15f;
+                break;
+            case 13:
+                soulMoveBonus += .10f;
+                soulAreaBonus += .12f;
                 break;
         }
     }

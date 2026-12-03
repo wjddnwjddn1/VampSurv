@@ -18,7 +18,7 @@ public static class BuildCrystalSurvivor
             "dwarf-engineer", "crystal-golem", "crystal-spider", "crystal-boar" };
         // Cartoon remakes (Tripo MCP) replace the original five heroes when present.
         var toon = names.Select(name => $"toon-{name}").ToArray();
-        var cartoon = toon.Concat(new[] { "toon-hunter", "toon-druid", "toon-mushroom", "toon-lizard", "toon-ghost-miner" }).ToArray();
+        var cartoon = toon.Concat(new[] { "toon-hunter", "toon-druid", "toon-mushroom", "toon-lizard", "toon-ghost-miner", "toon-momo" }).ToArray();
         var heroModels = names.Select(name => Model($"toon-{name}") != null ? $"toon-{name}" : name).ToArray();
         foreach (string name in names.Concat(names.Select(name => $"actions-{name}")).Append("golem").Append("crystal-dwarf").Concat(carbon).Concat(cartoon))
             ImportLegacyAnimation(name);
@@ -27,7 +27,7 @@ public static class BuildCrystalSurvivor
         var game = new GameObject("Crystal Survivor").AddComponent<CrystalSurvivor>();
         var config = new SerializedObject(game);
         config.FindProperty("propShader").objectReferenceValue = Shader.Find("Standard");
-        SetModels(config, "heroes", heroModels.Concat(new[] { "miner-hero", "dwarf-engineer", "toon-hunter", "toon-druid", "crystal-dwarf" }).ToArray());
+        SetModels(config, "heroes", heroModels.Concat(new[] { "miner-hero", "dwarf-engineer", "toon-hunter", "toon-druid", "crystal-dwarf", "toon-momo" }).ToArray());
         SetModels(config, "enemyModels", "mite", "wisp", "golem");
         SetModels(config, "miteVariants", "mite-amber", "mite-ice", "mite-jade", "crystal-beetle",
             "crystal-golem", "crystal-spider", "crystal-boar", "toon-mushroom", "toon-lizard");

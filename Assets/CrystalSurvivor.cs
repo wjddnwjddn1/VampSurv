@@ -114,6 +114,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     };
     private enum Attack { Bolt, Fan, Pulse, Chain, Burst, Pierce, Mine, Resonance, Whip, Orbit }
     private const int DwarfModel = 9;
+    private const int MomoModel = 10;
     private sealed class Hero
     {
         public readonly string Name, Power, Description;
@@ -144,7 +145,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         new("드워프 기술자", "연쇄 번개", "수정 배낭의 전류를 최대 세 마리에게 전달", new Color(.55f, .85f, 1f), 132, 4.9f, .76f, Attack.Chain, 6),
         new("동굴 사냥꾼", "수정 채찍", "앞쪽의 적을 넓게 휩쓸어 밀어냄", new Color(1f, .55f, .62f), 118, 5.35f, .95f, Attack.Whip, 7),
         new("수정 드루이드", "궤도 수정", "주위를 도는 수정이 닿는 적을 계속 타격", new Color(.50f, 1f, .70f), 104, 5.2f, 4.4f, Attack.Orbit, 8, 1),
-        new("수정 드워프", "충격파", "가까이 다가온 적 모두를 타격", new Color(.34f, .80f, .94f), 142, 4.7f, .87f, Attack.Pulse, DwarfModel)
+        new("수정 드워프", "충격파", "가까이 다가온 적 모두를 타격", new Color(.34f, .80f, .94f), 142, 4.7f, .87f, Attack.Pulse, DwarfModel),
+        // Original bunny mascot made with Tripo3D (not based on any existing character design).
+        new("모모", "통통 폭죽", "깡총 뛰어 던진 수정이 닿은 곳에서 터짐", new Color(.72f, .62f, 1f), 108, 5.7f, .74f, Attack.Burst, MomoModel)
     };
 
     private sealed class Enemy
@@ -862,7 +865,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             }
         }
         PayShards(true);
-        PlayAction(actorMotion, "jump");
+        PlayAction(actorMotion, actorMotion && actorMotion.GetClip("cheer") ? "cheer" : "jump");
         Sound(bossSound);
         PlaySfx(victorySound, .6f, 0f);
         phase = Phase.RescueComplete;
@@ -1926,7 +1929,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         float titleX = menuLogo ? 158f : 62f;
         Label(new(titleX, 32, 500, 30), "CRYSTAL SURVIVOR  ·  SOULSTONE EDITION", 18, Mint, true);
         Label(new(titleX - 4f, 56, 510, 76), "수정 광산", 62, Text, true);
-        Label(new(62, 146, 606, 28), "13인의 광산 대원과 6슬롯 스킬·무제한 특성 빌드로 심층을 돌파하세요.", 17, Muted);
+        Label(new(62, 146, 606, 28), "14인의 광산 대원과 6슬롯 스킬·무제한 특성 빌드로 심층을 돌파하세요.", 17, Muted);
         for (int i = 0; i < Roster.Length; i++)
         {
             Hero h = Roster[i];
