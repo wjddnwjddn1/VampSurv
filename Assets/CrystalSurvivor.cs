@@ -773,6 +773,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void Tick(float dt, Vector3 movement)
     {
         elapsed += dt;
+        UpdateAchievementClock();
         hitFlash = Mathf.Max(0, hitFlash - dt);
         if (Regeneration > 0f && hp > 0f) hp = Mathf.Min(maxHp, hp + Regeneration * dt);
         lastMovement = movement;
@@ -1886,8 +1887,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private bool IsHeroAvailable(int index)
     {
         if (index < 0 || index >= Roster.Length) return false;
+        if (TestBuild) return true;
         Hero hero = Roster[index];
-        return clearedChapters >= hero.MapsRequired && (!hero.NeedsDeepMedal || deepGearUnlocked);
+        return clearedChapters >= hero.MapsRequired && (!hero.NeedsDeepMedal || deepGearUnlocked) && IsHeroOwned(index);
     }
 
     private void Select(int i)
@@ -1992,7 +1994,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 GUI.color = prev;
             }
             Label(new(row.x + 42, row.y + 2, 198, 19), h.Name, 15, foreground, true);
-            string sub = available ? $"{HeroClassSpecs[i].Archetype} · {h.Power}" : (h.NeedsDeepMedal ? "무한 골렘 3마리" : $"{h.MapsRequired}맵 클리어");
+            string sub = available ? $"{HeroClassSpecs[i].Archetype} · {h.Power}" : HeroLockText(i);
             Label(new(row.x + 42, row.y + 20, 226, 17), sub, 11, selected ? Ink : Muted);
         }
         DrawDifficultyPicker();
@@ -2596,6 +2598,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestSampleModels(capture);
             TestFloodgate(capture);
             TestDifficulty();
+            TestRoguelikeUnlocks();
             TestSoulstoneAndTripoAssets();
             TestMobileControls();
             Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy projectile flight and impact bounds, enemy warning removal, maps and unlocks");

@@ -759,7 +759,7 @@ public sealed partial class CrystalSurvivor
 
     private SoulstoneRarity RollSoulstoneRarity()
     {
-        float luckBoost = level * .012f + passiveRanks[(int)Passive.Luck] * .03f;
+        float luckBoost = level * .012f + passiveRanks[(int)Passive.Luck] * .03f + MetaLevel(8) * .02f;
         float roll = Random.value;
         if (roll < Mathf.Min(.30f, .07f + luckBoost)) return SoulstoneRarity.Epic;
         if (roll < Mathf.Min(.68f, .34f + luckBoost * 1.5f)) return SoulstoneRarity.Rare;

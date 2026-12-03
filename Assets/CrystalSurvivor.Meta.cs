@@ -24,7 +24,10 @@ public sealed partial class CrystalSurvivor
         new("자석 장갑", "수집 범위 +10%", 5, 25),
         new("빠른 손", "공격 속도 +4%", 5, 40),
         new("다시 뽑기", "레벨업 다시 뽑기 +1", 2, 80),
-        new("두 번째 숨", "런마다 1회 부활 (체력 50%)", 1, 200)
+        new("두 번째 숨", "런마다 1회 부활 (체력 50%)", 1, 200),
+        new("네 번째 카드", "레벨업 선택지 4장", 1, 500),
+        new("행운의 부적", "희귀·영웅 특성 확률 증가", 5, 50),
+        new("조각 수집가", "수정 조각 획득 +10%", 5, 60)
     };
 
     private int shardBank = -1;
@@ -77,7 +80,7 @@ public sealed partial class CrystalSurvivor
     }
 
     // Shards for this run: kills, time survived, bosses, and a bonus for clearing a story map.
-    private int ShardsEarned(bool cleared) => Mathf.FloorToInt(ShardRewardScale *
+    private int ShardsEarned(bool cleared) => Mathf.FloorToInt(ShardRewardScale * (1f + .1f * MetaLevel(9)) *
         (kills / 12 + Mathf.FloorToInt(elapsed / 60f) * 4 + bossesDefeated * 25 + (cleared ? 40 : 0)));
 
     // Pays only what is new since the last payout, so a run that continues after victory still earns.
@@ -85,6 +88,7 @@ public sealed partial class CrystalSurvivor
     {
         clearBonus |= cleared;
         runShardsPaid = true;
+        OnRunFinished();
         int total = ShardsEarned(clearBonus);
         int delta = total - runShards;
         if (delta <= 0) return;

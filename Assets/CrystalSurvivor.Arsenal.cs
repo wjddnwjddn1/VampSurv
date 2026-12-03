@@ -320,7 +320,8 @@ public sealed partial class CrystalSurvivor
         }
         AddSoulstoneOffersToPool(pool);
 
-        while (offers.Count < 3 && pool.Count > 0)
+        int offerCount = MetaLevel(7) > 0 ? 4 : 3;
+        while (offers.Count < offerCount && pool.Count > 0)
         {
             float total = 0f;
             foreach (var entry in pool) total += entry.Weight;
@@ -335,7 +336,7 @@ public sealed partial class CrystalSurvivor
             pool.RemoveAt(pick);
         }
         if (offers.Count > 3) offers.RemoveRange(3, offers.Count - 3);
-        while (offers.Count < 3) offers.Add(new Offer(OfferKind.Heal, offers.Count));
+        while (offers.Count < offerCount) offers.Add(new Offer(OfferKind.Heal, offers.Count));
     }
 
     private void Reroll()
