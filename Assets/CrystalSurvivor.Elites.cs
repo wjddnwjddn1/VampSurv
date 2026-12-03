@@ -14,6 +14,7 @@ public sealed partial class CrystalSurvivor
     private void RollEliteTrait(Enemy elite, EliteTrait? forced = null)
     {
         elite.Trait = forced ?? (elapsed < EliteTraitTime ? EliteTrait.None : (EliteTrait)Random.Range(1, 4));
+        MarkSeen(CollectionKind.Enemy, $"elite-{elite.Trait}");
         elite.TraitTimer = 2.5f;
     }
 

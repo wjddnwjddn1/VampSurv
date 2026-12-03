@@ -31,6 +31,7 @@ public sealed partial class CrystalSurvivor
     private void MarkShooter(Enemy enemy)
     {
         enemy.Shooter = true;
+        MarkSeen(CollectionKind.Enemy, "shooter");
         if (!shooterHintShown && !smokeTesting && !capturingUi)
         {
             shooterHintShown = true;

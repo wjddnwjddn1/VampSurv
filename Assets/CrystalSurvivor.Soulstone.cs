@@ -857,6 +857,7 @@ public sealed partial class CrystalSurvivor
     private void ApplySoulstoneOffer(int packed)
     {
         var (mod, rarity) = UnpackSoulstoneOffer(packed);
+        MarkSeen(CollectionKind.Trait, (int)mod);
         int r = (int)rarity;
         soulCardsTaken++;
         switch (mod)

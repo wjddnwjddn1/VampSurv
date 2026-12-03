@@ -108,13 +108,13 @@ public sealed partial class CrystalSurvivor
     {
         weapons.Clear();
         weapons.Add(new Weapon { Attack = Roster[selection].Attack, Primary = true });
+        MarkSeen(CollectionKind.Weapon, (int)Roster[selection].Attack);
         Array.Clear(passiveRanks, 0, passiveRanks.Length);
         offers.Clear();
         rerollsLeft = RerollsPerRun;
         nextEliteTime = 42f * EventDelayScale;
         nextRingEventTime = 75f * EventDelayScale;
         nextSwarmEventTime = 120f * EventDelayScale;
-        toastText = null;
     }
 
     private void UpdateWeapons(float dt)
@@ -298,7 +298,10 @@ public sealed partial class CrystalSurvivor
             }
             else if (owned.Level < MaxWeaponLevel) pool.Add((new Offer(OfferKind.WeaponLevel, (int)attack), 2.2f));
             else if (!owned.Evolved && passiveRanks[(int)Evolutions[(int)attack].Partner] > 0 && (!endlessMode || elapsed >= EndlessEvolveTime))
-                offers.Add(new Offer(OfferKind.Evolve, (int)attack));
+            {
+                var evolution = new Offer(OfferKind.Evolve, (int)attack);
+                if (!IsCollectionBanned(evolution)) offers.Add(evolution);
+            }
         }
         bool passiveRoom = OwnedPassives < PassiveLimit;
         for (int i = 0; i < passiveRanks.Length; i++)
@@ -319,6 +322,7 @@ public sealed partial class CrystalSurvivor
             pool.Add((new Offer(OfferKind.Skill, i), isHeroSignature ? 1.35f : .55f));
         }
         AddSoulstoneOffersToPool(pool);
+        if (collectionBan.HasValue) pool.RemoveAll(entry => IsCollectionBanned(entry.Offer));
 
         int offerCount = DailyOfferCount(MetaLevel(7) > 0 ? 4 : 3);
         while (offers.Count < offerCount && pool.Count > 0)
@@ -353,7 +357,10 @@ public sealed partial class CrystalSurvivor
         {
             case OfferKind.NewWeapon:
                 if (weapons.Count < WeaponLimit && weapons.Find(w => w.Attack == (Attack)offer.Index) == null)
+                {
                     weapons.Add(new Weapon { Attack = (Attack)offer.Index, Timer = .2f });
+                    MarkSeen(CollectionKind.Weapon, offer.Index);
+                }
                 break;
             case OfferKind.WeaponLevel:
             {
@@ -364,7 +371,11 @@ public sealed partial class CrystalSurvivor
             case OfferKind.Evolve:
             {
                 Weapon weapon = weapons.Find(w => w.Attack == (Attack)offer.Index);
-                if (weapon != null) weapon.Evolved = true;
+                if (weapon != null)
+                {
+                    weapon.Evolved = true;
+                    MarkSeen(CollectionKind.Evolution, offer.Index);
+                }
                 Shake(.25f, .2f);
                 ShowBanner("진화!", $"{WeaponName((Attack)offer.Index)} → {Evolutions[offer.Index].Name}", new Color(1f, .5f, .8f));
                 if (actor)
@@ -377,6 +388,7 @@ public sealed partial class CrystalSurvivor
             case OfferKind.NewPassive:
             case OfferKind.PassiveLevel:
                 passiveRanks[offer.Index] = Mathf.Min(MaxPassiveLevel, passiveRanks[offer.Index] + 1);
+                MarkSeen(CollectionKind.Passive, offer.Index);
                 if (offer.Index == (int)Passive.Armor)
                 {
                     maxHp += 15f;

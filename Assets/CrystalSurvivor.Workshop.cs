@@ -96,6 +96,7 @@ public sealed partial class CrystalSurvivor
             Size = .66f, Speed = (rammer ? 2.22f : 1.48f) + Mathf.Min(2.4f, elapsed / 220f) + EnemySpeedBonus,
             SlamCooldown = rammer ? .9f : 1.35f
         });
+        MarkSeen(CollectionKind.Enemy, rammer ? "rammer" : "sentinel");
     }
 
     private void BuildRammer(Transform root)

@@ -213,7 +213,7 @@ public sealed partial class CrystalSurvivor
             }
         }
         if (Input.GetKeyDown(KeyCode.JoystickButton3)) { gamepadActive = true; touchControlsActive = false; CycleDifficulty(); }
-        if (Input.GetKeyDown(KeyCode.JoystickButton2)) { gamepadActive = true; touchControlsActive = false; phase = Phase.Skills; }
+        if (Input.GetKeyDown(KeyCode.JoystickButton2)) { gamepadActive = true; touchControlsActive = false; OpenCollection(); }
         if (Input.GetKeyDown(KeyCode.JoystickButton0)) { gamepadActive = true; touchControlsActive = false; phase = Phase.Briefing; }
     }
 

@@ -52,6 +52,7 @@ public sealed partial class CrystalSurvivor
         spawningTreasure = false;
         Enemy treasure = enemies[^1];
         treasure.Treasure = true;
+        MarkSeen(CollectionKind.Enemy, "treasure");
         treasure.TreasureLeft = TreasureLife;
         treasure.MaxHealth = treasure.Health = (60f + elapsed * .35f) * EnemyHealthScale;
         treasure.Speed = 3.9f;

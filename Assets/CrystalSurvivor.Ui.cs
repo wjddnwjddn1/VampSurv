@@ -290,6 +290,7 @@ public sealed partial class CrystalSurvivor
 
         const float width = 300f, gap = 22f, top = 282f, height = 250f;
         float left = (1280f - (offers.Count * width + (offers.Count - 1) * gap)) / 2f;
+        bool showBanish = offers.Exists(CanBanishCollectionOffer);
         Vector2 pointer = Event.current.mousePosition;
         bool mouseMoved = (pointer - lastUpgradeMousePos).sqrMagnitude > 4f;
         if (mouseMoved) lastUpgradeMousePos = pointer;
@@ -331,12 +332,23 @@ public sealed partial class CrystalSurvivor
             Label(new Rect(box.x + 20, box.y + 122, width - 40, 74), offer.Detail, 15, Fade(Muted, ease), wrap: true);
             RoundFill(new Rect(box.x + 20, box.y + height - 52, width - 40, 34), Fade(hover ? offer.Color : new Color(1f, 1f, 1f, .08f), ease), 17);
             Label(new Rect(box.x + 20, box.y + height - 52, width - 40, 34), i == offerCursor ? "Enter로 선택" : $"선택  [{i + 1}]", 15, Fade(hover ? Ink : Text, ease), true, TextAnchor.MiddleCenter);
-            if (GUI.Button(hit, GUIContent.none, GUIStyle.none)) ChooseUpgrade(i);
+            if (GUI.Button(hit, GUIContent.none, GUIStyle.none))
+            {
+                ChooseUpgrade(i);
+                return;
+            }
+            if (showBanish && CanBanishCollectionOffer(offers[i]) &&
+                Button(new Rect(hit.center.x - 84, 543, 168, 44), "카드 제외 · 1회", PanelLightColor, Gold))
+            {
+                BanishCollectionOffer(i);
+                return;
+            }
         }
+        float footerY = showBanish ? 605 : 560;
         bool hasReplace = RunSkillReplacementVictim() >= 0 && offers.Exists(o => o.Kind == OfferKind.Skill && SkillRank(o.Index) == 0);
-        if (hasReplace && Button(new Rect(rerollsLeft > 0 && !chestChoice ? 310 : 510, 560, 260, 44), $"교체 슬롯 변경  Tab · {SkillCatalog[RunSkillReplacementVictim()].Name}", PanelLightColor, Gold))
+        if (hasReplace && Button(new Rect(rerollsLeft > 0 && !chestChoice ? 310 : 510, footerY, 260, 44), $"교체 슬롯 변경  Tab · {SkillCatalog[RunSkillReplacementVictim()].Name}", PanelLightColor, Gold))
             replaceSkillCursor = (replaceSkillCursor + 1) % Mathf.Max(1, DynamicRunSkillLimit);
-        if (rerollsLeft > 0 && !chestChoice && Button(new Rect(hasReplace ? 600 : 540, 560, 200, 44), $"다시 뽑기 R  ·  {rerollsLeft}", PanelLightColor, Text))
+        if (rerollsLeft > 0 && !chestChoice && Button(new Rect(hasReplace ? 600 : 540, footerY, 200, 44), $"다시 뽑기 R  ·  {rerollsLeft}", PanelLightColor, Text))
             Reroll();
     }
 
@@ -348,6 +360,7 @@ public sealed partial class CrystalSurvivor
         yield return new WaitForSecondsRealtime(1f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-menu.png");
         yield return new WaitForSecondsRealtime(.5f);
+        yield return CaptureCollectionUi();
 
         Begin(true);
         ApplyOffer(new Offer(OfferKind.NewWeapon, (int)Attack.Pulse));
@@ -434,6 +447,11 @@ public sealed partial class CrystalSurvivor
         yield return new WaitForSecondsRealtime(1f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-levelup.png");
         yield return new WaitForSecondsRealtime(.5f);
+        collectionBanishReady = true;
+        yield return new WaitForSecondsRealtime(.5f);
+        ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-levelup-banish.png");
+        yield return new WaitForSecondsRealtime(.5f);
+        collectionBanishReady = false;
 
         ChooseUpgrade(0);
         for (int i = 0; i < 6 && phase != Phase.Upgrade; i++)

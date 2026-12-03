@@ -46,7 +46,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private static readonly Color Gold = new(1f, 0.74f, 0.3f);
     private static readonly Color Warning = new(1f, 0.39f, 0.32f);
 
-    private enum Phase { Menu, Loadout, Skills, Briefing, Playing, Upgrade, Paused, Defeat, RescueComplete, Victory, Meta, Achievements, DailyResult }
+    private enum Phase { Menu, Loadout, Skills, Briefing, Playing, Upgrade, Paused, Defeat, RescueComplete, Victory, Meta, Achievements, DailyResult, Collection }
     private enum RescueStep { Signal, Guardian, Lift }
     private sealed class Chapter
     {
@@ -602,10 +602,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         liftProgress = 0f;
         recentExperience = 0;
         experienceDisplayUntil = 0f;
+        toastText = null;
         ResetRunSkills();
         ResetArsenal();
         ResetSoulstoneRun();
         ApplyMeta();
+        ResetCollectionRun();
         ResetHazards();
         ResetStage();
         ResetTreasure();
@@ -699,8 +701,16 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 else if (EndlessUnlocked && Input.GetKeyDown(KeyCode.E)) Begin(true);
             }
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.R)) phase = Phase.Loadout;
-            if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.T)) phase = Phase.Skills;
+            if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.T)) OpenCollection();
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.U)) phase = Phase.Meta;
+            return;
+        }
+        if (phase == Phase.Collection)
+        {
+            if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed())
+                phase = Phase.Menu;
+            else if (Input.GetKeyDown(KeyCode.JoystickButton2)) phase = Phase.Skills;
+            else UpdateCollectionScroll();
             return;
         }
         if (phase == Phase.Skills)
@@ -708,7 +718,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed())
             {
                 skillLoadoutMessage = null;
-                phase = Phase.Menu;
+                phase = Phase.Collection;
             }
             return;
         }
@@ -1170,6 +1180,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             BossVariant = bossVariant, BossTitle = bossTitle, VariantName = prefab ? prefab.name : null,
             Speed = (boss ? 1.55f : kind == 1 ? 3.05f : 1.93f) + Mathf.Min(2.8f, elapsed / 205f) + (boss ? 0f : EnemySpeedBonus)
         });
+        if (!spawningTreasure) MarkSeen(CollectionKind.Enemy, boss ? $"boss-{bossVariant}" : prefab ? prefab.name : kind == 0 ? "mite" : "wisp");
         if (!boss && ShouldSpawnShooter(kind)) MarkShooter(enemies[enemies.Count - 1]);
     }
 
@@ -1966,6 +1977,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase == Phase.Loadout) { DrawLoadout(); return; }
         if (phase == Phase.Meta) { DrawMetaShop(); return; }
         if (phase == Phase.Achievements) { DrawAchievements(); return; }
+        if (phase == Phase.Collection) { DrawCollection(); return; }
         if (phase == Phase.Skills) { DrawSkillLoadout(); return; }
         if (phase == Phase.Briefing) { DrawBriefing(); return; }
         if (phase == Phase.RescueComplete) { DrawRescueEnding(); return; }
@@ -2061,8 +2073,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         else Label(new(62, 638, 265, 44), "5맵 클리어 후 무한 생존 해금", 16, Muted);
         if (Button(new(330, 638, 133, 44), "장비   R", new(.19f,.24f,.33f), Text))
             phase = Phase.Loadout;
-        if (Button(new(471, 638, 145, 44), "스킬 도감   T", new(.19f,.24f,.33f), Text))
-            phase = Phase.Skills;
+        if (!smokeTesting && !balanceTesting && Button(new(471, 638, 145, 44), "도감   T", new(.19f,.24f,.33f), Text))
+            OpenCollection();
         Card(new(744, 298, 480, 402), new(.035f,.055f,.09f,.95f), 20f);
         DrawMenuHeroDetails(MenuHeroIndex);
         Label(new(766, 478, 436, 22), "스토리 맵 선택", 15, Mint, true);
@@ -2635,6 +2647,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestCartoonContent();
             TestFeedbackAndPixelFx();
             TestProgression();
+            TestCollection();
             TestMoves();
             TestRanged();
             TestEnemyShotRevive();
