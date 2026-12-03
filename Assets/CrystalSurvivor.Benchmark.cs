@@ -1291,11 +1291,35 @@ public sealed partial class CrystalSurvivor
         if (!Icon("skill_24") || !Icon("soulstone_16") || !Icon("core_5") || !Icon("gear_6"))
             throw new Exception("Missing unified pixel-art icons in Resources/UI/Icons");
 
+        // 9. Verify configurable 30 / 60 / 120 FPS setting & dynamic combat frame cap
+        int savedFps = targetFpsSetting;
+        try
+        {
+            SetTargetFps(120, false);
+            if (TargetFps != 120) throw new Exception("Failed to select 120 FPS target");
+            CycleTargetFps();
+            if (TargetFps != 30) throw new Exception("CycleTargetFps did not wrap 120 -> 30");
+            CycleTargetFps();
+            if (TargetFps != 60) throw new Exception("CycleTargetFps did not step 30 -> 60");
+        }
+        finally
+        {
+            targetFpsSetting = savedFps;
+            LoadAndApplyFrameRate();
+        }
+
         ClearBenchmarkActors();
     }
 
     private System.Collections.IEnumerator CaptureBenchmarkUi()
     {
+        ShowMenu();
+        SetTargetFps(120, false);
+        OpenSettingsMenu(Phase.Menu);
+        yield return new WaitForSecondsRealtime(.4f);
+        ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-settings.png");
+        yield return new WaitForSecondsRealtime(.3f);
+        SetTargetFps(60, false);
         ShowMenu();
         equippedSkills[0] = (int)SkillId.CrystalVolley;
         equippedSkills[1] = (int)SkillId.FrostCloud;

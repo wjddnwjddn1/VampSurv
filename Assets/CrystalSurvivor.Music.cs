@@ -168,7 +168,7 @@ public sealed partial class CrystalSurvivor
 
     private int ActiveExplorationThemeIndex()
     {
-        if (phase is Phase.Menu or Phase.Loadout or Phase.Meta or Phase.Achievements or Phase.Collection or Phase.Skills)
+        if (phase is Phase.Menu or Phase.Loadout or Phase.Meta or Phase.Achievements or Phase.Collection or Phase.Skills or Phase.Settings)
             return chapter is 2 or 3 ? 1 : chapter == RiftChapter ? 2 : 0;
         if (endlessMode || chapter == RiftChapter) return 2;
         if (chapter is 2 or 3) return 1;

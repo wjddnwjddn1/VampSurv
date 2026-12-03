@@ -8,6 +8,7 @@ public sealed partial class CrystalSurvivor
 {
     // Systems append a word here when they do something rare, so the stress test can name what caused a spike.
     private string stressMarks = "";
+    private bool stressTesting;
 
     private void StressMark(string what)
     {
@@ -16,6 +17,7 @@ public sealed partial class CrystalSurvivor
 
     private IEnumerator StressTest()
     {
+        stressTesting = true;
         capturingUi = true;
         audioEnabled = false;
         QualitySettings.vSyncCount = 0;

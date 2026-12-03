@@ -46,7 +46,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private static readonly Color Gold = new(1f, 0.74f, 0.3f);
     private static readonly Color Warning = new(1f, 0.39f, 0.32f);
 
-    private enum Phase { Menu, Loadout, Skills, Briefing, Playing, Upgrade, Paused, Defeat, RescueComplete, Victory, Meta, Achievements, DailyResult, Collection }
+    private enum Phase { Menu, Loadout, Skills, Briefing, Playing, Upgrade, Paused, Defeat, RescueComplete, Victory, Meta, Achievements, DailyResult, Collection, Settings }
     private enum RescueStep { Signal, Guardian, Lift }
     private sealed class Chapter
     {
@@ -239,7 +239,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void Awake()
     {
-        Application.targetFrameRate = 60;
+        LoadAndApplyFrameRate(true);
         int priorClears = PlayerPrefs.GetInt(OriginalCampaignKey, PlayerPrefs.GetInt("rescue-cleared"));
         legacyEndless = priorClears >= 3;
         clearedChapters = Mathf.Clamp(PlayerPrefs.GetInt(CampaignKey, priorClears), 0, Chapters.Length);
@@ -695,6 +695,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Time.timeScale = phase is Phase.Paused or Phase.Upgrade or Phase.Victory ? 0f : Time.unscaledTime < hitStopUntil ? .06f : 1f;
         view.orthographicSize = Mathf.Max(9.9f, 14.6f / view.aspect);
         if (Input.GetKeyDown(KeyCode.M)) audioEnabled = !audioEnabled;
+        UpdateDynamicFrameRate();
         PollTouchControls();
         UpdateMusic();
         if (phase == Phase.Menu)
@@ -724,6 +725,14 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.R)) OpenLoadoutMenu();
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.T)) OpenCollection();
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.U)) OpenMetaMenu();
+            if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.G)) OpenSettingsMenu(Phase.Menu);
+            return;
+        }
+        if (phase == Phase.Settings)
+        {
+            if (Input.GetKeyDown(KeyCode.G) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed())
+                phase = settingsReturnPhase;
+            else UpdateSettingsNavigation();
             return;
         }
         if (phase == Phase.Collection)
@@ -2026,6 +2035,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase == Phase.Achievements) { DrawAchievements(); return; }
         if (phase == Phase.Collection) { DrawCollection(); return; }
         if (phase == Phase.Skills) { DrawSkillLoadout(); return; }
+        if (phase == Phase.Settings) { DrawSettingsScreen(); return; }
         if (phase == Phase.Briefing) { DrawBriefing(); return; }
         if (phase == Phase.RescueComplete) { DrawRescueEnding(); return; }
 
@@ -2049,12 +2059,17 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (Button(new(444, 364, 192, 52), "계속하기", Mint, Ink)) phase = Phase.Playing;
             if (Button(new(644, 364, 192, 52), "캐릭터 선택", new(.19f,.24f,.33f), Text)) ShowMenu();
             if (view.TryGetComponent<CrystalBloom>(out var bloom) && bloom.Available &&
-                Button(new(414, 466, 144, 40), bloom.IsOn ? "빛 번짐 ON" : "빛 번짐 OFF", new(.19f,.24f,.33f), Text))
+                Button(new(340, 466, 141, 40), bloom.IsOn ? "빛 번짐 ON" : "빛 번짐 OFF", new(.19f,.24f,.33f), Text))
                 bloom.Toggle();
-            if (Button(new(568, 466, 144, 40), ShakeEnabled ? "흔들림 ON" : "흔들림 OFF", new(.19f,.24f,.33f), Text))
+            if (Button(new(493, 466, 141, 40), ShakeEnabled ? "흔들림 ON" : "흔들림 OFF", new(.19f,.24f,.33f), Text))
                 ToggleShake();
-            if (Button(new(722, 466, 144, 40), $"음량 {Mathf.RoundToInt(MasterVolume * 100)}%", new(.19f,.24f,.33f), Text))
-                CycleVolume();
+            if (Button(new(646, 466, 141, 40), audioEnabled ? $"음량 {Mathf.RoundToInt(MasterVolume * 100)}%" : "음소거", new(.19f,.24f,.33f), Text))
+            {
+                if (!audioEnabled) audioEnabled = true;
+                else CycleVolume();
+            }
+            if (Button(new(799, 466, 141, 40), $"{TargetFps} FPS", new(.19f,.24f,.33f), TargetFps >= 120 ? Mint : Text))
+                CycleTargetFps();
             DrawPauseBuild();
         }
         if (phase == Phase.Victory) DrawVictory();
@@ -2113,10 +2128,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (BestSurvival > 0f) Label(new(62, 688, 250, 22), $"{DifficultyName}  ·  최고 생존 {Clock(BestSurvival)}", 13, Mint, true, TextAnchor.MiddleCenter);
         }
         else Label(new(62, 638, 265, 44), "5맵 클리어 후 무한 생존 해금", 16, Muted);
-        if (Button(new(330, 638, 133, 44), "장비   R", new(.19f,.24f,.33f), Text))
+        if (Button(new(330, 638, 90, 44), "장비  R", new(.19f,.24f,.33f), Text))
             OpenLoadoutMenu();
-        if (!smokeTesting && !balanceTesting && Button(new(471, 638, 145, 44), "도감   T", new(.19f,.24f,.33f), Text))
+        if (!smokeTesting && !balanceTesting && Button(new(428, 638, 90, 44), "도감  T", new(.19f,.24f,.33f), Text))
             OpenCollection();
+        if (Button(new(526, 638, 90, 44), "설정  G", new(.19f,.24f,.33f), TargetFps >= 120 ? Mint : Text))
+            OpenSettingsMenu(Phase.Menu);
         Card(new(744, 298, 480, 402), new(.035f,.055f,.09f,.95f), 20f);
         DrawMenuHeroDetails(MenuHeroIndex);
         Label(new(766, 478, 436, 22), "스토리 맵 선택", 15, Mint, true);

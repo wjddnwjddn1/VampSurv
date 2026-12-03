@@ -10,8 +10,222 @@ using UnityEngine;
 // 3. Full Gamepad / Keyboard Arrow Navigation across Loadout, Meta Shop, and Skill Loadout screens
 public sealed partial class CrystalSurvivor
 {
-    private int loadoutCursor, metaCursor, skillsCursor, resultCursor;
+    private const string TargetFpsKey = "crystal-target-fps";
+    private static readonly int[] FpsChoices = { 30, 60, 120 };
+    private int targetFpsSetting = -1;
+    private int lastAppliedFps = -999;
+    private Phase settingsReturnPhase = Phase.Menu;
+    private int loadoutCursor, metaCursor, skillsCursor, resultCursor, settingsCursor;
     private float submenuNavCooldown;
+
+    private int TargetFps
+    {
+        get
+        {
+            if (targetFpsSetting < 0)
+            {
+                int saved = PlayerPrefs.GetInt(TargetFpsKey, 60);
+                targetFpsSetting = saved is 30 or 60 or 120 ? saved : 60;
+            }
+            return targetFpsSetting;
+        }
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused && phase == Phase.Playing && !smokeTesting && !capturingUi && !Application.isBatchMode)
+            phase = Phase.Paused;
+    }
+
+    private void LoadAndApplyFrameRate(bool initial = false)
+    {
+        if (stressTesting) return;
+        int desired = smokeTesting || balanceTesting ? 60 : TargetFps;
+        QualitySettings.vSyncCount = 0;
+        if (initial && Application.isMobilePlatform && desired >= 120)
+            RequestMobileRefreshRate(120);
+        ApplyEffectiveFrameRate(desired);
+    }
+
+    private void UpdateDynamicFrameRate()
+    {
+        if (stressTesting || smokeTesting || balanceTesting) return;
+        // Save battery & heat on static menu / upgrade card screens when 120 FPS is selected
+        int effective = TargetFps >= 120 && phase != Phase.Playing ? 60 : TargetFps;
+        if (effective != lastAppliedFps)
+            ApplyEffectiveFrameRate(effective);
+    }
+
+    private void ApplyEffectiveFrameRate(int fps)
+    {
+        lastAppliedFps = fps;
+        QualitySettings.vSyncCount = 0;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        Application.targetFrameRate = fps >= 120 ? -1 : fps;
+#else
+        Application.targetFrameRate = fps;
+#endif
+    }
+
+    private static void RequestMobileRefreshRate(int hz)
+    {
+        if (!Application.isMobilePlatform) return;
+        int w = Screen.width, h = Screen.height;
+        if (w <= 0 || h <= 0) return;
+        Screen.SetResolution(w, h, FullScreenMode.FullScreenWindow, new RefreshRate { numerator = (uint)hz, denominator = 1u });
+    }
+
+    private void SetTargetFps(int fps, bool persist = true)
+    {
+        if (fps is not (30 or 60 or 120)) fps = 60;
+        targetFpsSetting = fps;
+        lastAppliedFps = -999;
+        if (Application.isMobilePlatform) RequestMobileRefreshRate(fps);
+        UpdateDynamicFrameRate();
+        if (persist && !smokeTesting && !balanceTesting && !capturingUi)
+        {
+            PlayerPrefs.SetInt(TargetFpsKey, fps);
+            PlayerPrefs.Save();
+        }
+    }
+
+    private void CycleTargetFps()
+    {
+        int idx = Array.IndexOf(FpsChoices, TargetFps);
+        int next = FpsChoices[(idx + 1) % FpsChoices.Length];
+        SetTargetFps(next);
+        PlaySfx(uiClickSound, .35f, .05f);
+    }
+
+    private void SetExactVolume(float volume)
+    {
+        if (volume <= .001f)
+        {
+            audioEnabled = false;
+            return;
+        }
+        audioEnabled = true;
+        PlayerPrefs.SetFloat(VolumeKey, volume);
+        PlayerPrefs.Save();
+        AudioListener.volume = volume;
+        PlaySfx(uiClickSound, .35f, 0f);
+    }
+
+    private void OpenSettingsMenu(Phase returnPhase)
+    {
+        settingsReturnPhase = returnPhase;
+        settingsCursor = 0;
+        submenuNavCooldown = .15f;
+        phase = Phase.Settings;
+    }
+
+    private void UpdateSettingsNavigation()
+    {
+        var (dx, dy, confirm) = PollSubmenuInput();
+        const int rowCount = 4;
+        if (dy != 0) settingsCursor = (settingsCursor + dy + rowCount) % rowCount;
+        if (dx != 0 || confirm)
+        {
+            int dir = dx != 0 ? dx : 1;
+            switch (settingsCursor)
+            {
+                case 0:
+                {
+                    int idx = Mathf.Max(0, Array.IndexOf(FpsChoices, TargetFps));
+                    SetTargetFps(FpsChoices[(idx + dir + FpsChoices.Length) % FpsChoices.Length]);
+                    PlaySfx(uiClickSound, .35f, .05f);
+                    break;
+                }
+                case 1:
+                {
+                    float[] vols = { 0f, .15f, .4f, .7f, 1f };
+                    int cur = !audioEnabled ? 0 : 4;
+                    if (audioEnabled)
+                        for (int i = 1; i < vols.Length; i++)
+                            if (Mathf.Abs(vols[i] - MasterVolume) < .05f) cur = i;
+                    int next = Mathf.Clamp(cur + dir, 0, vols.Length - 1);
+                    SetExactVolume(vols[next]);
+                    break;
+                }
+                case 2:
+                    if (view && view.TryGetComponent<CrystalBloom>(out var bloom) && bloom.Available)
+                        bloom.Toggle();
+                    break;
+                case 3:
+                    ToggleShake();
+                    break;
+            }
+        }
+    }
+
+    private void DrawSettingsScreen()
+    {
+        Fill(guiScreenBounds, new(.018f, .027f, .049f, .90f));
+        Rect panel = new(230, 74, 820, 572);
+        Card(panel, new(.06f, .104f, .15f), 22f);
+
+        Label(new(270, 96, 420, 48), "게임 설정", 38, Text, true);
+        Label(new(272, 144, 680, 26), "주사율(FPS), 사운드, 화면 효과를 기기 환경에 맞게 선택하세요.", 16, Muted);
+
+        RoundFill(new(836, 104, 174, 36), new(.12f, .20f, .28f), 18f);
+        Label(new(836, 104, 174, 36), $"현재 제한 · {TargetFps} FPS", 14, TargetFps >= 120 ? Mint : Gold, true, TextAnchor.MiddleCenter);
+
+        // Row 0: Target FPS (30 / 60 / 120)
+        DrawSettingsRowBox(0, 188, "목표 프레임 (주사율)", "120 FPS 선택 시 전투는 120Hz로 구동되고, 메뉴·카드 화면에선 발열 방지를 위해 60 FPS로 자동 절전됩니다.");
+        (int Fps, string Title)[] fpsOpts = { (30, "30 FPS"), (60, "60 FPS"), (120, "120 FPS") };
+        for (int i = 0; i < fpsOpts.Length; i++)
+        {
+            bool active = TargetFps == fpsOpts[i].Fps;
+            Rect btn = new(618 + i * 130, 204, 122, 42);
+            if (Button(btn, fpsOpts[i].Title, active ? Mint : new(.15f, .21f, .30f), active ? Ink : Text))
+            {
+                SetTargetFps(fpsOpts[i].Fps);
+                PlaySfx(uiClickSound, .35f, .05f);
+            }
+        }
+
+        // Row 1: Master Volume
+        DrawSettingsRowBox(1, 282, "마스터 음량", "배경음악과 전투 효과음 크기를 조절합니다. (단축키 M 음소거 토글)");
+        (float Vol, string Title)[] volOpts = { (0f, "음소거"), (.15f, "15%"), (.40f, "40%"), (.70f, "70%"), (1f, "100%") };
+        for (int i = 0; i < volOpts.Length; i++)
+        {
+            bool active = i == 0 ? !audioEnabled : audioEnabled && Mathf.Abs(MasterVolume - volOpts[i].Vol) < .05f;
+            Rect btn = new(618 + i * 78, 298, 72, 42);
+            if (Button(btn, volOpts[i].Title, active ? Gold : new(.15f, .21f, .30f), active ? Ink : Text))
+                SetExactVolume(volOpts[i].Vol);
+        }
+
+        // Row 2: Bloom Post-Processing
+        CrystalBloom bloomComp = null;
+        bool hasBloom = view && view.TryGetComponent(out bloomComp) && bloomComp.Available;
+        bool bloomOn = hasBloom && bloomComp.IsOn;
+        DrawSettingsRowBox(2, 376, "빛 번짐 효과 (Bloom)", "수정·스킬 이펙트의 발광 후처리 효과입니다. (보급형 모바일 기기는 OFF 시 발열 감소)");
+        if (Button(new(750, 392, 122, 42), "켜짐  ON", bloomOn ? Mint : new(.15f, .21f, .30f), bloomOn ? Ink : Text, hasBloom) && hasBloom && !bloomOn)
+            bloomComp.Toggle();
+        if (Button(new(882, 392, 122, 42), "꺼짐  OFF", !bloomOn ? Coral : new(.15f, .21f, .30f), !bloomOn ? Ink : Text, hasBloom) && hasBloom && bloomOn)
+            bloomComp.Toggle();
+
+        // Row 3: Screen Shake
+        bool shakeOn = ShakeEnabled;
+        DrawSettingsRowBox(3, 470, "타격 화면 흔들림", "폭발·보스 강타·피격 순간의 카메라 진동 연출을 켜거나 끕니다.");
+        if (Button(new(750, 486, 122, 42), "켜짐  ON", shakeOn ? Mint : new(.15f, .21f, .30f), shakeOn ? Ink : Text) && !shakeOn)
+            ToggleShake();
+        if (Button(new(882, 486, 122, 42), "꺼짐  OFF", !shakeOn ? Coral : new(.15f, .21f, .30f), !shakeOn ? Ink : Text) && shakeOn)
+            ToggleShake();
+
+        if (Button(new(270, 574, 196, 46), "돌아가기   G / Esc", Mint, Ink))
+            phase = settingsReturnPhase;
+    }
+
+    private void DrawSettingsRowBox(int rowIndex, float y, string title, string subtitle)
+    {
+        Rect box = new(270, y, 740, 76);
+        if (settingsCursor == rowIndex)
+            RoundFill(new(box.x - 2f, box.y - 2f, box.width + 4f, box.height + 4f), Mint, 16f);
+        RoundFill(box, settingsCursor == rowIndex ? new(.13f, .20f, .30f) : new(.09f, .14f, .22f), 14f);
+        Label(new(box.x + 18, box.y + 10, 320, 26), title, 18, Text, true);
+        Label(new(box.x + 18, box.y + 38, 326, 32), subtitle, 11, Muted, wrap: true);
+    }
 
     private void OpenLoadoutMenu()
     {
