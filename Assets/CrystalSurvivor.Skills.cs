@@ -6,7 +6,9 @@ public sealed partial class CrystalSurvivor
     {
         CrystalVolley, RepairKit, ShockRing, SparkLance, FrostCloud, TwinEmber,
         GuardField, MagnetPulse, MineDrop, Overdrive, RiftBurst, LastStand,
-        SpinningPicks, CrystalStorm, LavaTrail, GravityCrystal
+        SpinningPicks, CrystalStorm, LavaTrail, GravityCrystal,
+        ScatterVolley, ArcaneMeteor, WhirlwindBlade, ThunderStorm,
+        MagmaEruption, CrystalArrowRain, AutoTurret, VoidBlizzard, VenomCloud
     }
 
     private static readonly (string Name, string Effect, float Cooldown, int Maps)[] SkillCatalog =
@@ -26,7 +28,16 @@ public sealed partial class CrystalSurvivor
         ("회전 곡괭이", "곡괭이 세 자루가 5초간 주위를 돌며 타격", 12f, 0),
         ("수정 낙뢰", "주변 적들에게 번개 다섯 줄기를 떨어뜨림", 10f, 1),
         ("용암 발자국", "5초간 지나간 자리에 불길을 남김", 14f, 2),
-        ("중력 수정", "적을 한곳으로 빨아들인 뒤 폭발", 15f, 3)
+        ("중력 수정", "적을 한곳으로 빨아들인 뒤 폭발", 15f, 3),
+        ("산탄 난사", "전방 부채꼴로 날카로운 수정 파편 일제 사격", 6.5f, 1),
+        ("비전 운석", "비전 운석을 낙하시켜 폭발 및 비전 장판 생성", 11.5f, 2),
+        ("회전 분쇄", "주위를 고속 회전하는 3D 초승달 칼날 소환", 11f, 1),
+        ("뇌전 폭풍", "넓은 반경에 고전압 연쇄 낙뢰 폭격", 9.5f, 2),
+        ("용암 분출", "용암 간헐천을 분출시켜 화상 지대 형성", 11f, 3),
+        ("수정 화살비", "표적 지점에 지속 타격 수정 화살비 투하", 10f, 3),
+        ("자동 포탑", "근처 적을 자동 조준 사격하는 3D 수정 포탑 설치", 14f, 4),
+        ("절대영도 소용돌이", "적을 끌어당기며 얼리는 한기 폭풍 소환", 13f, 5),
+        ("부식 포자 안개", "중첩 침식 출혈을 입히는 독성 포자 지대 생성", 10.5f, 4)
     };
 
     private const string SkillPreferencePrefix = "equipped-common-skill-";
@@ -43,6 +54,7 @@ public sealed partial class CrystalSurvivor
     private bool IsSkillAvailable(int index)
     {
         if (index < 0 || index >= SkillCatalog.Length) return false;
+        if (index >= ExclusiveSkillStartIndex && !smokeTesting && IsExclusiveSkillMastered(index)) return true;
         int maps = SkillCatalog[index].Maps;
         return maps < 0 ? deepGearUnlocked : clearedChapters >= maps;
     }
@@ -100,7 +112,10 @@ public sealed partial class CrystalSurvivor
             if (index < 0 || elapsed < skillReadyAt[i]) continue;
             damageSource = SkillCatalog[index].Name;
             if (TryCastSkill((SkillId)index))
+            {
                 skillReadyAt[i] = elapsed + EquippedSkillCooldown(i);
+                QueueSkillMulticast(index);
+            }
         }
         for (int i = 0; i < runSkillRanks.Length; i++)
         {
@@ -108,15 +123,20 @@ public sealed partial class CrystalSurvivor
             if (rank == 0 || elapsed < runSkillReadyAt[i]) continue;
             damageSource = SkillCatalog[i].Name;
             if (TryCastSkill((SkillId)i))
+            {
                 runSkillReadyAt[i] = elapsed + RunSkillCooldown(i);
+                QueueSkillMulticast(i);
+            }
         }
         damageSource = null;
     }
 
-    private float RunSkillCooldown(int index) => SkillCatalog[index].Cooldown * (1f - (runSkillRanks[index] - 1) * .20f);
+    private float SkillCooldownScale => smokeTesting ? 1f : Mathf.Max(.45f, 1f + soulCastHaste * .6f);
+
+    private float RunSkillCooldown(int index) => SkillCatalog[index].Cooldown * (1f - (runSkillRanks[index] - 1) * .20f) / SkillCooldownScale;
 
     private float EquippedSkillCooldown(int slot) =>
-        SkillCatalog[equippedSkills[slot]].Cooldown * (1f - (equippedSkillRanks[slot] - 1) * .20f);
+        SkillCatalog[equippedSkills[slot]].Cooldown * (1f - (equippedSkillRanks[slot] - 1) * .20f) / SkillCooldownScale;
 
     // The rank shown on level-up cards: equipped skills use their slot rank.
     private int SkillRank(int index)
@@ -134,6 +154,24 @@ public sealed partial class CrystalSurvivor
             skillReadyAt[slot] = Mathf.Min(skillReadyAt[slot], elapsed + .25f);
             return;
         }
+        if (runSkillRanks[index] == 0)
+        {
+            int learned = 0;
+            int victim = -1;
+            int seen = 0;
+            for (int i = 0; i < runSkillRanks.Length; i++)
+            {
+                if (runSkillRanks[i] == 0) continue;
+                if (seen == replaceSkillCursor % RunSkillLimit) victim = i;
+                seen++;
+                learned++;
+            }
+            if (learned >= RunSkillLimit && victim >= 0)
+            {
+                runSkillRanks[victim] = 0;
+                runSkillReadyAt[victim] = 0f;
+            }
+        }
         runSkillRanks[index]++;
         runSkillReadyAt[index] = elapsed + .25f;
     }
@@ -146,14 +184,17 @@ public sealed partial class CrystalSurvivor
         switch (id)
         {
             case SkillId.CrystalVolley:
+            {
                 if (Nearest(origin, 8f) == null) return false;
                 shotStyle = ShotStyle.Crystal;
-                for (int i = 0; i < 6; i++)
-                    Shoot(Quaternion.Euler(0f, i * 60f, 0f) * actor.forward, 13f);
+                int count = 6 + soulBonusProjectiles;
+                for (int i = 0; i < count; i++)
+                    Shoot(Quaternion.Euler(0f, i * (360f / count), 0f) * actor.forward, 13f);
                 shotStyle = ShotStyle.Orb;
                 Ring(origin, 1.7f, Mint);
                 FxFlash(origin, Mint, 1.5f, .08f);
                 break;
+            }
             case SkillId.RepairKit:
                 if (hp > maxHp * .75f) return false;
                 hp = Mathf.Min(maxHp, hp + maxHp * .18f);
@@ -206,8 +247,9 @@ public sealed partial class CrystalSurvivor
                 Vector3 delta = target.Root.position - origin;
                 Vector3 direction = delta.sqrMagnitude > .01f ? delta.normalized : actor.forward;
                 shotStyle = ShotStyle.Fireball;
-                Shoot(Quaternion.Euler(0, -7f, 0) * direction, 19f, true);
-                Shoot(Quaternion.Euler(0, 7f, 0) * direction, 19f, true);
+                int count = 2 + soulBonusProjectiles;
+                for (int i = 0; i < count; i++)
+                    Shoot(Quaternion.Euler(0, (i - (count - 1) * .5f) * 12f, 0) * direction, 19f, true);
                 shotStyle = ShotStyle.Orb;
                 Ring(origin, 1.45f, Gold);
                 FxFlash(origin, Gold, 1.2f, .08f);
@@ -306,63 +348,73 @@ public sealed partial class CrystalSurvivor
                 break;
             }
             default:
-                return false;
+                return TryCastSoulstoneSkill(id, origin);
         }
         return true;
     }
 
     private void DrawSkillLoadout()
     {
-        Fill(new(0, 0, 1280, 720), new(.018f, .027f, .049f, .88f));
-        Fill(new(118, 50, 1044, 620), new(.06f, .104f, .15f));
-        Label(new(149, 73, 650, 53), "공용 스킬", 40, Text, true);
+        Fill(new(0, 0, 1280, 720), new(.018f, .027f, .049f, .90f));
+        Card(new(76, 36, 1128, 648), new(.06f, .104f, .15f), 20f);
+        Label(new(108, 52, 540, 44), "스킬 도감 · 출격 장착", 34, Text, true);
         int equippedCount = (equippedSkills[0] >= 0 ? 1 : 0) + (equippedSkills[1] >= 0 ? 1 : 0);
-        Label(new(814, 83, 312, 34), $"장착 {equippedCount}/2", 20, Mint, true, TextAnchor.MiddleRight);
-        Label(new(151, 128, 975, 30), "전투 중 자동 발동합니다. 장착한 스킬을 다시 누르면 해제됩니다.", 18, Muted);
+        Label(new(856, 58, 312, 34), $"선장착 {equippedCount}/2  ·  전투 최대 6슬롯", 17, Mint, true, TextAnchor.MiddleRight);
 
+        int sigIdx = (int)CurrentClassSpec.ExclusiveSkill;
+        bool sigUnlocked = IsSkillAvailable(sigIdx);
+        Label(new(108, 96, 1060, 24),
+            $"현재 대원 [{Roster[selection].Name} · {CurrentClassSpec.Archetype}] 전용 액티브: {SkillCatalog[sigIdx].Name} ({(sigUnlocked ? "출격 장착 가능" : "전투 중 등장 · Lv.3 달성 시 영구 해금")})",
+            15, Accent, true);
+
+        const int cols = 3;
+        const float cellW = 350f, cellH = 51f, gapX = 11f, gapY = 6f;
         for (int i = 0; i < SkillCatalog.Length; i++)
         {
             var skill = SkillCatalog[i];
-            Rect row = new(150 + (i % 2) * 493, 170 + (i / 2) * 53, 479, 49);
+            int col = i % cols, line = i / cols;
+            Rect row = new(108f + col * (cellW + gapX), 128f + line * (cellH + gapY), cellW, cellH);
             bool available = IsSkillAvailable(i);
             bool equipped = System.Array.IndexOf(equippedSkills, i) >= 0;
-            Color background = equipped ? new(.19f, .33f, .36f) : new(.10f, .15f, .23f);
+            bool isExclusive = i >= ExclusiveSkillStartIndex;
+            Color background = equipped ? new(.19f, .34f, .37f) : isExclusive ? new(.13f, .14f, .24f) : new(.10f, .15f, .23f);
             if (available)
             {
                 if (Button(row, "", background, Text)) ToggleSkill(i);
             }
             else Fill(row, background);
-            Label(new(row.x + 13, row.y + 2, 241, 24), skill.Name, 18, available ? Text : Muted, true);
-            string status = equipped ? "장착 중" : available ? $"{skill.Cooldown:0}초" :
-                skill.Maps < 0 ? "무한 모드 골렘 3마리" : $"{skill.Maps}맵 클리어";
-            Label(new(row.x + 259, row.y + 2, 206, 24), status, 14, available ? Mint : Muted,
-                false, TextAnchor.MiddleRight);
-            Label(new(row.x + 13, row.y + 25, 452, 22), skill.Effect, 14, Muted);
+
+            Rect iconBox = new(row.x + 7f, row.y + 7f, 36f, 36f);
+            if (!DrawIcon(SkillIconId(i), iconBox, available ? 1f : .45f))
+            {
+                Texture2D glyph = GetSkillGlyphIcon(i);
+                if (glyph)
+                {
+                    Color saved = GUI.color;
+                    GUI.color = new Color(1f, 1f, 1f, available ? 1f : .45f);
+                    GUI.DrawTexture(iconBox, glyph, ScaleMode.ScaleToFit, true);
+                    GUI.color = saved;
+                }
+            }
+
+            Label(new(row.x + 50f, row.y + 3f, 186f, 22f), skill.Name, 15, available ? (isExclusive ? Gold : Text) : Muted, true);
+            string status = equipped ? "장착 중" : available ? $"{skill.Cooldown:0.#}초" :
+                skill.Maps < 0 ? "무한 골렘 3" : $"{skill.Maps}맵 / 마스터";
+            Label(new(row.x + 232f, row.y + 3f, 108f, 22f), status, 12, equipped ? Mint : available ? Sky : Muted,
+                true, TextAnchor.MiddleRight);
+            Label(new(row.x + 50f, row.y + 25f, 292f, 21f), skill.Effect, 11, Muted);
         }
 
-        if (Button(new(151, 608, 178, 40), "돌아가기   T", Mint, Ink))
+        if (Button(new(108, 632, 178, 38), "돌아가기   T", Mint, Ink))
         {
             skillLoadoutMessage = null;
             phase = Phase.Menu;
         }
         if (skillLoadoutMessage != null)
-            Label(new(349, 608, 756, 40), skillLoadoutMessage, 17, Gold);
+            Label(new(306, 632, 756, 38), skillLoadoutMessage, 16, Gold);
     }
 
-    private void DrawSkillHud()
-    {
-        int row = 0;
-        for (int i = 0; i < equippedSkills.Length; i++)
-        {
-            int index = equippedSkills[i];
-            if (index < 0) continue;
-            string name = equippedSkillRanks[i] > 1 ? $"{SkillCatalog[index].Name} {equippedSkillRanks[i]}" : SkillCatalog[index].Name;
-            DrawSkillChipCasual(row++, name, skillReadyAt[i], EquippedSkillCooldown(i), Mint);
-        }
-        for (int i = 0; i < runSkillRanks.Length; i++)
-            if (runSkillRanks[i] > 0)
-                DrawSkillChipCasual(row++, $"{SkillCatalog[i].Name} {runSkillRanks[i]}", runSkillReadyAt[i], RunSkillCooldown(i), Gold);
-    }
+    private void DrawSkillHud() => DrawSoulstoneActionBar();
 
     private void TestCommonSkills()
     {

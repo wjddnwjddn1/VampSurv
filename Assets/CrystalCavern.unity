@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &54891392
+--- !u!1 &351486612
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 54891394}
-  - component: {fileID: 54891393}
+  - component: {fileID: 351486614}
+  - component: {fileID: 351486613}
   m_Layer: 0
   m_Name: Crystal Survivor
   m_TagString: Untagged
@@ -136,18 +136,32 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &54891393
+--- !u!114 &351486613
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 54891392}
+  m_GameObject: {fileID: 351486612}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0a52fa5fec2537549930bba06db58f6a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CrystalSurvivor
+  menuLogo: {fileID: 2800000, guid: 52da71948d93edb4e85c778a5a00e0d6, type: 3}
+  rammerModel: {fileID: 8263367612254570515, guid: ead43f2e92e8e2d498c05e002732eaf4, type: 3}
+  sentinelModel: {fileID: -8776974681775432405, guid: 7478867d7dae74d46a59e75e3210a8c9, type: 3}
+  turretModel: {fileID: -8787739294089898676, guid: e9c97179e03bfd046b44b85d4ef59ff1, type: 3}
+  mineChargeModel: {fileID: -9039494145077731843, guid: 95b371a909850a349a5d1eb08f620bfb, type: 3}
+  whirlwindBladeModel: {fileID: 4106192033507856861, guid: 91e7075ff3f0dda45a2038f25e635e01, type: 3}
+  relayTowerModel: {fileID: 8642408518108473308, guid: 07cb1625bf71964448049930cc256ac5, type: 3}
+  rescueLiftModel: {fileID: 5325149031240516613, guid: 9e0f9b430a90c0e4eb6cf3282e2fa985, type: 3}
+  pumpStationModel: {fileID: 2784770416993439953, guid: 36c59956d94a3d042951938f2eb69615, type: 3}
+  surveyBeaconModel: {fileID: -1606173030275095809, guid: c1c6a7f68b6e68a4f967f43e566ba3da, type: 3}
+  breakableClusterModel: {fileID: -8871556264332884210, guid: 67cb2a82436bcb243a2018f064c587ec, type: 3}
+  floodgateValveModel: {fileID: -6494540139878042479, guid: 7b8cadfe1a98f8b47885434d7d8379b1, type: 3}
+  magmaBossModel: {fileID: 4612624343849702854, guid: 18d62c74701cb0a4398285316c0b2fe1, type: 3}
+  riftBossModel: {fileID: -5394287134720139043, guid: 3ac32741eb88aee4dae19583cf278d7f, type: 3}
   supplyFoxModel: {fileID: -7554038148352911772, guid: 4683b423a72818d48a0cd99a3524865c, type: 3}
   supplyCartModel: {fileID: -5809233129472452928, guid: 18f798709c163454bba9d77160a5450e, type: 3}
   riftIslandModel: {fileID: -5476847499869651000, guid: b9a692915ff01324ba0fc9d5eb23610a, type: 3}
@@ -207,7 +221,7 @@ MonoBehaviour:
   - {fileID: -2741090210197768235, guid: a4935319d6dd45148ada38b9b0932b50, type: 3}
   - {fileID: -2423311577756192270, guid: d618d09216d729245aa7dabe298c79ea, type: 3}
   - {fileID: 1549482219208225896, guid: eea775fc851bcdb48be9c5b15ee9c1b0, type: 3}
-  - {fileID: 0}
+  - {fileID: 2247007332772674680, guid: 2a4a56f3fd063744c8bbbc0ed94f5022, type: 3}
   - {fileID: 0}
   - {fileID: 1816818425221252247, guid: 6afd7422a6a03cc4e856645a90bcbb79, type: 3}
   - {fileID: 4553075291371418911, guid: 7a6756d716d0d8d4f8fafed202b94c18, type: 3}
@@ -217,23 +231,23 @@ MonoBehaviour:
   - {fileID: -4591829120243049236, guid: f65c49177d05d454b8d71d8147c7066f, type: 3}
   - {fileID: -5443868025737736769, guid: 9b1656f3c925c604dae8a64a97158c67, type: 3}
   - {fileID: 6319982217366288047, guid: cbadd6d328a093249b283cf6807fb895, type: 3}
-  - {fileID: 0}
-  - {fileID: 0}
+  - {fileID: -6515885518546335450, guid: a8a42862d8d18cf47b6874769d509373, type: 3}
+  - {fileID: 4829155924539986724, guid: ba5810104911fb847a9e7035cb1e55bb, type: 3}
   - {fileID: 2622421483585386672, guid: 26b0fcf2d71d1bb488644694f8adda2b, type: 3}
   - {fileID: 0}
-  - {fileID: 0}
+  - {fileID: -7045427267567204564, guid: d58082919da0c6b4d8b6fc6cbc6187f3, type: 3}
   - {fileID: 4966884197089561679, guid: 28c689e79efb6c9468f8019623749d0e, type: 3}
   - {fileID: 3721875243729441207, guid: a82067873bd62724bb09c96ed2471b4e, type: 3}
   - {fileID: 8771091787928289351, guid: b17300e3c820bd74f82c74bb4e8dfdb9, type: 3}
   - {fileID: 3593352793040926297, guid: 77804a1fc02ea2741aa3d9375ee18a52, type: 3}
   - {fileID: 4813681199406985648, guid: 7fcce68970273944281e2d39b49afee7, type: 3}
---- !u!4 &54891394
+--- !u!4 &351486614
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 54891392}
+  m_GameObject: {fileID: 351486612}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -246,4 +260,4 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 54891394}
+  - {fileID: 351486614}

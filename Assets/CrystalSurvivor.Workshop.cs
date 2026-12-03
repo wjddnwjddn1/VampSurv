@@ -33,6 +33,12 @@ public sealed partial class CrystalSurvivor
 
     private void BuildPumpStation(Transform root)
     {
+        if (pumpStationModel)
+        {
+            Transform station = SpawnModel(pumpStationModel, Vector3.zero, 1.55f, root, Iron, false);
+            station.localScale = new Vector3(station.localScale.x * 1.25f, station.localScale.y, station.localScale.z * 1.15f);
+            return;
+        }
         Shape("Pump foundation", PrimitiveType.Cube, new(0, .09f, 0), new(2.4f, .18f, 1.48f), Ink, root);
         Shape("Motor casing", PrimitiveType.Cube, new(-.37f, .58f, 0), new(.95f, .81f, 1.06f), Iron, root);
         for (int i = 0; i < 3; i++)
@@ -46,6 +52,11 @@ public sealed partial class CrystalSurvivor
 
     private void BuildSurveyBeacon(Transform root)
     {
+        if (surveyBeaconModel)
+        {
+            SpawnModel(surveyBeaconModel, Vector3.zero, 1.65f, root, Gold, false);
+            return;
+        }
         Color lamp = terrainTheme >= 4 ? Mint : Gold;
         Shape("Beacon footing", PrimitiveType.Cylinder, new(0, .08f, 0), new(1.2f, .08f, 1.2f), Iron, root);
         for (int i = 0; i < 3; i++)
@@ -89,6 +100,11 @@ public sealed partial class CrystalSurvivor
 
     private void BuildRammer(Transform root)
     {
+        if (rammerModel)
+        {
+            SpawnModel(rammerModel, Vector3.zero, 1.04f, root, Copper, false);
+            return;
+        }
         Shape("Carapace", PrimitiveType.Cube, new(0, .46f, -.06f), new(.89f, .51f, 1.05f), Iron, root);
         Shape("Copper shell", PrimitiveType.Cube, new(0, .71f, -.15f), new(.79f, .23f, .78f), Copper, root);
         Shape("Ram plate", PrimitiveType.Cube, new(0, .37f, .49f), new(.73f, .44f, .32f), Ink, root);
@@ -107,6 +123,11 @@ public sealed partial class CrystalSurvivor
 
     private void BuildSentinel(Transform root)
     {
+        if (sentinelModel)
+        {
+            SpawnModel(sentinelModel, Vector3.up * .18f, 1.15f, root, RelayBlue, false);
+            return;
+        }
         Shape("Hover base", PrimitiveType.Cylinder, new(0, .46f, 0), new(.8f, .14f, .8f), Ink, root);
         Shape("Observation ring", PrimitiveType.Cylinder, new(0, .69f, 0), new(1.11f, .075f, 1.11f), Iron, root);
         var core = Shape("Focus crystal", PrimitiveType.Cube, new(0, .92f, 0),

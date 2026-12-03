@@ -142,7 +142,7 @@ public sealed partial class CrystalSurvivor
     {
         float left = Mathf.Max(0f, dashReadyAt - elapsed);
         float progress = 1f - left / DashCooldown;
-        Rect chip = new(560, 670, 160, 34);
+        Rect chip = new(854, 668, 152, 34);
         Card(chip, PanelColor, 17);
         RoundFill(new Rect(chip.x + 14, chip.y + chip.height - 6, chip.width - 28, 3), new Color(1f, 1f, 1f, .1f), 1.5f);
         RoundFill(new Rect(chip.x + 14, chip.y + chip.height - 6, (chip.width - 28) * progress, 3), Sky, 1.5f);

@@ -14,7 +14,7 @@ public sealed partial class CrystalSurvivor
     private const int RerollsPerRun = 2;
     private const int EnemyLimit = 150;
 
-    private enum OfferKind { NewWeapon, WeaponLevel, Evolve, NewPassive, PassiveLevel, Skill, Heal }
+    private enum OfferKind { NewWeapon, WeaponLevel, Evolve, NewPassive, PassiveLevel, Skill, Soulstone, Heal }
     private enum PickupKind { Experience, Chest, Heal, Magnet }
     private enum Passive { Might, Gears, Boots, Lantern, Armor, Moss, Lens, Luck }
 
@@ -69,12 +69,12 @@ public sealed partial class CrystalSurvivor
     private float toastUntil;
 
     private float DamageScale => damageMultiplier * (1f + .10f * passiveRanks[(int)Passive.Might]);
-    private float SpeedScale => attackSpeed * (1f + .08f * passiveRanks[(int)Passive.Gears]);
-    private float MoveScale => movementMultiplier * (1f + .07f * passiveRanks[(int)Passive.Boots]);
+    private float SpeedScale => attackSpeed * (1f + .08f * passiveRanks[(int)Passive.Gears] + soulCastHaste);
+    private float MoveScale => movementMultiplier * (1f + .07f * passiveRanks[(int)Passive.Boots] + soulMoveBonus);
     private float MagnetScale => 1f + .20f * passiveRanks[(int)Passive.Lantern];
-    private float AreaScale => 1f + .10f * passiveRanks[(int)Passive.Lens];
-    private float CritChance => CriticalChance + .04f * passiveRanks[(int)Passive.Luck];
-    private float Regeneration => .3f * passiveRanks[(int)Passive.Moss];
+    private float AreaScale => 1f + .10f * passiveRanks[(int)Passive.Lens] + soulAreaBonus;
+    private float CritChance => CriticalChance + .04f * passiveRanks[(int)Passive.Luck] + soulCritChanceBonus;
+    private float Regeneration => .3f * passiveRanks[(int)Passive.Moss] + soulRegenBonus;
     private int OwnedPassives => Array.FindAll(passiveRanks, rank => rank > 0).Length;
 
     // A second line "수정 탄환 진화 재료" when this passive evolves a weapon the player owns.
@@ -130,6 +130,7 @@ public sealed partial class CrystalSurvivor
             Enemy target = Nearest(actor.position, WeaponRange(weapon.Attack));
             if (target == null) continue;
             FireWeapon(weapon, target);
+            QueueWeaponMulticast(i, weapon.Attack);
             float interval = (weapon.Primary ? Roster[selection].Interval : WeaponInterval(weapon.Attack))
                 * (1f - .06f * (weapon.Level - 1)) * (weapon.Evolved && weapon.Attack == Attack.Bolt ? .7f : 1f);
             weapon.Timer = interval / (SpeedScale * boost);
@@ -167,14 +168,14 @@ public sealed partial class CrystalSurvivor
         {
             case Attack.Bolt:
             {
-                int count = 1 + (level >= 3 ? 1 : 0) + (level >= 5 ? 1 : 0) + (evolved ? 2 : 0);
+                int count = 1 + (level >= 3 ? 1 : 0) + (level >= 5 ? 1 : 0) + (evolved ? 2 : 0) + soulBonusProjectiles;
                 for (int i = 0; i < count; i++)
                     Shoot(Quaternion.Euler(0, (i - (count - 1) * .5f) * 6f, 0) * direction, 17f * power, color: color);
                 break;
             }
             case Attack.Fan:
             {
-                int count = 3 + (level >= 3 ? 2 : 0) + (level >= 5 ? 2 : 0);
+                int count = 3 + (level >= 3 ? 2 : 0) + (level >= 5 ? 2 : 0) + soulBonusProjectiles;
                 if (evolved) count *= 2;
                 float step = evolved ? 360f / count : 13f;
                 for (int i = 0; i < count; i++)
@@ -226,7 +227,12 @@ public sealed partial class CrystalSurvivor
                 // A 2.55-unit blast gives the blacksmith about 41% more coverage than a 2.15-unit blast.
                 float damage = weapon.Primary ? 40f : 32f;
                 float radius = weapon.Primary ? 2.55f : 2.15f;
-                Shoot(direction, damage * power, true, radius * reach * (evolved ? 1.5f : 1f), color);
+                int count = 1 + soulBonusProjectiles;
+                for (int i = 0; i < count; i++)
+                {
+                    Vector3 aim = Quaternion.Euler(0f, (i - (count - 1) * .5f) * 8f, 0f) * direction;
+                    Shoot(aim, damage * power, true, radius * reach * (evolved ? 1.5f : 1f), color);
+                }
                 break;
             }
             case Attack.Pierce:
@@ -300,13 +306,17 @@ public sealed partial class CrystalSurvivor
         }
         int learned = 0;
         foreach (byte rank in runSkillRanks) if (rank > 0) learned++;
+        int exclusiveIdx = (int)CurrentClassSpec.ExclusiveSkill;
         for (int i = 0; i < SkillCatalog.Length; i++)
         {
             int rank = SkillRank(i);
-            if (rank >= 3 || (rank == 0 && learned >= RunSkillLimit)) continue;
-            if (i >= 4 && !IsSkillAvailable(i)) continue;
-            pool.Add((new Offer(OfferKind.Skill, i), .55f));
+            if (rank >= 3) continue;
+            bool isHeroSignature = i == exclusiveIdx;
+            if (!isHeroSignature && i >= 4 && !IsSkillAvailable(i)) continue;
+            if (rank == 0 && learned >= RunSkillLimit && !isHeroSignature) continue;
+            pool.Add((new Offer(OfferKind.Skill, i), isHeroSignature ? 1.35f : .55f));
         }
+        AddSoulstoneOffersToPool(pool);
 
         while (offers.Count < 3 && pool.Count > 0)
         {
@@ -373,10 +383,14 @@ public sealed partial class CrystalSurvivor
             case OfferKind.Skill:
                 ApplySkillUpgrade(offer.Index);
                 break;
+            case OfferKind.Soulstone:
+                ApplySoulstoneOffer(offer.Index);
+                break;
             case OfferKind.Heal:
                 hp = Mathf.Min(maxHp, hp + maxHp * .3f);
                 break;
         }
+        if (level >= 2) UnlockHeroExclusiveMastery();
     }
 
     private (string Tag, string Name, string Detail, Color Color) DescribeOffer(Offer offer)
@@ -403,9 +417,13 @@ public sealed partial class CrystalSurvivor
             case OfferKind.Skill:
             {
                 int rank = SkillRank(offer.Index);
-                return (rank == 0 ? "새 자동 스킬" : $"스킬 Lv.{rank} → {rank + 1}", SkillCatalog[offer.Index].Name,
-                    rank == 0 ? SkillCatalog[offer.Index].Effect : "재사용 대기시간을 줄입니다.", Gold);
+                bool exclusive = offer.Index == (int)CurrentClassSpec.ExclusiveSkill;
+                string tag = rank == 0 ? (exclusive ? "전용 액티브" : "새 자동 스킬") : $"스킬 Lv.{rank} → {rank + 1}";
+                return (tag, SkillCatalog[offer.Index].Name,
+                    rank == 0 ? SkillCatalog[offer.Index].Effect : "위력 상승 · 재사용 대기시간 단축", exclusive ? Accent : Gold);
             }
+            case OfferKind.Soulstone:
+                return DescribeSoulstoneOffer(offer.Index);
             default:
                 return ("회복", "수정 도시락", "체력 30% 회복", new Color(1f, .5f, .5f));
         }
@@ -567,9 +585,11 @@ public sealed partial class CrystalSurvivor
 
     private int ProgressScore()
     {
-        int score = 0;
+        int score = soulCardsTaken;
         foreach (Weapon weapon in weapons) score += weapon.Level + (weapon.Evolved ? 10 : 0);
         foreach (int rank in passiveRanks) score += rank;
+        foreach (byte r in runSkillRanks) score += r;
+        foreach (byte r in equippedSkillRanks) score += r - 1;
         return score;
     }
 

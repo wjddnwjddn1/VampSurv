@@ -110,15 +110,21 @@ public sealed partial class CrystalSurvivor
         Card(new Rect(732, 51, 104, 28), PanelColor, 14);
         Label(new Rect(732, 51, 104, 28), DifficultyName, 13, Mint, true, TextAnchor.MiddleCenter);
 
-        // Character card with health.
-        Card(new Rect(16, 48, 250, 54), PanelColor, 16);
-        RoundFill(new Rect(26, 58, 34, 34), Accent, 17);
-        if (!DrawIcon($"portrait_{selection}", new Rect(26, 58, 34, 34), 1f))
-            Label(new Rect(26, 58, 34, 34), Roster[selection].Name.Substring(0, 1), 17, Ink, true, TextAnchor.MiddleCenter);
-        Label(new Rect(68, 52, 190, 22), Roster[selection].Name, 15, Text, true);
-        RoundFill(new Rect(68, 78, 186, 12), new Color(0f, 0f, 0f, .45f), 6);
-        RoundFill(new Rect(68, 78, 186 * Mathf.Clamp01(hp / maxHp), 12), Coral, 6);
-        Label(new Rect(68, 76, 186, 16), $"{Mathf.CeilToInt(hp)} / {Mathf.CeilToInt(maxHp)}", 10, Text, true, TextAnchor.MiddleCenter);
+        // Character card with health & class archetype.
+        Card(new Rect(16, 48, 266, 56), PanelColor, 16);
+        RoundFill(new Rect(24, 56, 38, 38), Accent, 12);
+        if (!DrawIcon($"portrait_{selection}", new Rect(25, 57, 36, 36), 1f))
+        {
+            Texture2D heroGlyph = GetHeroGlyphIcon(selection);
+            if (heroGlyph) GUI.DrawTexture(new Rect(25, 57, 36, 36), heroGlyph, ScaleMode.ScaleToFit, true);
+            else Label(new Rect(24, 56, 38, 38), Roster[selection].Name.Substring(0, 1), 17, Ink, true, TextAnchor.MiddleCenter);
+        }
+        Label(new Rect(68, 51, 206, 20), $"{Roster[selection].Name} · {CurrentClassSpec.Archetype}", 13, Text, true);
+        float shieldRatio = elapsed < shieldUntil && shieldCharge > 0f ? Mathf.Clamp01(shieldCharge / 24f) : 0f;
+        RoundFill(new Rect(68, 76, 198, 13), new Color(0f, 0f, 0f, .45f), 6);
+        RoundFill(new Rect(68, 76, 198 * Mathf.Clamp01(hp / maxHp), 13), Coral, 6);
+        if (shieldRatio > 0f) RoundFill(new Rect(68, 76, 198 * shieldRatio, 4), Mint, 2);
+        Label(new Rect(68, 74, 198, 16), $"{Mathf.CeilToInt(hp)} / {Mathf.CeilToInt(maxHp)}", 10, Text, true, TextAnchor.MiddleCenter);
 
         // Kill counter and pause hint.
         Card(new Rect(1120, 42, 140, 34), PanelColor, 17);
@@ -144,7 +150,8 @@ public sealed partial class CrystalSurvivor
         Enemy boss = enemies.Find(e => e.Kind == 2);
         if (boss == null) return;
         Card(new Rect(390, 100, 500, 48), PanelColor, 22);
-        string bossName = boss == finalBoss ? "최종 보스 · 수정 골렘" : "수정 골렘";
+        string baseBossTitle = string.IsNullOrEmpty(boss.BossTitle) ? "수정 골렘" : boss.BossTitle;
+        string bossName = boss == finalBoss && !baseBossTitle.StartsWith("최종") ? $"최종 보스 · {baseBossTitle}" : baseBossTitle;
         if (boss.Enraged) bossName += "  ·  분노";
         Label(new Rect(390, 103, 500, 22), bossName, 14, boss.Enraged ? Coral : Text, true, TextAnchor.MiddleCenter);
         RoundFill(new Rect(410, 128, 460, 10), new Color(0f, 0f, 0f, .5f), 5);
@@ -252,11 +259,29 @@ public sealed partial class CrystalSurvivor
             bool hover = mouseOver || i == offerCursor;
             Rect box = new(hit.x, hit.y + (1f - ease) * 70f - (hover ? 8f : 0f), width, height);
 
+            bool highTier = offers[i].Kind is OfferKind.Evolve
+                || (offers[i].Kind == OfferKind.Soulstone && UnpackSoulstoneOffer(offers[i].Index).Rarity != SoulstoneRarity.Common)
+                || (offers[i].Kind == OfferKind.Skill && offers[i].Index == (int)CurrentClassSpec.ExclusiveSkill);
+            if (highTier || hover)
+                RoundFill(new Rect(box.x - 2f, box.y - 2f, box.width + 4f, box.height + 4f), Fade(offer.Color, ease * (hover ? .9f : .55f)), 24);
             Card(box, Fade(hover ? PanelLightColor : PanelColor, ease), 22);
             RoundFill(new Rect(box.x + 22, box.y + 10, box.width - 44, 6), Fade(offer.Color, ease), 3);
-            RoundFill(new Rect(box.x + 20, box.y + 26, Mathf.Min(240, 26 + offer.Tag.Length * 14), 28), Fade(offer.Color, ease), 14);
-            Label(new Rect(box.x + 20, box.y + 26, Mathf.Min(240, 26 + offer.Tag.Length * 14), 28), offer.Tag, 14, Fade(Ink, ease), true, TextAnchor.MiddleCenter);
-            DrawIcon(OfferIconId(offers[i]), new Rect(box.x + width - 78, box.y + 20, 58, 58), ease);
+            RoundFill(new Rect(box.x + 20, box.y + 26, Mathf.Min(210, 26 + offer.Tag.Length * 14), 28), Fade(offer.Color, ease), 14);
+            Label(new Rect(box.x + 20, box.y + 26, Mathf.Min(210, 26 + offer.Tag.Length * 14), 28), offer.Tag, 13, Fade(Ink, ease), true, TextAnchor.MiddleCenter);
+            Rect iconBox = new(box.x + width - 78, box.y + 20, 58, 58);
+            if (!DrawIcon(OfferIconId(offers[i]), iconBox, ease))
+            {
+                Texture2D custom = offers[i].Kind == OfferKind.Skill ? GetSkillGlyphIcon(offers[i].Index)
+                    : offers[i].Kind == OfferKind.Soulstone ? GetSoulstoneCardIcon((int)UnpackSoulstoneOffer(offers[i].Index).Mod, UnpackSoulstoneOffer(offers[i].Index).Rarity)
+                    : null;
+                if (custom)
+                {
+                    Color prev = GUI.color;
+                    GUI.color = new Color(1f, 1f, 1f, ease);
+                    GUI.DrawTexture(iconBox, custom, ScaleMode.ScaleToFit, true);
+                    GUI.color = prev;
+                }
+            }
             Label(new Rect(box.x + 20, box.y + 66, width - 40, 44), offer.Name, 27, Fade(Text, ease), true);
             Label(new Rect(box.x + 20, box.y + 112, width - 40, 74), offer.Detail, 16, Fade(Muted, ease), wrap: true);
             RoundFill(new Rect(box.x + 20, box.y + height - 52, width - 40, 34), Fade(hover ? offer.Color : new Color(1f, 1f, 1f, .08f), ease), 17);
@@ -280,7 +305,16 @@ public sealed partial class CrystalSurvivor
         ApplyOffer(new Offer(OfferKind.NewWeapon, (int)Attack.Pulse));
         ApplyOffer(new Offer(OfferKind.NewPassive, (int)Passive.Might));
         ApplyOffer(new Offer(OfferKind.NewPassive, (int)Passive.Lens));
-        ApplySkillUpgrade(2);
+        ApplySkillUpgrade((int)SkillId.ShockRing);
+        ApplySkillUpgrade((int)SkillId.WhirlwindBlade);
+        ApplySkillUpgrade((int)SkillId.AutoTurret);
+        ApplySoulstoneOffer(PackSoulstoneOffer(SoulstoneMod.Multicast, SoulstoneRarity.Epic));
+        ApplySoulstoneOffer(PackSoulstoneOffer(SoulstoneMod.BonusProjectile, SoulstoneRarity.Rare));
+        TryCastSkill(SkillId.WhirlwindBlade);
+        TryCastSkill(SkillId.AutoTurret);
+        PlaceMine(actor.position + new Vector3(-2.4f, 0f, -1.8f));
+        SpawnEnemy(RammerKind, actor.position + new Vector3(-4.2f, 0f, 2.4f));
+        SpawnEnemy(SentinelKind, actor.position + new Vector3(4.6f, 0f, 2.2f));
         for (int i = 0; i < 10; i++)
         {
             float angle = i * .63f;
@@ -343,7 +377,12 @@ public sealed partial class CrystalSurvivor
         RollOffers();
         phase = Phase.Upgrade;
         offerCursor = 1;
-        if (offers.Count == 3) offers[2] = new Offer(OfferKind.NewPassive, (int)Passive.Gears);
+        if (offers.Count == 3)
+        {
+            offers[0] = new Offer(OfferKind.Skill, (int)CurrentClassSpec.ExclusiveSkill);
+            offers[1] = new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.Multicast, SoulstoneRarity.Epic));
+            offers[2] = new Offer(OfferKind.NewPassive, (int)Passive.Gears);
+        }
         yield return new WaitForSecondsRealtime(1f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-levelup.png");
         yield return new WaitForSecondsRealtime(.5f);
@@ -453,6 +492,7 @@ public sealed partial class CrystalSurvivor
         OfferKind.Evolve => EvolvedIconId((Attack)offer.Index),
         OfferKind.NewPassive or OfferKind.PassiveLevel => PassiveIconId(offer.Index),
         OfferKind.Skill => SkillIconId(offer.Index),
+        OfferKind.Soulstone => null,
         _ => "heal"
     };
 

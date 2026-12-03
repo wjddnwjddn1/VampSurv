@@ -1,0 +1,1130 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Random = UnityEngine.Random;
+
+// Soulstone Survivors-style 6-slot active skill bar, 13 class archetypes with unlockable
+// signature active skills, unlimited rarity-tiered mastery/synergy cards (Multicast,
+// Bonus Projectiles, Area, Cast Haste, DoT imbues), Tripo 3D summons/bosses/props, and
+// visual polish from docs/ANTIGRAVITY_ASSET_PROPOSAL.md.
+public sealed partial class CrystalSurvivor
+{
+    [SerializeField] private Texture2D menuLogo;
+    [SerializeField] private GameObject rammerModel, sentinelModel, turretModel, mineChargeModel, whirlwindBladeModel;
+    [SerializeField] private GameObject relayTowerModel, rescueLiftModel, pumpStationModel, surveyBeaconModel;
+    [SerializeField] private GameObject breakableClusterModel, floodgateValveModel, magmaBossModel, riftBossModel;
+
+    [Flags]
+    private enum SkillTag
+    {
+        None = 0,
+        Projectile = 1 << 0,
+        Area = 1 << 1,
+        Melee = 1 << 2,
+        Beam = 1 << 3,
+        Lasting = 1 << 4,
+        Physical = 1 << 5,
+        Fire = 1 << 6,
+        Frost = 1 << 7,
+        Shock = 1 << 8,
+        Arcane = 1 << 9
+    }
+
+    private enum SoulstoneRarity { Common, Rare, Epic }
+
+    private enum SoulstoneMod
+    {
+        Multicast, BonusProjectile, AreaSize, CastHaste, CritMastery, DurationBoost,
+        BurnImbue, ShockImbue, BleedImbue, Fortress,
+        ProjectileSynergy, BlastSynergy, MeleeSynergy, ElementalSynergy
+    }
+
+    private enum SoulZoneKind { FrostVortex, MagmaPool, ArcanePool, VenomPool, ArrowRain, Whirlwind, Turret }
+
+    private sealed class HeroClassSpec
+    {
+        public readonly string Archetype, Trait;
+        public readonly SkillTag PrimaryTags;
+        public readonly SkillId ExclusiveSkill;
+
+        public HeroClassSpec(string archetype, string trait, SkillTag primaryTags, SkillId exclusiveSkill)
+        {
+            Archetype = archetype;
+            Trait = trait;
+            PrimaryTags = primaryTags;
+            ExclusiveSkill = exclusiveSkill;
+        }
+    }
+
+    private static readonly HeroClassSpec[] HeroClassSpecs =
+    {
+        new("속사 총잡이", "시전 빈도 +14% · 이동 속도 +6%", SkillTag.Projectile | SkillTag.Physical, SkillId.ScatterVolley),
+        new("비전 마법사", "공격 범위 +18% · 다중 시전 +12%", SkillTag.Projectile | SkillTag.Arcane, SkillId.ArcaneMeteor),
+        new("중장갑 근접 전사", "근접·광역 범위 +18% · 초당 체력 +0.5", SkillTag.Melee | SkillTag.Area | SkillTag.Physical, SkillId.WhirlwindBlade),
+        new("전기술사", "치명타 확률 +10% · 감전 부여 +20%", SkillTag.Beam | SkillTag.Shock, SkillId.ThunderStorm),
+        new("화염 폭파술사", "화상 피해 +30% · 폭발 범위 +14%", SkillTag.Projectile | SkillTag.Area | SkillTag.Fire, SkillId.MagmaEruption),
+        new("저격 궁수", "치명타 확률 +16% · 치명타 피해 +35%", SkillTag.Projectile | SkillTag.Beam | SkillTag.Physical, SkillId.CrystalArrowRain),
+        new("기계·함정 공병", "설치·장판 다중 시전 +20% · 빈도 +10%", SkillTag.Lasting | SkillTag.Area | SkillTag.Fire, SkillId.AutoTurret),
+        new("공허 냉기 주술사", "상태이상 적 피해 +25% · 범위 +14%", SkillTag.Beam | SkillTag.Area | SkillTag.Frost, SkillId.VoidBlizzard),
+        new("광산 돌격병", "이동 속도 +9% · 공격 빈도 +12%", SkillTag.Melee | SkillTag.Area | SkillTag.Physical, SkillId.WhirlwindBlade),
+        new("전류 대장장이", "다중 시전 +12% · 감전 부여 +18%", SkillTag.Beam | SkillTag.Shock | SkillTag.Lasting, SkillId.AutoTurret),
+        new("사슬 사냥꾼", "치명타 확률 +12% · 침식 출혈 +22%", SkillTag.Melee | SkillTag.Physical, SkillId.VenomCloud),
+        new("자연 비전사", "지속시간 +22% · 초당 체력 +0.4", SkillTag.Lasting | SkillTag.Arcane, SkillId.ArcaneMeteor),
+        new("룬 수호병", "근접 피해 +16% · 공격 범위 +15%", SkillTag.Melee | SkillTag.Area | SkillTag.Physical, SkillId.WhirlwindBlade)
+    };
+
+    private const int ExclusiveSkillStartIndex = 16;
+    private const string ExclusiveUnlockPrefix = "exclusive-skill-mastered-";
+
+    private sealed class SoulZone
+    {
+        public Transform Root, Head;
+        public SoulZoneKind Kind;
+        public Vector3 Position;
+        public float Radius, Age, Duration, TickTimer, TickInterval, Damage;
+        public SkillTag Tags;
+    }
+
+    private struct PendingEcho
+    {
+        public float FireAt;
+        public int WeaponIndex; // >= 0 for weapon index in weapons, -1 for skill
+        public int SkillIndex;
+    }
+
+    private readonly List<SoulZone> activeSoulZones = new();
+    private readonly List<PendingEcho> pendingEchoes = new();
+    private readonly List<Transform> riftOrbitShards = new();
+    private Light foxLanternLight;
+
+    private float soulMulticastChance, soulAreaBonus, soulCastHaste, soulMoveBonus, soulDurationScale = 1f;
+    private float soulCritChanceBonus, soulCritDamageBonus, soulArmorReduction, soulRegenBonus;
+    private float soulBurnProc, soulShockProc, soulBleedProc, soulBurnAmp = 1f, soulAfflictedAmp;
+    private float soulProjDamage, soulBlastDamage, soulMeleeDamage, soulElemDamage;
+    private float soulProjMulticast, soulLastingMulticast;
+    private int soulBonusProjectiles, soulCardsTaken, replaceSkillCursor;
+    private float bleedTickClock;
+
+    private HeroClassSpec CurrentClassSpec => HeroClassSpecs[Mathf.Clamp(selection, 0, HeroClassSpecs.Length - 1)];
+
+    private static Font LoadInstalledUiFont(int size)
+    {
+        string[] candidates = { "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "NanumGothic", "Microsoft YaHei", "Segoe UI", "Arial" };
+        string[] installed = Font.GetOSInstalledFontNames();
+        var matched = new List<string>();
+        foreach (string candidate in candidates)
+        {
+            if (Array.Exists(installed, f => string.Equals(f, candidate, StringComparison.OrdinalIgnoreCase)))
+                matched.Add(candidate);
+        }
+        if (matched.Count == 0) matched.Add("Arial");
+        return Font.CreateDynamicFontFromOSFont(matched.ToArray(), size);
+    }
+
+    private static Color SoulstoneRarityColor(SoulstoneRarity rarity) => rarity switch
+    {
+        SoulstoneRarity.Epic => new Color(.82f, .48f, 1f),
+        SoulstoneRarity.Rare => new Color(.42f, .80f, 1f),
+        _ => new Color(.39f, .95f, .77f)
+    };
+
+    private static string SoulstoneRarityLabel(SoulstoneRarity rarity) => rarity switch
+    {
+        SoulstoneRarity.Epic => "영웅 특성",
+        SoulstoneRarity.Rare => "희귀 특성",
+        _ => "일반 특성"
+    };
+
+    private static int PackSoulstoneOffer(SoulstoneMod mod, SoulstoneRarity rarity) => (int)mod | ((int)rarity << 8);
+
+    private static (SoulstoneMod Mod, SoulstoneRarity Rarity) UnpackSoulstoneOffer(int packed) =>
+        ((SoulstoneMod)(packed & 0xFF), (SoulstoneRarity)Mathf.Clamp(packed >> 8, 0, 2));
+
+    private static SkillTag AttackTags(Attack attack) => attack switch
+    {
+        Attack.Bolt => SkillTag.Projectile | SkillTag.Physical,
+        Attack.Fan => SkillTag.Projectile | SkillTag.Arcane,
+        Attack.Pulse => SkillTag.Melee | SkillTag.Area | SkillTag.Physical,
+        Attack.Chain => SkillTag.Beam | SkillTag.Shock,
+        Attack.Burst => SkillTag.Projectile | SkillTag.Area | SkillTag.Fire,
+        Attack.Pierce => SkillTag.Projectile | SkillTag.Beam | SkillTag.Physical,
+        Attack.Mine => SkillTag.Lasting | SkillTag.Area | SkillTag.Fire,
+        Attack.Resonance => SkillTag.Beam | SkillTag.Area | SkillTag.Frost,
+        Attack.Whip => SkillTag.Melee | SkillTag.Area | SkillTag.Physical,
+        _ => SkillTag.Lasting | SkillTag.Area | SkillTag.Arcane
+    };
+
+    private static SkillTag SkillTagsFor(SkillId id) => id switch
+    {
+        SkillId.CrystalVolley or SkillId.ScatterVolley => SkillTag.Projectile | SkillTag.Physical,
+        SkillId.ShockRing => SkillTag.Melee | SkillTag.Area | SkillTag.Physical,
+        SkillId.SparkLance or SkillId.CrystalStorm or SkillId.ThunderStorm => SkillTag.Beam | SkillTag.Area | SkillTag.Shock,
+        SkillId.FrostCloud or SkillId.VoidBlizzard => SkillTag.Area | SkillTag.Lasting | SkillTag.Frost,
+        SkillId.TwinEmber or SkillId.LavaTrail or SkillId.MagmaEruption => SkillTag.Projectile | SkillTag.Area | SkillTag.Lasting | SkillTag.Fire,
+        SkillId.MineDrop or SkillId.AutoTurret => SkillTag.Lasting | SkillTag.Projectile | SkillTag.Fire,
+        SkillId.RiftBurst or SkillId.GravityCrystal or SkillId.ArcaneMeteor => SkillTag.Area | SkillTag.Lasting | SkillTag.Arcane,
+        SkillId.SpinningPicks or SkillId.WhirlwindBlade => SkillTag.Melee | SkillTag.Lasting | SkillTag.Physical,
+        SkillId.CrystalArrowRain => SkillTag.Projectile | SkillTag.Area | SkillTag.Lasting | SkillTag.Physical,
+        SkillId.VenomCloud => SkillTag.Area | SkillTag.Lasting | SkillTag.Arcane,
+        _ => SkillTag.Arcane
+    };
+
+    private Color SkillAccentColor(int skillIndex)
+    {
+        SkillTag tags = SkillTagsFor((SkillId)skillIndex);
+        if ((tags & SkillTag.Fire) != 0) return new Color(1f, .46f, .20f);
+        if ((tags & SkillTag.Frost) != 0) return new Color(.48f, .88f, 1f);
+        if ((tags & SkillTag.Shock) != 0) return new Color(.38f, .78f, 1f);
+        if ((tags & SkillTag.Arcane) != 0) return new Color(.80f, .54f, 1f);
+        if ((tags & SkillTag.Melee) != 0) return new Color(.46f, .94f, .66f);
+        return Mint;
+    }
+
+    private bool IsExclusiveSkillMastered(int skillIndex)
+    {
+        if (skillIndex < ExclusiveSkillStartIndex) return true;
+        return PlayerPrefs.GetInt(ExclusiveUnlockPrefix + skillIndex, 0) == 1;
+    }
+
+    private void UnlockHeroExclusiveMastery()
+    {
+        int skillIndex = (int)CurrentClassSpec.ExclusiveSkill;
+        if (skillIndex < ExclusiveSkillStartIndex || IsExclusiveSkillMastered(skillIndex)) return;
+        if (!smokeTesting && !balanceTesting)
+        {
+            PlayerPrefs.SetInt(ExclusiveUnlockPrefix + skillIndex, 1);
+            PlayerPrefs.Save();
+        }
+        ShowToast($"전용 스킬 마스터 해금 · {SkillCatalog[skillIndex].Name}!");
+    }
+
+    private void ResetSoulstoneRun()
+    {
+        soulMulticastChance = 0f;
+        soulAreaBonus = 0f;
+        soulCastHaste = 0f;
+        soulMoveBonus = 0f;
+        soulDurationScale = 1f;
+        soulCritChanceBonus = 0f;
+        soulCritDamageBonus = 0f;
+        soulArmorReduction = 0f;
+        soulRegenBonus = 0f;
+        soulBurnProc = soulShockProc = soulBleedProc = 0f;
+        soulBurnAmp = 1f;
+        soulAfflictedAmp = 0f;
+        soulProjDamage = soulBlastDamage = soulMeleeDamage = soulElemDamage = 0f;
+        soulProjMulticast = soulLastingMulticast = 0f;
+        soulBonusProjectiles = 0;
+        soulCardsTaken = 0;
+        replaceSkillCursor = 0;
+        bleedTickClock = 0f;
+        pendingEchoes.Clear();
+        ClearSoulZones();
+
+        switch (selection)
+        {
+            case 0:
+                soulCastHaste += .14f;
+                soulMoveBonus += .06f;
+                break;
+            case 1:
+                soulAreaBonus += .18f;
+                soulMulticastChance += .12f;
+                break;
+            case 2:
+                soulAreaBonus += .18f;
+                soulRegenBonus += .5f;
+                break;
+            case 3:
+                soulCritChanceBonus += .10f;
+                soulShockProc += .20f;
+                break;
+            case 4:
+                soulBurnAmp += .30f;
+                soulAreaBonus += .14f;
+                break;
+            case 5:
+                soulCritChanceBonus += .16f;
+                soulCritDamageBonus += .35f;
+                break;
+            case 6:
+                soulLastingMulticast += .20f;
+                soulCastHaste += .10f;
+                break;
+            case 7:
+                soulAfflictedAmp += .25f;
+                soulAreaBonus += .14f;
+                break;
+            case 8:
+                soulMoveBonus += .09f;
+                soulCastHaste += .12f;
+                break;
+            case 9:
+                soulMulticastChance += .12f;
+                soulShockProc += .18f;
+                break;
+            case 10:
+                soulCritChanceBonus += .12f;
+                soulBleedProc += .22f;
+                break;
+            case 11:
+                soulDurationScale += .22f;
+                soulRegenBonus += .4f;
+                break;
+            case 12:
+                soulMeleeDamage += .16f;
+                soulAreaBonus += .15f;
+                break;
+        }
+    }
+
+    private void ClearSoulZones()
+    {
+        foreach (SoulZone zone in activeSoulZones) Remove(zone.Root);
+        activeSoulZones.Clear();
+        pendingEchoes.Clear();
+        riftOrbitShards.Clear();
+        foxLanternLight = null;
+    }
+
+    private float TotalMulticastChance(SkillTag tags)
+    {
+        float chance = soulMulticastChance;
+        if ((tags & SkillTag.Projectile) != 0) chance += soulProjMulticast;
+        if ((tags & (SkillTag.Lasting | SkillTag.Area)) != 0) chance += soulLastingMulticast;
+        return chance;
+    }
+
+    private float SoulstoneTagMultiplier(SkillTag tags, Enemy victim = null)
+    {
+        float mult = 1f;
+        if ((tags & SkillTag.Projectile) != 0) mult += soulProjDamage;
+        if ((tags & SkillTag.Area) != 0) mult += soulBlastDamage;
+        if ((tags & (SkillTag.Melee | SkillTag.Physical)) != 0) mult += soulMeleeDamage;
+        if ((tags & (SkillTag.Fire | SkillTag.Frost | SkillTag.Shock | SkillTag.Arcane)) != 0) mult += soulElemDamage;
+        if (victim != null)
+        {
+            if (soulAfflictedAmp > 0f && (victim.SlowTime > 0f || victim.BurnTime > 0f || victim.ShockTime > 0f || victim.BleedStacks > 0))
+                mult *= 1f + soulAfflictedAmp;
+            if (victim.BleedStacks > 0)
+                mult *= 1f + Mathf.Min(.30f, victim.BleedStacks * .03f);
+        }
+        return mult;
+    }
+
+    private void QueueWeaponMulticast(int weaponIdx, Attack attack)
+    {
+        if (smokeTesting && soulMulticastChance <= 0f && soulProjMulticast <= 0f && soulLastingMulticast <= 0f) return;
+        float chance = TotalMulticastChance(AttackTags(attack));
+        QueueEchoInternal(chance, weaponIdx, -1);
+    }
+
+    private void QueueSkillMulticast(int skillIdx)
+    {
+        SkillId id = (SkillId)skillIdx;
+        if (id is SkillId.RepairKit or SkillId.GuardField or SkillId.MagnetPulse or SkillId.Overdrive or SkillId.LastStand)
+            return;
+        float chance = TotalMulticastChance(SkillTagsFor(id));
+        QueueEchoInternal(chance, -1, skillIdx);
+    }
+
+    private void QueueEchoInternal(float chance, int weaponIdx, int skillIdx)
+    {
+        if (chance <= 0f) return;
+        int echoes = 0;
+        while (chance >= 1f && echoes < 3)
+        {
+            echoes++;
+            chance -= 1f;
+        }
+        if (echoes < 3 && Random.value < chance) echoes++;
+        for (int i = 1; i <= echoes; i++)
+            pendingEchoes.Add(new PendingEcho { FireAt = elapsed + i * .11f, WeaponIndex = weaponIdx, SkillIndex = skillIdx });
+    }
+
+    private void UpdatePendingEchoes()
+    {
+        for (int i = pendingEchoes.Count - 1; i >= 0; i--)
+        {
+            if (elapsed < pendingEchoes[i].FireAt) continue;
+            PendingEcho echo = pendingEchoes[i];
+            pendingEchoes.RemoveAt(i);
+            if (echo.WeaponIndex >= 0 && echo.WeaponIndex < weapons.Count)
+            {
+                Weapon w = weapons[echo.WeaponIndex];
+                Enemy target = Nearest(actor.position, WeaponRange(w.Attack));
+                if (target != null)
+                {
+                    FireWeapon(w, target);
+                    if (FxReady) FxSparkle(actor.position + Vector3.up * .5f, 3, WeaponColor(w), .35f);
+                }
+            }
+            else if (echo.SkillIndex >= 0 && echo.SkillIndex < SkillCatalog.Length)
+            {
+                string saved = damageSource;
+                damageSource = SkillCatalog[echo.SkillIndex].Name;
+                if (TryCastSkill((SkillId)echo.SkillIndex) && FxReady)
+                    FxSparkle(actor.position + Vector3.up * .5f, 3, SkillAccentColor(echo.SkillIndex), .35f);
+                damageSource = saved;
+            }
+        }
+    }
+
+    private void ApplyBleed(Enemy enemy, int stacks = 1, float duration = 3.5f)
+    {
+        if (enemy == null || enemy.Health <= 0f || stacks <= 0) return;
+        enemy.BleedStacks = Mathf.Min(25, enemy.BleedStacks + stacks);
+        enemy.BleedTime = Mathf.Max(enemy.BleedTime, duration * soulDurationScale);
+    }
+
+    private void ApplySoulstoneOnHitProcs(Enemy enemy)
+    {
+        if (enemy == null || enemy.Health <= 0f) return;
+        if (soulBurnProc > 0f && Random.value < soulBurnProc)
+            ApplyBurn(enemy, 10f * soulBurnAmp, 2.6f * soulDurationScale);
+        if (soulShockProc > 0f && Random.value < soulShockProc)
+            ApplyShock(enemy, .45f);
+        if (soulBleedProc > 0f && Random.value < soulBleedProc)
+            ApplyBleed(enemy, 1);
+    }
+
+    private void UpdateBleedStatuses(float dt)
+    {
+        bleedTickClock += dt;
+        if (bleedTickClock < .5f) return;
+        float step = bleedTickClock;
+        bleedTickClock = 0f;
+        for (int i = enemies.Count - 1; i >= 0; i--)
+        {
+            if (i >= enemies.Count) continue;
+            Enemy e = enemies[i];
+            if (e.BleedTime <= 0f || e.BleedStacks <= 0) continue;
+            e.BleedTime -= step;
+            float dmg = 3.4f * e.BleedStacks * (1f + soulMeleeDamage);
+            if (e.BleedTime <= 0f) e.BleedStacks = 0;
+            if (FxReady) FxSparkle(e.Root.position + Vector3.up * .35f, 1, new Color(1f, .28f, .38f), .3f);
+            string saved = damageSource;
+            damageSource = "침식 출혈";
+            if (e.Health - dmg * DamageScale > 0f)
+            {
+                float dealt = dmg * DamageScale;
+                CountDamage(dealt);
+                e.Health -= dealt;
+                ShowDamage(e.Root.position, dealt, false);
+            }
+            else Hurt(e, dmg);
+            damageSource = saved;
+        }
+    }
+
+    // ---------- Exclusive & Soulstone Active Skills ----------
+
+    private bool TryCastSoulstoneSkill(SkillId id, Vector3 origin)
+    {
+        int rank = Mathf.Max(1, SkillRank((int)id));
+        float rankPower = 1f + (rank - 1) * .25f;
+        switch (id)
+        {
+            case SkillId.ScatterVolley:
+            {
+                Enemy target = Nearest(origin, 10.5f);
+                if (target == null) return false;
+                Vector3 dir = target.Root.position - origin;
+                dir.y = 0f;
+                dir = dir.sqrMagnitude > .001f ? dir.normalized : actor.forward;
+                int pellets = 7 + rank + soulBonusProjectiles;
+                shotStyle = ShotStyle.Blade;
+                for (int i = 0; i < pellets; i++)
+                {
+                    float spread = (i - (pellets - 1) * .5f) * 6.8f;
+                    Shoot(Quaternion.Euler(0f, spread, 0f) * dir, 16f * rankPower, color: new Color(1f, .76f, .30f));
+                }
+                shotStyle = ShotStyle.Orb;
+                PlaySfx(bladeShotSound, .38f, .08f);
+                if (FxReady) FxFlash(origin + dir * .6f + Vector3.up * .4f, Gold, 1.4f, .08f);
+                return true;
+            }
+            case SkillId.ArcaneMeteor:
+            {
+                Enemy target = Nearest(origin, 13f);
+                if (target == null) return false;
+                Vector3 impact = target.Root.position;
+                Color arcane = new(.82f, .50f, 1f);
+                float radius = 3.2f;
+                AreaHit(impact, radius, 54f * rankPower, arcane, showRing: !FxReady);
+                if (FxReady)
+                {
+                    FxExplosion(impact, radius * AreaScale, arcane);
+                    FxShockwave(impact, radius * AreaScale, arcane, .35f, .32f);
+                }
+                PlaySfx(boomSound, .65f, .1f);
+                Shake(.16f, .14f);
+                SpawnSoulZone(SoulZoneKind.ArcanePool, impact, 2.5f, 3.8f, 11f * rankPower, SkillTag.Area | SkillTag.Lasting | SkillTag.Arcane);
+                return true;
+            }
+            case SkillId.WhirlwindBlade:
+            {
+                if (Nearest(origin, 5.8f) == null) return false;
+                SpawnSoulZone(SoulZoneKind.Whirlwind, origin, 3.1f, 4.6f, 15f * rankPower, SkillTag.Melee | SkillTag.Area | SkillTag.Lasting | SkillTag.Physical);
+                PlaySfx(whooshSound, .5f, .08f);
+                return true;
+            }
+            case SkillId.ThunderStorm:
+            {
+                int count = 6 + rank + soulBonusProjectiles;
+                if (CastCrystalStorm(origin, count) == 0) return false;
+                return true;
+            }
+            case SkillId.MagmaEruption:
+            {
+                Enemy target = Nearest(origin, 11.5f);
+                if (target == null) return false;
+                int geysers = 2 + (rank >= 3 ? 1 : 0);
+                for (int g = 0; g < geysers; g++)
+                {
+                    Vector3 pos = g == 0 ? target.Root.position
+                        : origin + Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward * Random.Range(2.5f, 6.5f);
+                    AreaHit(pos, 2.4f, 34f * rankPower, Lava, showRing: !FxReady);
+                    AreaBurn(pos, 2.4f, 12f * soulBurnAmp * rankPower);
+                    if (FxReady) FxExplosion(pos, 2.4f * AreaScale, Lava);
+                    SpawnSoulZone(SoulZoneKind.MagmaPool, pos, 2.3f, 4.2f, 10f * rankPower, SkillTag.Area | SkillTag.Lasting | SkillTag.Fire);
+                }
+                PlaySfx(boomSound, .6f, .12f);
+                return true;
+            }
+            case SkillId.CrystalArrowRain:
+            {
+                Enemy target = Nearest(origin, 13f);
+                if (target == null) return false;
+                SpawnSoulZone(SoulZoneKind.ArrowRain, target.Root.position, 3.4f, 3.6f, 14f * rankPower, SkillTag.Projectile | SkillTag.Area | SkillTag.Lasting | SkillTag.Physical);
+                PlaySfx(pierceSound, .38f, .1f);
+                return true;
+            }
+            case SkillId.AutoTurret:
+            {
+                if (Nearest(origin, 11f) == null) return false;
+                Vector3 spot = MoveAroundProps(origin, actor.forward * 1.4f, .4f);
+                SpawnSoulZone(SoulZoneKind.Turret, spot, 10.5f, 8.5f, 16f * rankPower, SkillTag.Lasting | SkillTag.Projectile | SkillTag.Fire);
+                PlaySfx(mineSound, .45f, .08f);
+                return true;
+            }
+            case SkillId.VoidBlizzard:
+            {
+                Enemy target = Nearest(origin, 12f);
+                if (target == null) return false;
+                SpawnSoulZone(SoulZoneKind.FrostVortex, target.Root.position, 3.8f, 4.5f, 12f * rankPower, SkillTag.Area | SkillTag.Lasting | SkillTag.Frost);
+                PlaySfx(resonanceSound, .45f, .1f);
+                return true;
+            }
+            case SkillId.VenomCloud:
+            {
+                Enemy target = Nearest(origin, 10f);
+                if (target == null) return false;
+                SpawnSoulZone(SoulZoneKind.VenomPool, target.Root.position, 3.0f, 4.8f, 9f * rankPower, SkillTag.Area | SkillTag.Lasting | SkillTag.Arcane);
+                PlaySfx(whooshSound, .38f, .1f);
+                return true;
+            }
+            default:
+                return false;
+        }
+    }
+
+    private void SpawnSoulZone(SoulZoneKind kind, Vector3 center, float baseRadius, float baseDuration, float tickDamage, SkillTag tags)
+    {
+        if (kind == SoulZoneKind.Whirlwind)
+        {
+            for (int i = activeSoulZones.Count - 1; i >= 0; i--)
+                if (activeSoulZones[i].Kind == SoulZoneKind.Whirlwind)
+                {
+                    Remove(activeSoulZones[i].Root);
+                    activeSoulZones.RemoveAt(i);
+                }
+        }
+        else if (kind == SoulZoneKind.Turret)
+        {
+            int turrets = 0;
+            for (int i = 0; i < activeSoulZones.Count; i++)
+                if (activeSoulZones[i].Kind == SoulZoneKind.Turret && ++turrets >= 3)
+                {
+                    Remove(activeSoulZones[i].Root);
+                    activeSoulZones.RemoveAt(i);
+                    break;
+                }
+        }
+
+        float radius = kind == SoulZoneKind.Turret ? baseRadius : baseRadius * AreaScale;
+        float duration = baseDuration * soulDurationScale;
+        Color color = kind switch
+        {
+            SoulZoneKind.FrostVortex => FrostBlue,
+            SoulZoneKind.MagmaPool => Lava,
+            SoulZoneKind.ArcanePool => GravityViolet,
+            SoulZoneKind.VenomPool => new Color(.45f, .96f, .44f),
+            SoulZoneKind.ArrowRain => Sky,
+            SoulZoneKind.Whirlwind => Accent,
+            _ => Gold
+        };
+
+        var root = new GameObject($"Soulstone zone {kind}").transform;
+        root.position = center;
+        Transform head = null;
+
+        if (kind == SoulZoneKind.Turret)
+        {
+            AddBlobShadow(root, 1.3f);
+            head = new GameObject("Turret head").transform;
+            head.SetParent(root, false);
+            if (turretModel)
+                SpawnModel(turretModel, Vector3.zero, 1.18f, head, Copper, false);
+            else
+                Shape("Turret barrel", PrimitiveType.Cube, new(0f, .52f, .24f), new(.16f, .16f, .56f), Gold, head);
+            if (FxReady) FxShockwave(center, 1.1f, Gold, .25f, .15f);
+        }
+        else if (kind == SoulZoneKind.Whirlwind)
+        {
+            Transform ring = MakeCircle(Vector3.zero, color);
+            ring.SetParent(root, false);
+            ring.localScale = new Vector3(radius, 1f, radius);
+            head = new GameObject("Whirlwind blades").transform;
+            head.SetParent(root, false);
+            int blades = 4 + soulBonusProjectiles;
+            for (int i = 0; i < blades; i++)
+            {
+                float angle = i * Mathf.PI * 2f / blades;
+                Vector3 pos = new(Mathf.Cos(angle) * radius * .82f, .48f, Mathf.Sin(angle) * radius * .82f);
+                if (whirlwindBladeModel)
+                {
+                    Transform blade = SpawnModel(whirlwindBladeModel, pos, .42f, head, color, false);
+                    blade.localRotation = Quaternion.Euler(0f, -angle * Mathf.Rad2Deg + 90f, 0f);
+                }
+                else
+                {
+                    Transform blade = Shape("Whirl blade", PrimitiveType.Cube, pos, new(.82f, .07f, .20f), color, head);
+                    blade.localRotation = Quaternion.Euler(0f, -angle * Mathf.Rad2Deg, 0f);
+                }
+            }
+        }
+        else
+        {
+            Transform ring = MakeCircle(Vector3.zero, color);
+            ring.SetParent(root, false);
+            ring.localScale = new Vector3(radius, 1f, radius);
+            Transform disc = Shape("Zone glow", PrimitiveType.Cylinder, new(0f, .018f, 0f), new(radius * 1.9f, .006f, radius * 1.9f), color * .42f, root);
+            disc.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        activeSoulZones.Add(new SoulZone
+        {
+            Root = root,
+            Head = head,
+            Kind = kind,
+            Position = center,
+            Radius = radius,
+            Duration = duration,
+            TickInterval = kind == SoulZoneKind.Turret ? .52f : kind == SoulZoneKind.Whirlwind ? .32f : .48f,
+            Damage = tickDamage,
+            Tags = tags
+        });
+    }
+
+    private void UpdateSoulZones(float dt)
+    {
+        for (int i = activeSoulZones.Count - 1; i >= 0; i--)
+        {
+            SoulZone zone = activeSoulZones[i];
+            zone.Age += dt;
+            if (zone.Age >= zone.Duration)
+            {
+                Remove(zone.Root);
+                activeSoulZones.RemoveAt(i);
+                continue;
+            }
+
+            if (zone.Kind == SoulZoneKind.Whirlwind && actor)
+            {
+                zone.Position = actor.position;
+                zone.Root.position = actor.position;
+                if (zone.Head) zone.Head.Rotate(0f, 520f * dt, 0f);
+            }
+            else if (zone.Kind == SoulZoneKind.FrostVortex)
+            {
+                foreach (Enemy enemy in enemies)
+                {
+                    Vector3 pull = zone.Position - enemy.Root.position;
+                    pull.y = 0f;
+                    if (pull.sqrMagnitude <= zone.Radius * zone.Radius && pull.sqrMagnitude > .12f)
+                    {
+                        float strength = (enemy.Kind == 2 ? 1.1f : 3.8f) * dt;
+                        enemy.Root.position = MoveAroundProps(enemy.Root.position, pull.normalized * strength, enemy.Size * .68f);
+                        enemy.SlowTime = Mathf.Max(enemy.SlowTime, 1.4f);
+                    }
+                }
+            }
+
+            zone.TickTimer -= dt;
+            if (zone.TickTimer > 0f) continue;
+            zone.TickTimer = zone.TickInterval / (zone.Kind == SoulZoneKind.Turret ? Mathf.Max(.5f, 1f + soulCastHaste) : 1f);
+
+            if (zone.Kind == SoulZoneKind.Turret)
+            {
+                Enemy target = Nearest(zone.Position, zone.Radius);
+                if (target == null) continue;
+                Vector3 dir = target.Root.position - zone.Position;
+                dir.y = 0f;
+                dir = dir.sqrMagnitude > .001f ? dir.normalized : Vector3.forward;
+                if (zone.Head) zone.Head.rotation = Quaternion.LookRotation(dir);
+                string saved = damageSource;
+                damageSource = SkillCatalog[(int)SkillId.AutoTurret].Name;
+                int shotsToFire = 1 + (soulBonusProjectiles > 0 ? 1 : 0);
+                for (int s = 0; s < shotsToFire; s++)
+                {
+                    Vector3 shotDir = Quaternion.Euler(0f, (s - (shotsToFire - 1) * .5f) * 7f, 0f) * dir;
+                    var shotRoot = SpawnStyledShot(ShotStyle.Crystal, zone.Position + shotDir * .4f + Vector3.up * .58f, shotDir, false, Gold);
+                    shots.Add(new Projectile
+                    {
+                        Root = shotRoot, Direction = shotDir, Life = .78f, Hit = zone.Damage,
+                        Explosive = false, Radius = 1.6f, Color = Gold, Source = damageSource, Style = ShotStyle.Crystal
+                    });
+                }
+                damageSource = saved;
+                PlaySfx(crystalShotSound, .22f, .08f);
+                continue;
+            }
+
+            if (FxReady)
+            {
+                if (zone.Kind == SoulZoneKind.ArrowRain)
+                    FxSparkle(zone.Position + Vector3.up * .8f, 5, Sky, zone.Radius * .65f);
+                else if (zone.Kind == SoulZoneKind.MagmaPool)
+                    FxEmbers(zone.Position, 3, Lava, 2.2f);
+                else if (zone.Kind == SoulZoneKind.VenomPool)
+                    FxDust(zone.Position, zone.Radius * .55f, 3, new Color(.45f, .95f, .44f, .75f));
+                else if (zone.Kind == SoulZoneKind.FrostVortex)
+                    FxSparkle(zone.Position + Vector3.up * .35f, 3, FrostBlue, zone.Radius * .6f);
+            }
+
+            string prevSource = damageSource;
+            damageSource = zone.Kind switch
+            {
+                SoulZoneKind.Whirlwind => SkillCatalog[(int)SkillId.WhirlwindBlade].Name,
+                SoulZoneKind.ArcanePool => SkillCatalog[(int)SkillId.ArcaneMeteor].Name,
+                SoulZoneKind.MagmaPool => SkillCatalog[(int)SkillId.MagmaEruption].Name,
+                SoulZoneKind.ArrowRain => SkillCatalog[(int)SkillId.CrystalArrowRain].Name,
+                SoulZoneKind.FrostVortex => SkillCatalog[(int)SkillId.VoidBlizzard].Name,
+                _ => SkillCatalog[(int)SkillId.VenomCloud].Name
+            };
+            float mult = SoulstoneTagMultiplier(zone.Tags);
+            for (int e = enemies.Count - 1; e >= 0; e--)
+            {
+                Enemy victim = enemies[e];
+                if ((victim.Root.position - zone.Position).sqrMagnitude > zone.Radius * zone.Radius) continue;
+                if (zone.Kind == SoulZoneKind.MagmaPool) ApplyBurn(victim, 8f * soulBurnAmp);
+                else if (zone.Kind == SoulZoneKind.FrostVortex) victim.SlowTime = Mathf.Max(victim.SlowTime, 1.8f);
+                else if (zone.Kind is SoulZoneKind.VenomPool or SoulZoneKind.Whirlwind) ApplyBleed(victim, 1);
+                Hurt(victim, zone.Damage * mult);
+            }
+            HitClusters(zone.Position, zone.Radius);
+            damageSource = prevSource;
+        }
+    }
+
+    // ---------- Rarity Soulstone Mastery Cards ----------
+
+    private SoulstoneRarity RollSoulstoneRarity()
+    {
+        float luckBoost = level * .012f + passiveRanks[(int)Passive.Luck] * .03f;
+        float roll = Random.value;
+        if (roll < Mathf.Min(.30f, .07f + luckBoost)) return SoulstoneRarity.Epic;
+        if (roll < Mathf.Min(.68f, .34f + luckBoost * 1.5f)) return SoulstoneRarity.Rare;
+        return SoulstoneRarity.Common;
+    }
+
+    private void AddSoulstoneOffersToPool(List<(Offer Offer, float Weight)> pool)
+    {
+        SoulstoneRarity r1 = RollSoulstoneRarity();
+        SoulstoneRarity r2 = RollSoulstoneRarity();
+        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.Multicast, r1)), .95f));
+        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.BonusProjectile, r2)), .82f));
+        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.AreaSize, RollSoulstoneRarity())), .88f));
+        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.CastHaste, RollSoulstoneRarity())), .90f));
+        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.CritMastery, RollSoulstoneRarity())), .72f));
+        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.DurationBoost, RollSoulstoneRarity())), .62f));
+        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.BurnImbue, RollSoulstoneRarity())), .65f));
+        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.ShockImbue, RollSoulstoneRarity())), .65f));
+        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.BleedImbue, RollSoulstoneRarity())), .65f));
+        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.Fortress, RollSoulstoneRarity())), .58f));
+
+        int projCount = CountMatchingTags(SkillTag.Projectile);
+        int blastCount = CountMatchingTags(SkillTag.Area);
+        int meleeCount = CountMatchingTags(SkillTag.Melee | SkillTag.Physical);
+        int elemCount = CountMatchingTags(SkillTag.Fire | SkillTag.Frost | SkillTag.Shock | SkillTag.Arcane);
+        if (projCount >= 2) pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.ProjectileSynergy, SoulstoneRarity.Rare)), 1.05f));
+        if (blastCount >= 2) pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.BlastSynergy, SoulstoneRarity.Rare)), 1.05f));
+        if (meleeCount >= 2) pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.MeleeSynergy, SoulstoneRarity.Rare)), 1.05f));
+        if (elemCount >= 2) pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.ElementalSynergy, SoulstoneRarity.Rare)), 1.05f));
+    }
+
+    private int CountMatchingTags(SkillTag mask)
+    {
+        int total = 0;
+        foreach (Weapon w in weapons)
+            if ((AttackTags(w.Attack) & mask) != 0) total++;
+        for (int i = 0; i < equippedSkills.Length; i++)
+            if (equippedSkills[i] >= 0 && (SkillTagsFor((SkillId)equippedSkills[i]) & mask) != 0) total++;
+        for (int i = 0; i < runSkillRanks.Length; i++)
+            if (runSkillRanks[i] > 0 && (SkillTagsFor((SkillId)i) & mask) != 0) total++;
+        return total;
+    }
+
+    private void ApplySoulstoneOffer(int packed)
+    {
+        var (mod, rarity) = UnpackSoulstoneOffer(packed);
+        int r = (int)rarity;
+        soulCardsTaken++;
+        switch (mod)
+        {
+            case SoulstoneMod.Multicast:
+                soulMulticastChance += r == 2 ? .26f : r == 1 ? .18f : .12f;
+                break;
+            case SoulstoneMod.BonusProjectile:
+                soulBonusProjectiles += r == 2 ? 2 : 1;
+                break;
+            case SoulstoneMod.AreaSize:
+                soulAreaBonus += r == 2 ? .28f : r == 1 ? .20f : .14f;
+                break;
+            case SoulstoneMod.CastHaste:
+                soulCastHaste += r == 2 ? .25f : r == 1 ? .18f : .12f;
+                break;
+            case SoulstoneMod.CritMastery:
+                soulCritChanceBonus += r == 2 ? .12f : r == 1 ? .09f : .06f;
+                soulCritDamageBonus += r == 2 ? .40f : r == 1 ? .28f : .18f;
+                break;
+            case SoulstoneMod.DurationBoost:
+                soulDurationScale += r == 2 ? .36f : r == 1 ? .25f : .18f;
+                break;
+            case SoulstoneMod.BurnImbue:
+                soulBurnProc += r == 2 ? .36f : r == 1 ? .26f : .18f;
+                soulBurnAmp += r == 2 ? .35f : .20f;
+                break;
+            case SoulstoneMod.ShockImbue:
+                soulShockProc += r == 2 ? .36f : r == 1 ? .26f : .18f;
+                soulElemDamage += r == 2 ? .18f : .10f;
+                break;
+            case SoulstoneMod.BleedImbue:
+                soulBleedProc += r == 2 ? .38f : r == 1 ? .28f : .20f;
+                soulMeleeDamage += r == 2 ? .16f : .10f;
+                break;
+            case SoulstoneMod.Fortress:
+                float hpGain = r == 2 ? 32f : r == 1 ? 22f : 15f;
+                maxHp += hpGain;
+                hp += hpGain;
+                soulArmorReduction = Mathf.Min(.45f, soulArmorReduction + (r == 2 ? .10f : .06f));
+                break;
+            case SoulstoneMod.ProjectileSynergy:
+                soulProjDamage += .20f;
+                soulProjMulticast += .16f;
+                break;
+            case SoulstoneMod.BlastSynergy:
+                soulBlastDamage += .22f;
+                soulAreaBonus += .14f;
+                break;
+            case SoulstoneMod.MeleeSynergy:
+                soulMeleeDamage += .24f;
+                soulRegenBonus += .4f;
+                break;
+            case SoulstoneMod.ElementalSynergy:
+                soulElemDamage += .24f;
+                soulAfflictedAmp += .16f;
+                break;
+        }
+    }
+
+    private (string Tag, string Name, string Detail, Color Color) DescribeSoulstoneOffer(int packed)
+    {
+        var (mod, rarity) = UnpackSoulstoneOffer(packed);
+        int r = (int)rarity;
+        Color col = SoulstoneRarityColor(rarity);
+        string tag = SoulstoneRarityLabel(rarity);
+        return mod switch
+        {
+            SoulstoneMod.Multicast => (tag, "공명 다중 시전", $"무기·액티브 연속 발동 확률 +{(r == 2 ? 26 : r == 1 ? 18 : 12)}%", col),
+            SoulstoneMod.BonusProjectile => (tag, "분광 프리즘", $"투사체·번개·칼날 수량 +{(r == 2 ? 2 : 1)}", col),
+            SoulstoneMod.AreaSize => (tag, "균열 광역 팽창", $"모든 광역·장판 반경 +{(r == 2 ? 28 : r == 1 ? 20 : 14)}%", col),
+            SoulstoneMod.CastHaste => (tag, "가속 공진 코일", $"무기 및 액티브 시전 빈도 +{(r == 2 ? 25 : r == 1 ? 18 : 12)}%", col),
+            SoulstoneMod.CritMastery => (tag, "약점 정밀 조준", $"치명타 확률 +{(r == 2 ? 12 : r == 1 ? 9 : 6)}% · 치명 피해 +{(r == 2 ? 40 : r == 1 ? 28 : 18)}%", col),
+            SoulstoneMod.DurationBoost => (tag, "축전 코어 연장", $"지속형 장판·포탑·상태이상 지속 +{(r == 2 ? 36 : r == 1 ? 25 : 18)}%", col),
+            SoulstoneMod.BurnImbue => (tag, "화염 도트 각인", $"타격 시 화상 확률 +{(r == 2 ? 36 : r == 1 ? 26 : 18)}% · 화상 위력 증가", new Color(1f, .52f, .22f)),
+            SoulstoneMod.ShockImbue => (tag, "뇌전 전류 각인", $"타격 시 감전 확률 +{(r == 2 ? 36 : r == 1 ? 26 : 18)}% · 원소 피해 증가", new Color(.45f, .84f, 1f)),
+            SoulstoneMod.BleedImbue => (tag, "톱날 침식 출혈", $"타격 시 중첩 출혈 +{(r == 2 ? 38 : r == 1 ? 28 : 20)}% · 받는 피해 증폭", new Color(1f, .38f, .46f)),
+            SoulstoneMod.Fortress => (tag, "중장갑 수호핵", $"최대 체력 +{(r == 2 ? 32 : r == 1 ? 22 : 15)} · 피해 감소 +{(r == 2 ? 10 : 6)}%", col),
+            SoulstoneMod.ProjectileSynergy => ("태그 시너지", "[투사체] 일제 사격", "투사체 피해 +20% · 투사체 다중 시전 +16%", col),
+            SoulstoneMod.BlastSynergy => ("태그 시너지", "[광역] 연쇄 폭발", "광역 피해 +22% · 전체 범위 +14%", col),
+            SoulstoneMod.MeleeSynergy => ("태그 시너지", "[근접] 광전사의 피", "근접·물리 피해 +24% · 초당 회복 +0.4", col),
+            _ => ("태그 시너지", "[원소] 원소 과부하", "원소 피해 +24% · 상태이상 대상 추가 피해 +16%", col)
+        };
+    }
+
+    // ---------- 6-Slot Bottom-Center Square Action Bar ----------
+
+    private readonly List<(int SkillIndex, int Rank, float ReadyAt, float Cooldown, bool Equipped)> activeBarCache = new(6);
+
+    private void CollectActiveSkillSlots()
+    {
+        activeBarCache.Clear();
+        for (int i = 0; i < equippedSkills.Length; i++)
+        {
+            int idx = equippedSkills[i];
+            if (idx < 0) continue;
+            activeBarCache.Add((idx, equippedSkillRanks[i], skillReadyAt[i], EquippedSkillCooldown(i), true));
+        }
+        for (int i = 0; i < runSkillRanks.Length && activeBarCache.Count < 6; i++)
+        {
+            if (runSkillRanks[i] == 0) continue;
+            activeBarCache.Add((i, runSkillRanks[i], runSkillReadyAt[i], RunSkillCooldown(i), false));
+        }
+    }
+
+    private void DrawSoulstoneActionBar()
+    {
+        CollectActiveSkillSlots();
+        const int totalSlots = 6;
+        const float slotSize = 54f, gap = 8f;
+        float barWidth = totalSlots * slotSize + (totalSlots - 1) * gap + 20f;
+        float startX = (1280f - barWidth) * .5f;
+        float barY = 636f;
+
+        Card(new Rect(startX, barY, barWidth, 74f), new Color(.06f, .09f, .15f, .94f), 16f);
+
+        for (int s = 0; s < totalSlots; s++)
+        {
+            Rect box = new(startX + 10f + s * (slotSize + gap), barY + 6f, slotSize, slotSize);
+            if (s >= activeBarCache.Count)
+            {
+                RoundFill(box, new Color(1f, 1f, 1f, .06f), 10f);
+                Label(new Rect(box.x + 5f, box.y + 3f, 18f, 16f), $"{s + 1}", 10, new Color(1f, 1f, 1f, .28f), true);
+                Label(new Rect(box.x, box.yMax + 1f, slotSize, 13f), "빈 슬롯", 9, new Color(1f, 1f, 1f, .28f), false, TextAnchor.MiddleCenter);
+                continue;
+            }
+
+            var entry = activeBarCache[s];
+            Color accent = SkillAccentColor(entry.SkillIndex);
+            RoundFill(new Rect(box.x - 1.5f, box.y - 1.5f, box.width + 3f, box.height + 3f), Fade(accent, .85f), 11f);
+            RoundFill(box, new Color(.07f, .11f, .18f, .98f), 10f);
+
+            Rect iconRect = new(box.x + 3f, box.y + 3f, box.width - 6f, box.height - 6f);
+            if (!DrawIcon(SkillIconId(entry.SkillIndex), iconRect, 1f))
+            {
+                Texture2D glyph = GetSkillGlyphIcon(entry.SkillIndex);
+                if (glyph) GUI.DrawTexture(iconRect, glyph, ScaleMode.ScaleToFit, true);
+            }
+
+            float remain = Mathf.Max(0f, entry.ReadyAt - elapsed);
+            if (remain > .02f)
+            {
+                float ratio = Mathf.Clamp01(remain / Mathf.Max(.05f, entry.Cooldown));
+                float curtainH = box.height * ratio;
+                RoundFill(new Rect(box.x, box.yMax - curtainH, box.width, curtainH), new Color(0f, 0f, 0f, .68f), 6f);
+                Label(box, remain >= 10f ? $"{Mathf.CeilToInt(remain)}" : $"{remain:0.0}", 14, Text, true, TextAnchor.MiddleCenter);
+            }
+
+            Label(new Rect(box.x + 4f, box.y + 2f, 16f, 14f), $"{s + 1}", 10, Mint, true);
+            RoundFill(new Rect(box.xMax - 22f, box.yMax - 15f, 20f, 13f), new Color(0f, 0f, 0f, .75f), 4f);
+            Label(new Rect(box.xMax - 22f, box.yMax - 15f, 20f, 13f), $"L{entry.Rank}", 9, Gold, true, TextAnchor.MiddleCenter);
+
+            string shortName = SkillCatalog[entry.SkillIndex].Name;
+            if (shortName.Length > 5) shortName = shortName.Substring(0, 5);
+            Label(new Rect(box.x - 4f, box.yMax + 1f, slotSize + 8f, 13f), shortName, 9, Fade(Text, .88f), false, TextAnchor.MiddleCenter);
+        }
+
+        // Compact live Soulstone stat strip right above the action bar when bonuses are active
+        if (soulMulticastChance > .001f || soulBonusProjectiles > 0 || soulAreaBonus > .001f || soulCastHaste > .001f)
+        {
+            string statLine = $"다중 {Mathf.RoundToInt(soulMulticastChance * 100f)}%  ·  발사체 +{soulBonusProjectiles}  ·  범위 +{Mathf.RoundToInt((AreaScale - 1f) * 100f)}%  ·  빈도 +{Mathf.RoundToInt((SpeedScale - 1f) * 100f)}%";
+            Rect pill = new((1280f - 360f) * .5f, barY - 22f, 360f, 19f);
+            RoundFill(pill, new Color(.05f, .08f, .14f, .82f), 9f);
+            Label(pill, statLine, 10, Mint, true, TextAnchor.MiddleCenter);
+        }
+    }
+
+    // ---------- Proposal 1, 2, 3 & 3-Boss System ----------
+
+    private GameObject SelectBossPrefab(out int bossVariant, out string bossTitle)
+    {
+        if (endlessMode)
+        {
+            bool isFinalOrRift = (!survivalWon && bossesDefeated == SurvivalBossCount - 1) || (bossesDefeated % 3 == 2);
+            if (isFinalOrRift && riftBossModel)
+            {
+                bossVariant = 2;
+                bossTitle = finalBoss != null ? "최종 보스 · 균열 집정관" : "균열 집정관";
+                return riftBossModel;
+            }
+            if (bossesDefeated % 3 == 1 && magmaBossModel)
+            {
+                bossVariant = 1;
+                bossTitle = "용암 거신";
+                return magmaBossModel;
+            }
+        }
+        else
+        {
+            if (chapter == RiftChapter && bossesDefeated >= 1 && riftBossModel)
+            {
+                bossVariant = 2;
+                bossTitle = "심연의 균열 집정관";
+                return riftBossModel;
+            }
+            if ((chapter == 2 || chapter == 3) && magmaBossModel)
+            {
+                bossVariant = 1;
+                bossTitle = "용암 거신";
+                return magmaBossModel;
+            }
+        }
+        bossVariant = 0;
+        bossTitle = "수정 골렘";
+        return enemyModels[2];
+    }
+
+    private Color VariantShardColor(Enemy enemy)
+    {
+        if (enemy.Kind == 2)
+        {
+            return enemy.BossVariant == 2 ? new Color(.78f, .46f, 1f)
+                : enemy.BossVariant == 1 ? new Color(1f, .46f, .18f) : Gold;
+        }
+        string v = enemy.VariantName;
+        if (string.IsNullOrEmpty(v)) return enemy.Kind == 1 ? new Color(.63f, .40f, .94f) : new Color(.92f, .43f, .44f);
+        if (v.Contains("ice")) return new Color(.52f, .90f, 1f);
+        if (v.Contains("amber")) return new Color(1f, .76f, .24f);
+        if (v.Contains("jade") || v.Contains("mushroom")) return new Color(.36f, .92f, .58f);
+        if (v.Contains("wisp-red")) return new Color(1f, .40f, .20f);
+        if (v.Contains("wisp-gold")) return Gold;
+        return enemy.Kind == 1 ? new Color(.63f, .40f, .94f) : new Color(.92f, .43f, .44f);
+    }
+
+    private void AttachRiftIslandOrbits(Transform islandRoot)
+    {
+        riftOrbitShards.Clear();
+        if (!islandRoot || !experienceCrystalMesh) return;
+        for (int i = 0; i < 4; i++)
+        {
+            var shard = new GameObject($"Rift orbit shard {i}").transform;
+            shard.SetParent(islandRoot, false);
+            shard.gameObject.AddComponent<MeshFilter>().sharedMesh = experienceCrystalMesh;
+            var mr = shard.gameObject.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = Paint(i % 2 == 0 ? Sky : GravityViolet);
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            shard.localScale = new Vector3(.18f, .34f, .18f);
+            riftOrbitShards.Add(shard);
+        }
+    }
+
+    private void AnimateProposalLandmarks(float dt)
+    {
+        if (relayIsland && riftOrbitShards.Count > 0)
+        {
+            for (int i = 0; i < riftOrbitShards.Count; i++)
+            {
+                Transform shard = riftOrbitShards[i];
+                if (!shard) continue;
+                float a = elapsed * 1.9f + i * Mathf.PI * .5f;
+                shard.localPosition = new Vector3(Mathf.Cos(a) * .95f, .55f + Mathf.Sin(a * 2f) * .12f, Mathf.Sin(a) * .95f);
+                shard.localRotation = Quaternion.Euler(18f, -a * Mathf.Rad2Deg, 14f);
+            }
+            if (FxReady && Random.value < dt * 8f)
+                FxSparkle(relayIsland.position + Vector3.up * .4f, 1, GravityViolet, .7f);
+        }
+        if (supplyFox)
+        {
+            if (!foxLanternLight)
+            {
+                var lightObj = new GameObject("Fox lantern glow");
+                lightObj.transform.SetParent(supplyFox, false);
+                lightObj.transform.localPosition = new Vector3(0f, .62f, .28f);
+                foxLanternLight = lightObj.AddComponent<Light>();
+                foxLanternLight.type = LightType.Point;
+                foxLanternLight.color = new Color(1f, .78f, .36f);
+                foxLanternLight.range = 4.2f;
+                foxLanternLight.intensity = 1.65f;
+                foxLanternLight.shadows = LightShadows.None;
+            }
+            if (FxReady && Random.value < dt * 6f)
+                FxSparkle(supplyFox.position + Vector3.up * .35f, 1, Gold, .3f);
+        }
+    }
+
+    // ---------- Comprehensive Integration Smoke Test ----------
+
+    private void TestSoulstoneAndTripoAssets()
+    {
+        if (!rammerModel || !sentinelModel || !turretModel || !mineChargeModel || !whirlwindBladeModel ||
+            !relayTowerModel || !rescueLiftModel || !pumpStationModel || !surveyBeaconModel ||
+            !breakableClusterModel || !floodgateValveModel || !magmaBossModel || !riftBossModel)
+            throw new Exception("One or more of the 13 new Tripo 3D GLB models were not wired into the scene");
+
+        // Verify exclusive skills & 3D summons (AutoTurret + WhirlwindBlade)
+        Select(6); // 공방 공병 (AutoTurret)
+        Begin();
+        SpawnEnemy(0, actor.position + Vector3.forward * 4f);
+        Enemy dummy = enemies[^1];
+        dummy.Health = dummy.MaxHealth = 5000f;
+        if (!TryCastSkill(SkillId.AutoTurret) || !activeSoulZones.Exists(z => z.Kind == SoulZoneKind.Turret))
+            throw new Exception("AutoTurret exclusive skill did not deploy its 3D turret");
+        UpdateSoulZones(.6f);
+        if (shots.Count == 0) throw new Exception("AutoTurret did not fire at nearby enemies");
+
+        if (!TryCastSkill(SkillId.WhirlwindBlade) || !activeSoulZones.Exists(z => z.Kind == SoulZoneKind.Whirlwind))
+            throw new Exception("WhirlwindBlade exclusive skill did not spawn orbiting 3D blades");
+
+        // Verify Soulstone Rarity Mastery Cards (BonusProjectiles + Multicast + Bleed DoT)
+        ApplySoulstoneOffer(PackSoulstoneOffer(SoulstoneMod.BonusProjectile, SoulstoneRarity.Epic));
+        ApplySoulstoneOffer(PackSoulstoneOffer(SoulstoneMod.Multicast, SoulstoneRarity.Epic));
+        if (soulBonusProjectiles < 2 || soulMulticastChance < .25f)
+            throw new Exception("Soulstone rarity mastery cards did not stack bonus projectiles and multicast");
+
+        soulMulticastChance = 1.2f; // Guarantee at least 1 echo
+        shots.Clear();
+        Select(0);
+        Begin();
+        soulMulticastChance = 1.2f;
+        soulBonusProjectiles = 2;
+        SpawnEnemy(0, actor.position + Vector3.right * 3f);
+        enemies[^1].Health = enemies[^1].MaxHealth = 5000f;
+        weaponTimer = 0f;
+        UpdateWeapons(.01f);
+        if (shots.Count < 3 || pendingEchoes.Count == 0)
+            throw new Exception("Bonus projectiles or guaranteed multicast echo queue failed");
+        elapsed += .15f;
+        UpdatePendingEchoes();
+        if (pendingEchoes.Count != 0)
+            throw new Exception("Queued multicast echo did not fire after delay");
+
+        ApplyBleed(enemies[^1], 3);
+        float beforeBleed = enemies[^1].Health;
+        UpdateBleedStatuses(.6f);
+        if (enemies[^1].Health >= beforeBleed)
+            throw new Exception("Bleed erosion DoT did not tick damage");
+
+        // Verify Magma & Rift Boss variants spawn cleanly
+        SelectChapter(2);
+        Begin();
+        rescueStep = RescueStep.Guardian;
+        SpawnEnemy(2, actor.position + Vector3.forward * 8f);
+        Enemy magmaBoss = enemies.Find(e => e.Kind == 2);
+        if (magmaBoss == null || magmaBoss.BossVariant != 1)
+            throw new Exception("Magma Colossus boss variant did not spawn on Map 3");
+
+        SelectChapter(RiftChapter);
+        Begin();
+        rescueStep = RescueStep.Guardian;
+        bossesDefeated = 1;
+        SpawnEnemy(2, actor.position + Vector3.forward * 8f);
+        Enemy riftBoss = enemies.Find(e => e.Kind == 2);
+        if (riftBoss == null || riftBoss.BossVariant != 2)
+            throw new Exception("Rift Archon boss variant did not spawn as Map 5 second guardian");
+
+        ClearSoulZones();
+    }
+}

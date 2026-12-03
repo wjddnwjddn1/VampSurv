@@ -112,18 +112,18 @@ public sealed partial class CrystalSurvivor
         levelPillarAge = .6f;
     }
 
-    private void EmitKillShards(Vector3 origin, int kind, bool elite)
+    private void EmitKillShards(Vector3 origin, int kind, bool elite, Color? customColor = null)
     {
         if (!killShards) return;
         bool boss = kind == 2;
         int count = boss ? 40 : elite ? 20 : Random.Range(10, 15);
-        Color enemyColor = kind == 1 ? new(.63f, .40f, .94f) : new(.92f, .43f, .44f);
+        Color enemyColor = customColor ?? (kind == 1 ? new(.63f, .40f, .94f) : new(.92f, .43f, .44f));
         for (int i = 0; i < count; i++)
         {
             float angle = Random.Range(0f, 360f);
             float tilt = Random.Range(0f, boss ? 30f : 13f);
             Vector3 direction = Quaternion.Euler(0f, angle, 0f) * (Quaternion.Euler(tilt, 0f, 0f) * Vector3.up);
-            Color color = boss ? Gold : Color.Lerp(enemyColor, elite ? Gold : Color.white, Random.value * .30f);
+            Color color = boss ? (customColor ?? Gold) : Color.Lerp(enemyColor, elite ? Gold : Color.white, Random.value * .30f);
             killShards.Emit(new ParticleSystem.EmitParams
             {
                 position = origin + Vector3.up * .22f,

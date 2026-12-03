@@ -108,6 +108,7 @@ public sealed partial class CrystalSurvivor
     private void PlayJingle(AudioClip clip, float volume = .6f)
     {
         if (!audioEnabled || !clip || !audioSource) return;
+        audioSource.pitch = 1f;
         audioSource.PlayOneShot(clip, volume);
     }
 

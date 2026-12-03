@@ -26,7 +26,7 @@ public sealed partial class CrystalSurvivor
             Enemy enemy = enemies[i];
             if (!enemy.Treasure) continue;
             enemy.TreasureLeft -= dt;
-            if (FxReady && Random.value < dt * 16f) FxSparkle(enemy.Root.position + Vector3.up * .6f, 1, Gold, .4f);
+            if (FxReady && Random.value < dt * 28f) FxSparkle(enemy.Root.position + Vector3.up * .6f, 1, Gold, .48f);
             if (enemy.TreasureLeft > 0f) continue;
             Vector3 at = enemy.Root.position;
             if (FxReady)
@@ -44,7 +44,11 @@ public sealed partial class CrystalSurvivor
     {
         StressMark("treasure");
         spawningTreasure = true;
+        GameObject savedOverride = enemyPrefabOverride;
+        GameObject goldWisp = FindModel(wispVariants, "wisp-gold");
+        if (goldWisp) enemyPrefabOverride = goldWisp;
         SpawnEnemy(1, position);
+        enemyPrefabOverride = savedOverride;
         spawningTreasure = false;
         Enemy treasure = enemies[^1];
         treasure.Treasure = true;
@@ -76,13 +80,17 @@ public sealed partial class CrystalSurvivor
     private void DropTreasure(Vector3 origin)
     {
         DropSpecial(PickupKind.Chest, origin);
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < 6; i++)
         {
-            Vector2 scatter = Random.insideUnitCircle * .6f;
+            Vector2 scatter = Random.insideUnitCircle * .75f;
             DropExperience(origin + new Vector3(scatter.x, 0f, scatter.y), 3);
         }
         PlayJingle(chestJingle, .5f);
-        if (FxReady) FxCoins(origin + Vector3.up * .5f, 14);
+        if (FxReady)
+        {
+            FxCoins(origin + Vector3.up * .5f, 22);
+            FxSparkle(origin + Vector3.up * .55f, 16, Gold, 1.1f);
+        }
     }
 
     private void TestTreasure()

@@ -39,9 +39,10 @@ public sealed partial class CrystalSurvivor
         enemy.Speed *= .82f;
         enemy.Health *= .85f;
         enemy.MaxHealth = enemy.Health;
-        enemy.ShooterOrb = Shape("Shooter Orb", PrimitiveType.Sphere, Vector3.up * 1.15f, Vector3.one * .2f, Coral, enemy.Root);
+        Color orbColor = enemy.VariantName == "wisp-red" ? new Color(1f, .38f, .14f) : Coral;
+        enemy.ShooterOrb = Shape("Shooter Orb", PrimitiveType.Sphere, Vector3.up * 1.15f, Vector3.one * .2f, orbColor, enemy.Root);
         enemy.ShooterOrb.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        SetShotGlow(enemy.ShooterOrb, Coral);
+        SetShotGlow(enemy.ShooterOrb, orbColor);
     }
 
     // Steering for shooters: back off when too close, circle at range, close in when far.
@@ -75,14 +76,16 @@ public sealed partial class CrystalSurvivor
     private void FireEnemyShot(Enemy enemy, Vector3 direction)
     {
         if (enemyShots.Count >= MaxEnemyShots) return;
+        Color shotTint = enemy.VariantName == "wisp-red" || enemy.BossVariant == 1 ? new Color(1f, .38f, .14f)
+            : enemy.BossVariant == 2 ? GravityViolet : Coral;
         Vector3 origin = enemy.Root.position + direction * (enemy.Size + .1f) + Vector3.up * .55f;
-        Transform root = PooledShape("shot", "Enemy Shot", PrimitiveType.Sphere, origin, new Vector3(.27f, .27f, .48f), Coral);
+        Transform root = PooledShape("shot", "Enemy Shot", PrimitiveType.Sphere, origin, new Vector3(.27f, .27f, .48f), shotTint);
         root.rotation = Quaternion.LookRotation(direction);
-        SetupShotTrail(root, Coral, false);
-        SetShotGlow(root, Coral);
+        SetupShotTrail(root, shotTint, false);
+        SetShotGlow(root, shotTint);
         enemyShots.Add(new EnemyShot { Root = root, Direction = direction, Life = EnemyShotLife });
         PlaySfx(enemyShotSound, .22f, .12f);
-        if (enemy.Kind != 2) FxFlash(origin, Coral, .62f, .07f);
+        if (enemy.Kind != 2) FxFlash(origin, shotTint, .62f, .07f);
     }
 
     private void MoveEnemyShots(float dt)

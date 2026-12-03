@@ -19,6 +19,7 @@
   - `Stage`, `Hazards`: 맵별 기믹(웅덩이, 광차, 수정 가시, 낙석)
   - `Meta`: 영구 강화와 수정 조각
   - `Sounds`, `Music`: 합성 효과음과 배경음악
+  - `Icons`, `Soulstone`: SDF 벡터 아이콘 생성기, 6슬롯 스킬 액션바, 13인 클래스 아키타입·전용 액티브 해금, 소울스톤 등급형 무제한 패시브·태그 시너지, 신규 Tripo 3D 보스·소환물·설비 연동
   - `Stress`, `Balance`: `--crystal-stress-test`, `--crystal-balance-test`
 - UI 아이콘은 `Tools/make_icons.py`로 생성합니다. 고친 뒤 다시 실행하세요.
 - 수정한 뒤에는 빌드하고 `--crystal-smoke-test`를 실행해 `CRYSTAL_SMOKE_PASS`를 확인합니다.

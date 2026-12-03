@@ -51,6 +51,20 @@ public static class BuildCrystalSurvivor
         config.FindProperty("supplyFoxModel").objectReferenceValue = Model("low_poly_fox");
         config.FindProperty("supplyCartModel").objectReferenceValue = Model("offroad_car");
         config.FindProperty("riftIslandModel").objectReferenceValue = Model("floating_island");
+        config.FindProperty("rammerModel").objectReferenceValue = Model("rammer");
+        config.FindProperty("sentinelModel").objectReferenceValue = Model("sentinel");
+        config.FindProperty("turretModel").objectReferenceValue = Model("turret");
+        config.FindProperty("mineChargeModel").objectReferenceValue = Model("mine-charge");
+        config.FindProperty("whirlwindBladeModel").objectReferenceValue = Model("whirlwind-blade");
+        config.FindProperty("relayTowerModel").objectReferenceValue = Model("relay-tower");
+        config.FindProperty("rescueLiftModel").objectReferenceValue = Model("rescue-lift");
+        config.FindProperty("pumpStationModel").objectReferenceValue = Model("landmark-pump-station");
+        config.FindProperty("surveyBeaconModel").objectReferenceValue = Model("landmark-survey-beacon");
+        config.FindProperty("breakableClusterModel").objectReferenceValue = Model("breakable-cluster");
+        config.FindProperty("floodgateValveModel").objectReferenceValue = Model("floodgate-valve");
+        config.FindProperty("magmaBossModel").objectReferenceValue = Model("boss-magma-colossus");
+        config.FindProperty("riftBossModel").objectReferenceValue = Model("boss-rift-archon");
+        SetWindowsIcon(config);
         SetIndexedSceneryModels(config);
         config.ApplyModifiedPropertiesWithoutUndo();
         EditorSceneManager.SaveScene(scene, ScenePath);
@@ -63,6 +77,31 @@ public static class BuildCrystalSurvivor
         PlayerSettings.resizableWindow = true;
         PlayerSettings.colorSpace = ColorSpace.Linear;
         AssetDatabase.SaveAssets();
+    }
+
+    private static void SetWindowsIcon(SerializedObject config)
+    {
+        const string iconPath = "Assets/Branding/CrystalSurvivorIcon.png";
+        var importer = AssetImporter.GetAtPath(iconPath) as TextureImporter;
+        if (importer != null)
+        {
+            bool dirty = false;
+            if (importer.textureType != TextureImporterType.Default) { importer.textureType = TextureImporterType.Default; dirty = true; }
+            if (!importer.alphaIsTransparency) { importer.alphaIsTransparency = true; dirty = true; }
+            if (importer.mipmapEnabled) { importer.mipmapEnabled = false; dirty = true; }
+            if (importer.textureCompression != TextureImporterCompression.Uncompressed) { importer.textureCompression = TextureImporterCompression.Uncompressed; dirty = true; }
+            if (dirty) importer.SaveAndReimport();
+        }
+        var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(iconPath);
+        if (icon == null) return;
+        config.FindProperty("menuLogo").objectReferenceValue = icon;
+        var group = BuildTargetGroup.Standalone;
+        int[] sizes = PlayerSettings.GetIconSizesForTargetGroup(group);
+        if (sizes != null && sizes.Length > 0)
+        {
+            var icons = Enumerable.Repeat(icon, sizes.Length).ToArray();
+            PlayerSettings.SetIconsForTargetGroup(group, icons);
+        }
     }
 
     private static GameObject Model(string name)

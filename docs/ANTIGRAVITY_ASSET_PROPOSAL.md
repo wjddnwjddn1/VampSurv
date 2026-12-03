@@ -66,3 +66,37 @@ Unity 빌드·임포트에서 제외하되 필요 시 복원할 수 있도록 �
 ### 제안 5. 씬/빌드 유지보수 팁 (주의사항)
 - Tripo MCP에서 새로 `.glb`를 받을 경우 `EXT_meshopt_compression` 확장이 포함될 수 있습니다. 현재 `Packages/manifest.json`에 meshopt 디코더가 없으므로, `npx @gltf-transform/cli dequantize`로 표준 GLB 변환 + 텍스처 1024px 압축 후 `Assets/Models/`에 넣어야 GLTFast 6.14.1에서 오류 없이 임포트됩니다.
 - 새 Tripo 리깅 캐릭터를 추가할 때는 `Tools/carbon/flatten_root_motion.py`로 루트모션을 제거하고, `CrystalSurvivor.Carbon.cs`의 `UsesMeshBounds()`에 모델 이름을 등록하세요.
+
+---
+
+## 3. 통합 및 제안 반영 완료 내역 (Soulstone 6슬롯 + 신규 Tripo 3D 17종)
+
+`claude/project-thread-y5m8c4` (`276461c` + `882c04d`) 베이스 위에 로컬 소울스톤 전투 개편 및 위 제안 1~4와 신규 보스·설비 3D 에셋 17종을 일괄 통합했습니다.
+
+### A. 제안 1~4 반영 결과
+- **제안 1 (속성별 잡몹 개성)**: `mite-ice` / `mite-amber` / `mite-jade` / `wisp-red` / `wisp-gold` 모델 이름 기반 전용 처치 파편 색상(`VariantShardColor`), `wisp-red` 화염 탄환·발광, `wisp-gold` 전용 모델 스폰 및 황금 반짝이·보석 분수 강화 적용.
+- **제안 2 (보스 `slash` 타이밍 및 분노 아우라 + 3종 보스 체제)**: 골렘 `slash` 모션 클라이맥스 동기화, 보스 분노(`Enraged`) 시 지속 화염 불씨 방출, 캠페인·무한 모드 구간별 3종 보스(`수정 골렘`, `용암 거신`, `균열 집정관`) 분기 적용.
+- **제안 3 (5맵 부유섬 공전 파편 & 1맵 여우 등불 광원)**: 5맵 `floating_island` 주위 4개 수정 파편 공전 및 상승 스파클, 1맵 안내 여우(`low_poly_fox`) 따뜻한 포인트 라이트(`Point Light`) 및 발걸음 반짝이 추가.
+- **제안 4 (비워둔 프롭 슬롯 4종 복원)**: `scene-16-warning-sign.glb`, `scene-26-glowing-geode.glb`, `scene-27-water-wheel.glb`, `scene-30-tunnel-gate.glb` 제작 후 `ThemeProps` 슬롯(`15, 25, 26, 29`)에 복원 완료.
+
+### B. 추가 연동된 Tripo Smart Mesh 3D 에셋 17종 (`GLB`, Meshopt 디코딩 및 512px 최적화)
+| 파일 (`Assets/Models/`) | 역할 | Tripo `model_id` | 포맷 |
+|---|---|---|---|
+| `rammer.glb` | 철갑 돌진충 | `01a2393b-c776-7484-b103-a40eb41985bb` | `GLB` |
+| `sentinel.glb` | 수정 감시기 | `01a2393b-c62d-7a0a-90e4-86273dca3a36` | `GLB` |
+| `turret.glb` | 자동 포탑 (소환물) | `01a2393b-d36d-7dbe-b49d-ff36c9df9344` | `GLB` |
+| `mine-charge.glb` | 공방 지뢰 | `01a2393d-f57f-7d2a-877d-31715b6ef50b` | `GLB` |
+| `whirlwind-blade.glb` | 회전 분쇄 칼날 | `01a2393d-a74f-741f-8acf-961f300c867a` | `GLB` |
+| `relay-tower.glb` | 중계기·발전기 타워 | `01a2393d-f039-7ebe-9171-3be94a783020` | `GLB` |
+| `rescue-lift.glb` | 구조 승강기·봉쇄 플랫폼 | `01a2393e-15ac-78a6-965b-a5257cad69a0` | `GLB` |
+| `landmark-pump-station.glb` | 랜드마크 펌프 스테이션 | `01a23943-9b6a-7820-bb49-4b316e62d346` | `GLB` |
+| `landmark-survey-beacon.glb` | 랜드마크 측량 비콘 | `01a23943-ae69-70a4-a035-29cd36efdbd6` | `GLB` |
+| `boss-rift-archon.glb` | 심연의 균열 집정관 (보스) | `01a23982-52c6-742a-b057-412b9eba07e7` | `GLB` |
+| `boss-magma-colossus.glb` | 용암 거신 (보스) | `01a23984-220b-743b-a857-95efd961944d` | `GLB` |
+| `breakable-cluster.glb` | 파괴 가능 황금 수정 군집 | `01a23982-6f0d-7a70-93f9-15aaf0af5c30` | `GLB` |
+| `floodgate-valve.glb` | 6맵 저수 터널 수문 밸브 | `01a23982-833a-7485-95f5-a38282e1c2ab` | `GLB` |
+| `scene-16-warning-sign.glb` | 광산 위험 경고 표지판 | `01a23982-6c1e-7b1e-b172-37f3385a6d31` | `GLB` |
+| `scene-26-glowing-geode.glb` | 발광 자수정 정동석 | `01a23983-7062-73f8-b061-69285b255fa0` | `GLB` |
+| `scene-27-water-wheel.glb` | 지하 배수 수차 | `01a23983-9641-7343-8863-74fb3d241f54` | `GLB` |
+| `scene-30-tunnel-gate.glb` | 갱도 아치 게이트 | `01a23984-0408-711f-853f-200881c8f912` | `GLB` |
+

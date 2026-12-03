@@ -251,13 +251,17 @@ public sealed partial class CrystalSurvivor
         sfxSource.PlayOneShot(killSound, .7f);
     }
 
+    private static readonly float[] PentatonicRatios =
+        { 1f, 1.122f, 1.260f, 1.498f, 1.682f, 2f, 2.245f, 2.520f };
+
     private void PlayCollectSound()
     {
-        collectCombo = Time.unscaledTime - lastCollectSound < .45f ? Mathf.Min(collectCombo + 1, 14) : 0;
+        if (Time.unscaledTime - lastCollectSound < .025f) return;
+        collectCombo = Time.unscaledTime - lastCollectSound < .45f ? Mathf.Min(collectCombo + 1, PentatonicRatios.Length - 1) : 0;
         lastCollectSound = Time.unscaledTime;
         if (!audioEnabled) return;
-        audioSource.pitch = 1f + collectCombo * .045f;
-        audioSource.PlayOneShot(collectSound);
+        sfxSource.pitch = PentatonicRatios[collectCombo];
+        sfxSource.PlayOneShot(collectSound, .62f);
     }
 
     private void TestFeedbackAndPixelFx()
