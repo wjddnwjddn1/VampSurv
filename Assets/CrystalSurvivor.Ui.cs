@@ -12,6 +12,8 @@ public sealed partial class CrystalSurvivor
     private static readonly Color Coral = new(1f, .45f, .47f);
     private static readonly Color Sky = new(.45f, .78f, 1f);
     private float guiScale = 1f, guiOffsetX, guiOffsetY;
+    private Rect guiSafeBounds = new(0f, 0f, 1280f, 720f);
+    private Rect guiScreenBounds = new(0f, 0f, 1280f, 720f);
     private float upgradeShownAt;
     private Vector2 lastUpgradeMousePos;
     private static readonly string[] PassiveShortNames = { "힘", "톱니", "장화", "랜턴", "갑주", "이끼", "렌즈", "행운" };
@@ -75,6 +77,17 @@ public sealed partial class CrystalSurvivor
         return new Vector2((screen.x - guiOffsetX) / guiScale, (Screen.height - screen.y - guiOffsetY) / guiScale);
     }
 
+    private static void GetGuiLayout(out float scale, out Vector2 offset, out Rect safeBounds)
+    {
+        Rect safe = Screen.safeArea;
+        if (safe.width < 100f || safe.height < 100f)
+            safe = new Rect(0f, 0f, Screen.width, Screen.height);
+        scale = Mathf.Min(safe.width / 1280f, safe.height / 720f);
+        Vector2 padding = new((safe.width - 1280f * scale) * .5f, (safe.height - 720f * scale) * .5f);
+        offset = new Vector2(safe.x, Screen.height - safe.yMax) + padding;
+        safeBounds = new Rect(-padding / scale, safe.size / scale);
+    }
+
     private void DrawDifficultyPicker()
     {
         Label(new(62, 514, 100, 36), "난이도  D", 15, Muted, true);
@@ -94,75 +107,90 @@ public sealed partial class CrystalSurvivor
 
     private void DrawCasualHud()
     {
+        float left = guiSafeBounds.xMin, top = guiSafeBounds.yMin;
+        float right = guiSafeBounds.xMax, bottom = guiSafeBounds.yMax;
+        bool mobileTouch = Application.isMobilePlatform && ShowTouchOverlay;
+        float topRight = mobileTouch ? TouchPauseRect(guiSafeBounds).xMin - 8f : right - 20f;
+
         // Experience bar across the top with a level badge.
         float ratio = Mathf.Clamp01(experience / (float)nextExperience);
-        RoundFill(new Rect(64, 14, 1196, 16), new Color(0f, 0f, 0f, .45f), 8);
-        RoundFill(new Rect(66, 16, 1192 * ratio, 12), Color.Lerp(Mint, Sky, ratio), 6);
-        Card(new Rect(16, 8, 64, 30), Gold, 15);
-        Label(new Rect(16, 8, 64, 30), $"Lv.{level}", 16, Ink, true, TextAnchor.MiddleCenter);
+        float experienceWidth = topRight - left - 64f;
+        RoundFill(new Rect(left + 64, top + 14, experienceWidth, 16), new Color(0f, 0f, 0f, .45f), 8);
+        RoundFill(new Rect(left + 66, top + 16, (experienceWidth - 4f) * ratio, 12), Color.Lerp(Mint, Sky, ratio), 6);
+        Rect badge = new(left + 16, top + 8, 64, 30);
+        Card(badge, Gold, 15);
+        Label(badge, $"Lv.{level}", 16, Ink, true, TextAnchor.MiddleCenter);
         if (elapsed < experienceDisplayUntil)
         {
-            Rect gain = new(Mathf.Clamp(66 + 1192 * ratio - 40, 96, 1150), 12, 80, 20);
+            Rect gain = new(Mathf.Clamp(left + 26 + (experienceWidth - 4f) * ratio, left + 96, left + experienceWidth - 46), top + 12, 80, 20);
             Label(new Rect(gain.x + 1, gain.y + 1, gain.width, gain.height), $"+{recentExperience}", 13, new Color(0f, 0f, 0f, .6f), true, TextAnchor.MiddleCenter);
             Label(gain, $"+{recentExperience}", 13, Text, true, TextAnchor.MiddleCenter);
         }
 
         // Timer and mode under the bar.
         int seconds = Mathf.FloorToInt(elapsed);
-        Card(new Rect(560, 40, 160, 56), PanelColor, 24);
-        Label(new Rect(560, 41, 160, 34), $"{seconds / 60:00}:{seconds % 60:00}", 28, Text, true, TextAnchor.MiddleCenter);
-        Label(new Rect(560, 72, 160, 18), endlessMode ? SurvivalLabel() : CurrentChapter.Map, 12, Fade(Text, .75f), true, TextAnchor.MiddleCenter);
-        Card(new Rect(732, 51, 104, 28), PanelColor, 14);
-        Label(new Rect(732, 51, 104, 28), DifficultyName, 13, Mint, true, TextAnchor.MiddleCenter);
+        Card(new Rect(560, top + 40, 160, 56), PanelColor, 24);
+        Label(new Rect(560, top + 41, 160, 34), $"{seconds / 60:00}:{seconds % 60:00}", 28, Text, true, TextAnchor.MiddleCenter);
+        Label(new Rect(560, top + 72, 160, 18), endlessMode ? SurvivalLabel() : CurrentChapter.Map, 12, Fade(Text, .75f), true, TextAnchor.MiddleCenter);
+        Rect difficulty = new(732, top + 51, 104, 28);
+        Card(difficulty, PanelColor, 14);
+        Label(difficulty, DifficultyName, 13, Mint, true, TextAnchor.MiddleCenter);
 
         // Character card with health & class archetype.
-        Card(new Rect(16, 48, 266, 56), PanelColor, 16);
-        RoundFill(new Rect(24, 56, 38, 38), Accent, 12);
-        if (!DrawIcon($"portrait_{selection}", new Rect(25, 57, 36, 36), 1f))
+        Card(new Rect(left + 16, top + 48, 266, 56), PanelColor, 16);
+        Rect portrait = new(left + 24, top + 56, 38, 38);
+        RoundFill(portrait, Accent, 12);
+        if (!DrawIcon($"portrait_{selection}", new Rect(left + 25, top + 57, 36, 36), 1f))
         {
             Texture2D heroGlyph = GetHeroGlyphIcon(selection);
-            if (heroGlyph) GUI.DrawTexture(new Rect(25, 57, 36, 36), heroGlyph, ScaleMode.ScaleToFit, true);
-            else Label(new Rect(24, 56, 38, 38), Roster[selection].Name.Substring(0, 1), 17, Ink, true, TextAnchor.MiddleCenter);
+            if (heroGlyph) GUI.DrawTexture(new Rect(left + 25, top + 57, 36, 36), heroGlyph, ScaleMode.ScaleToFit, true);
+            else Label(portrait, Roster[selection].Name.Substring(0, 1), 17, Ink, true, TextAnchor.MiddleCenter);
         }
-        Label(new Rect(68, 51, 206, 20), $"{Roster[selection].Name} · {CurrentClassSpec.Archetype}", 13, Text, true);
+        Label(new Rect(left + 68, top + 51, 206, 20), $"{Roster[selection].Name} · {CurrentClassSpec.Archetype}", 13, Text, true);
         float shieldRatio = elapsed < shieldUntil && shieldCharge > 0f ? Mathf.Clamp01(shieldCharge / 24f) : 0f;
-        RoundFill(new Rect(68, 76, 198, 13), new Color(0f, 0f, 0f, .45f), 6);
-        RoundFill(new Rect(68, 76, 198 * Mathf.Clamp01(hp / maxHp), 13), Coral, 6);
-        if (shieldRatio > 0f) RoundFill(new Rect(68, 76, 198 * shieldRatio, 4), Mint, 2);
-        Label(new Rect(68, 74, 198, 16), $"{Mathf.CeilToInt(hp)} / {Mathf.CeilToInt(maxHp)}", 10, Text, true, TextAnchor.MiddleCenter);
+        RoundFill(new Rect(left + 68, top + 76, 198, 13), new Color(0f, 0f, 0f, .45f), 6);
+        RoundFill(new Rect(left + 68, top + 76, 198 * Mathf.Clamp01(hp / maxHp), 13), Coral, 6);
+        if (shieldRatio > 0f) RoundFill(new Rect(left + 68, top + 76, 198 * shieldRatio, 4), Mint, 2);
+        Label(new Rect(left + 68, top + 74, 198, 16), $"{Mathf.CeilToInt(hp)} / {Mathf.CeilToInt(maxHp)}", 10, Text, true, TextAnchor.MiddleCenter);
 
         // Kill counter and pause hint.
-        Card(new Rect(1120, 42, 140, 34), PanelColor, 17);
-        Label(new Rect(1120, 42, 140, 34), $"처치  {kills}", 15, Text, true, TextAnchor.MiddleCenter);
+        Rect killCounter = new(topRight - 140, top + 42, 140, 34);
+        Card(killCounter, PanelColor, 17);
+        Label(killCounter, $"처치  {kills}", 15, Text, true, TextAnchor.MiddleCenter);
         DrawCombo();
         DrawEliteBars();
         DrawOffscreenMarkers();
-        Card(new Rect(1084, 686, 180, 26), PanelColor, 13);
-        Label(new Rect(1084, 686, 180, 26), "ESC 일시정지  ·  M 소리", 12, Fade(Text, .85f), false, TextAnchor.MiddleCenter);
+        if (!mobileTouch)
+        {
+            Rect pauseHint = new(right - 196, bottom - 34, 180, 26);
+            Card(pauseHint, PanelColor, 13);
+            Label(pauseHint, "ESC 일시정지  ·  M 소리", 12, Fade(Text, .85f), false, TextAnchor.MiddleCenter);
+        }
 
         DrawOverheadHealth();
         DrawSkillHud();
         DrawArsenalHud();
-        DrawDashChip();
+        if (!mobileTouch) DrawDashChip();
 
         if (endlessMode)
         {
             string progress = deepGearUnlocked ? "훈장 · 감시자 · 심층 역전 해금" : $"심층 보상  ·  골렘 {bossesDefeated}/{DeepBossGoal}";
-            Card(new Rect(16, 650, 300, 40), PanelColor, 20);
-            Label(new Rect(30, 650, 280, 40), progress, 15, Mint, true);
+            float y = bottom - (mobileTouch ? 296f : 70f);
+            Card(new Rect(left + 16, y, 300, 40), PanelColor, 20);
+            Label(new Rect(left + 30, y, 280, 40), progress, 15, Mint, true);
         }
 
         Enemy boss = enemies.Find(e => e.Kind == 2);
         if (boss == null) return;
-        Card(new Rect(390, 100, 500, 48), PanelColor, 22);
+        Card(new Rect(390, top + 100, 500, 48), PanelColor, 22);
         string baseBossTitle = string.IsNullOrEmpty(boss.BossTitle) ? "수정 골렘" : boss.BossTitle;
         string bossName = boss == finalBoss && !baseBossTitle.StartsWith("최종") ? $"최종 보스 · {baseBossTitle}" : baseBossTitle;
         if (boss.Enraged) bossName += "  ·  분노";
-        Label(new Rect(390, 103, 500, 22), bossName, 14, boss.Enraged ? Coral : Text, true, TextAnchor.MiddleCenter);
-        RoundFill(new Rect(410, 128, 460, 10), new Color(0f, 0f, 0f, .5f), 5);
+        Label(new Rect(390, top + 103, 500, 22), bossName, 14, boss.Enraged ? Coral : Text, true, TextAnchor.MiddleCenter);
+        RoundFill(new Rect(410, top + 128, 460, 10), new Color(0f, 0f, 0f, .5f), 5);
         float pulse = boss.Enraged ? .75f + Mathf.Sin(Time.unscaledTime * 8f) * .25f : 1f;
-        RoundFill(new Rect(410, 128, 460 * Mathf.Clamp01(boss.Health / boss.MaxHealth), 10), Fade(Warning, pulse), 5);
-        if (BossVolleys && !boss.Enraged) Fill(new Rect(639, 126, 2, 14), new Color(1f, 1f, 1f, .55f));
+        RoundFill(new Rect(410, top + 128, 460 * Mathf.Clamp01(boss.Health / boss.MaxHealth), 10), Fade(Warning, pulse), 5);
+        if (BossVolleys && !boss.Enraged) Fill(new Rect(639, top + 126, 2, 14), new Color(1f, 1f, 1f, .55f));
     }
 
     private void DrawOverheadHealth()
@@ -189,9 +217,10 @@ public sealed partial class CrystalSurvivor
 
     private void DrawArsenalHud()
     {
+        float left = guiSafeBounds.xMin, top = guiSafeBounds.yMin;
         for (int i = 0; i < WeaponLimit; i++)
         {
-            Rect slot = new(16 + i * 52, 112, 46, 46);
+            Rect slot = new(left + 16 + i * 52, top + 112, 46, 46);
             if (i < weapons.Count)
             {
                 Weapon weapon = weapons[i];
@@ -205,18 +234,18 @@ public sealed partial class CrystalSurvivor
         for (int i = 0; i < passiveRanks.Length; i++)
         {
             if (passiveRanks[i] == 0) continue;
-            Rect slot = new(16 + column++ * 52, 164, 46, 40);
+            Rect slot = new(left + 16 + column++ * 52, top + 164, 46, 40);
             DrawSlot(slot, PassiveShortNames[i], Sky, passiveRanks[i], MaxPassiveLevel, false, PassiveIconId(i));
         }
         for (; column < PassiveLimit; column++)
-            RoundFill(new Rect(16 + column * 52, 164, 46, 40), new Color(1f, 1f, 1f, .05f), 11);
+            RoundFill(new Rect(left + 16 + column * 52, top + 164, 46, 40), new Color(1f, 1f, 1f, .05f), 11);
 
         if (toastText != null && Time.unscaledTime < toastUntil)
         {
             float alpha = Mathf.Clamp01((toastUntil - Time.unscaledTime) / .4f);
             float pop = Mathf.Clamp01((Time.unscaledTime - (toastUntil - 2.2f)) / .18f);
             float toastWidth = Mathf.Clamp(96f + toastText.Length * 15f, 360f, 640f);
-            Rect pill = new((1280f - toastWidth) * .5f, (BannerVisible ? 240 : 158) - (1f - pop) * 14f, toastWidth, 42);
+            Rect pill = new((1280f - toastWidth) * .5f, top + (BannerVisible ? 240 : 158) - (1f - pop) * 14f, toastWidth, 42);
             Card(pill, Fade(Gold, alpha), 21);
             Label(pill, toastText, 17, Fade(Ink, alpha), true, TextAnchor.MiddleCenter);
         }
@@ -239,7 +268,7 @@ public sealed partial class CrystalSurvivor
     private void DrawCasualUpgrades()
     {
         float t = Time.unscaledTime - upgradeShownAt;
-        Fill(new Rect(0, 0, 1280, 720), new Color(.03f, .04f, .08f, .88f));
+        Fill(guiScreenBounds, new Color(.03f, .04f, .08f, .88f));
 
         float bounce = 1f + .18f * Mathf.Exp(-t * 5f) * Mathf.Sin(t * 16f);
         Matrix4x4 saved = GUI.matrix;
@@ -421,17 +450,17 @@ public sealed partial class CrystalSurvivor
     }
 
     // Red edges instead of tinting the whole screen when the player is hurt.
-    private static void DrawHurtVignette(float strength)
+    private void DrawHurtVignette(float strength)
     {
         if (strength <= 0f) return;
         for (int band = 0; band < 4; band++)
         {
             float inset = band * 14f;
             Color color = new(1f, .2f, .2f, strength * (.32f - band * .07f));
-            Fill(new Rect(0, inset, 1280, 14), color);
-            Fill(new Rect(0, 706 - inset, 1280, 14), color);
-            Fill(new Rect(inset, 0, 14, 720), color);
-            Fill(new Rect(1266 - inset, 0, 14, 720), color);
+            Fill(new Rect(guiScreenBounds.xMin, guiScreenBounds.yMin + inset, guiScreenBounds.width, 14), color);
+            Fill(new Rect(guiScreenBounds.xMin, guiScreenBounds.yMax - 14 - inset, guiScreenBounds.width, 14), color);
+            Fill(new Rect(guiScreenBounds.xMin + inset, guiScreenBounds.yMin, 14, guiScreenBounds.height), color);
+            Fill(new Rect(guiScreenBounds.xMax - 14 - inset, guiScreenBounds.yMin, 14, guiScreenBounds.height), color);
         }
     }
 

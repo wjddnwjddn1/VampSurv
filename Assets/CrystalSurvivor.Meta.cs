@@ -136,7 +136,7 @@ public sealed partial class CrystalSurvivor
 
     private void DrawMetaShop()
     {
-        Fill(new(0, 0, 1280, 720), new(.018f, .027f, .049f, .86f));
+        Fill(guiScreenBounds, new(.018f, .027f, .049f, .86f));
         RoundFill(new(213, 60, 854, 604), new(.06f, .104f, .15f), 22f);
         Label(new(248, 82, 500, 52), "영구 강화", 38, Text, true);
         Label(new(250, 136, 600, 29), "탐험마다 모은 수정 조각으로 능력을 영구히 올립니다.", 18, Muted);

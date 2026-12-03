@@ -1905,15 +1905,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     {
         if (modelShowcase) return;
         if (balanceTesting && Event.current.type is not (EventType.Layout or EventType.Repaint)) return;
-        Rect safe = Screen.safeArea;
-        if (safe.width < 100f || safe.height < 100f) safe = new Rect(0f, 0f, Screen.width, Screen.height);
-        float scale = Mathf.Min(safe.width / 1280f, safe.height / 720f);
-        float offsetX = safe.x + (safe.width - 1280f * scale) * .5f;
-        float offsetY = (Screen.height - safe.yMax) + (safe.height - 720f * scale) * .5f;
-        GUI.matrix = Matrix4x4.TRS(new Vector3(offsetX, offsetY, 0), Quaternion.identity, Vector3.one * scale);
+        GetGuiLayout(out float scale, out Vector2 offset, out guiSafeBounds);
+        GUI.matrix = Matrix4x4.TRS(new Vector3(offset.x, offset.y, 0), Quaternion.identity, Vector3.one * scale);
         guiScale = scale;
-        guiOffsetX = offsetX;
-        guiOffsetY = offsetY;
+        guiOffsetX = offset.x;
+        guiOffsetY = offset.y;
+        guiScreenBounds = new Rect(-offset / scale, new Vector2(Screen.width, Screen.height) / scale);
         if (phase == Phase.Menu) { DrawMenu(); return; }
         if (phase == Phase.Loadout) { DrawLoadout(); return; }
         if (phase == Phase.Meta) { DrawMetaShop(); return; }
@@ -1924,9 +1921,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         float lowHealth = phase == Phase.Playing && hp > 0f && hp < maxHp * .3f
             ? (1f - hp / (maxHp * .3f)) * (.35f + .25f * Mathf.Sin(Time.unscaledTime * 7f)) : 0f;
         DrawHurtVignette(Mathf.Max(hitFlash / .32f, lowHealth));
-        DrawDamageNumbers(scale, offsetX, offsetY);
+        DrawDamageNumbers(scale, offset.x, offset.y);
         DrawCasualHud();
-        if (!endlessMode) DrawRescueObjective(scale, offsetX, offsetY);
+        if (!endlessMode) DrawRescueObjective();
         if (phase == Phase.Playing)
         {
             DrawBanner();
@@ -1963,8 +1960,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void DrawMenu()
     {
-        Fill(new(0,0,690,720), new(.032f,.049f,.076f,.96f));
-        Fill(new(690,0,1,720), new(.31f,.47f,.50f,.55f));
+        Fill(new(guiScreenBounds.xMin, guiScreenBounds.yMin, 690 - guiScreenBounds.xMin, guiScreenBounds.height), new(.032f,.049f,.076f,.96f));
+        Fill(new(690, guiScreenBounds.yMin, 1, guiScreenBounds.height), new(.31f,.47f,.50f,.55f));
         if (menuLogo) GUI.DrawTexture(new Rect(58, 34, 88, 88), menuLogo, ScaleMode.ScaleToFit, true);
         float titleX = menuLogo ? 158f : 62f;
         Label(new(titleX, 32, 500, 30), "CRYSTAL SURVIVOR  ·  SOULSTONE EDITION", 18, Mint, true);
@@ -2038,7 +2035,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void DrawLoadout()
     {
-        Fill(new(0, 0, 1280, 720), new(.018f,.027f,.049f,.86f));
+        Fill(guiScreenBounds, new(.018f,.027f,.049f,.86f));
         Fill(new(213, 70, 854, 580), new(.06f,.104f,.15f));
         Label(new(248, 96, 784, 52), "탐사 장비", 38, Text, true);
         Label(new(250, 154, 784, 29), "출발할 때 장비 한 개를 가져갈 수 있습니다.", 18, Muted);
@@ -2067,7 +2064,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void DrawBriefing()
     {
-        Fill(new(0, 0, 1280, 720), new(.018f,.027f,.049f,.84f));
+        Fill(guiScreenBounds, new(.018f,.027f,.049f,.84f));
         Fill(new(260, 168, 760, 379), new(.06f,.104f,.15f));
         Label(new(302, 192, 520, 34), $"{chapter + 1}맵  {CurrentChapter.Map}   ·   관제 무전", 19, Mint, true);
         Label(new(832, 192, 146, 34), DifficultyName, 15, Mint, true, TextAnchor.MiddleRight);
@@ -2079,7 +2076,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (Button(new(570, 454, 160, 56), "돌아가기", new(.19f,.24f,.33f), Text)) phase = Phase.Menu;
     }
 
-    private void DrawRescueObjective(float scale, float offsetX, float offsetY)
+    private void DrawRescueObjective()
     {
         string preparation = chapter switch
         {
@@ -2121,34 +2118,34 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             RescueStep.Lift when chapter == 4 => "관제소  |  최종 봉쇄 장치로 가서 균열을 닫으세요.",
             _ => "관제소  |  장치까지 가서 수정 심장을 봉쇄하세요."
         };
-        Fill(new(26, 598, 380, 96), new(.029f,.045f,.073f,.93f));
-        Fill(new(26, 598, 4, 96), Mint);
-        Label(new(44, 604, 340, 23), $"{CurrentChapter.Map}   ·   단계 {(int)rescueStep + 1}/3", 14, Mint, true);
-        Label(new(44, 627, 340, 32), goal, 22, Text, true);
-        Label(new(44, 660, 340, 24), radio, 14, Muted);
+        float left = guiSafeBounds.xMin;
+        float y = guiSafeBounds.yMax - (Application.isMobilePlatform && ShowTouchOverlay ? 390f : 122f);
+        Fill(new(left + 26, y, 380, 96), new(.029f,.045f,.073f,.93f));
+        Fill(new(left + 26, y, 4, 96), Mint);
+        Label(new(left + 44, y + 6, 340, 23), $"{CurrentChapter.Map}   ·   단계 {(int)rescueStep + 1}/3", 14, Mint, true);
+        Label(new(left + 44, y + 29, 340, 32), goal, 22, Text, true);
+        Label(new(left + 44, y + 62, 340, 24), radio, 14, Muted);
 
         Transform target = rescueStep == RescueStep.Lift ? rescueLift : relay;
         if (!target) return;
-        Vector3 screen = view.WorldToScreenPoint(target.position + Vector3.up * 1.6f);
-        float rawX = (screen.x - offsetX) / scale;
-        float rawY = (Screen.height - screen.y - offsetY) / scale;
-        float x = Mathf.Clamp(rawX, 88, 1190);
-        float y = Mathf.Clamp(rawY, 124, 575);
-        Rect marker = new(x - 81, y - 13, 162, 27);
+        Vector2 point = WorldToGui(target.position + Vector3.up * 1.6f, out _);
+        float markerX = Mathf.Clamp(point.x, left + 88, guiSafeBounds.xMax - 90);
+        float markerY = Mathf.Clamp(point.y, guiSafeBounds.yMin + 124, guiSafeBounds.yMax - 145);
+        Rect marker = new(markerX - 81, markerY - 13, 162, 27);
         Fill(marker, Ink);
         string markerTitle = chapter switch
         {
             0 => "비상 발전기", RiftChapter => $"균열 {relaysRestored + 1}",
             FloodgateChapter => $"수문 {relaysRestored + 1}", _ => $"중계기 {relaysRestored + 1}"
         };
-        string arrow = rawX < x ? "◀ " : rawX > x ? "▶ " : rawY < y ? "▲ " : rawY > y ? "▼ " : "";
+        string arrow = point.x < markerX ? "◀ " : point.x > markerX ? "▶ " : point.y < markerY ? "▲ " : point.y > markerY ? "▼ " : "";
         int meters = Mathf.CeilToInt(Vector3.Distance(actor.position, target.position));
         Label(marker, $"{arrow}{(relay ? markerTitle : destination)}   {meters}m", 14, relay ? Gold : Mint, true, TextAnchor.MiddleCenter);
     }
 
     private void DrawRescueEnding()
     {
-        Fill(new(0, 0, 1280, 720), new(.018f,.027f,.049f,.84f));
+        Fill(guiScreenBounds, new(.018f,.027f,.049f,.84f));
         Fill(new(292, 174, 696, 371), new(.06f,.104f,.15f));
         bool final = chapter == Chapters.Length - 1;
         Label(new(332, 202, 460, 32), $"{chapter + 1}맵  {CurrentChapter.Map}   ·   작전 종료", 19, Mint, true);
@@ -2190,7 +2187,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void Panel(string title, string body)
     {
-        Fill(new(0,0,1280,720), new(.018f,.027f,.049f,.79f));
+        Fill(guiScreenBounds, new(.018f,.027f,.049f,.79f));
         Card(new(414,225,452,227), PanelColor, 24);
         Label(new(426,242,428,66), title, 42, Text, true, TextAnchor.MiddleCenter);
         Label(new(426,304,428,38), body, 18, Muted, false, TextAnchor.MiddleCenter);

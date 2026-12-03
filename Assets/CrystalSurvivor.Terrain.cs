@@ -222,15 +222,15 @@ public sealed partial class CrystalSurvivor
         return position;
     }
 
-    private Vector3 FindObjectiveSpace(Vector3 origin)
+    private Vector3 FindObjectiveSpace(Vector3 origin, float clearance = 2.25f, float step = 2.5f)
     {
-        if (PropOverlap(origin, 2.25f) == 0f) return origin;
-        for (int ring = 1; ring <= 3; ring++)
+        if (PropOverlap(origin, clearance) == 0f) return origin;
+        for (float distance = step; distance <= 7.5f; distance += step)
         for (int i = 0; i < 8; i++)
         {
             float angle = i * Mathf.PI / 4f;
-            Vector3 point = origin + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (2.5f * ring);
-            if (PropOverlap(point, 2.25f) == 0f) return point;
+            Vector3 point = origin + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
+            if (PropOverlap(point, clearance) == 0f) return point;
         }
         return origin;
     }

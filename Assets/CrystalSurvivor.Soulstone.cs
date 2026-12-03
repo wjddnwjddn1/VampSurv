@@ -930,7 +930,7 @@ public sealed partial class CrystalSurvivor
         const float slotSize = 54f, gap = 8f;
         float barWidth = totalSlots * slotSize + (totalSlots - 1) * gap + 24f;
         float startX = (1280f - barWidth) * .5f;
-        float barY = 632f;
+        float barY = guiSafeBounds.yMax - 88f;
 
         Card(new Rect(startX, barY, barWidth, 78f), new Color(.06f, .09f, .15f, .94f), 16f);
 

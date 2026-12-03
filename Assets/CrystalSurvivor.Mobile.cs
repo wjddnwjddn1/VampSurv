@@ -6,13 +6,15 @@ public sealed partial class CrystalSurvivor
 {
     private const float JoyRadius = 68f;
     private const float JoyDeadzone = 8f;
-    private static readonly Vector2 JoyIdleCenter = new(146f, 562f);
-    private static readonly Rect TouchDashRect = new(1122f, 514f, 118f, 118f);
-    private static readonly Rect TouchPauseRect = new(1210f, 18f, 54f, 44f);
+    private static Rect TouchDashRect(Rect safe) => new(safe.xMax - 158f, safe.yMax - 206f, 118f, 118f);
+    private static Rect TouchPauseRect(Rect safe) => Application.isMobilePlatform
+        ? new(safe.xMax - 112f, safe.yMin + 8f, 96f, 96f)
+        : new(safe.xMax - 70f, safe.yMin + 18f, 54f, 44f);
 
     private int joyFingerId = -1;
-    private Vector2 joyOrigin = JoyIdleCenter;
-    private Vector2 joyKnob = JoyIdleCenter;
+    private Vector2 joyOrigin;
+    private Vector2 joyKnob;
+    private Vector2 joyTouchStart;
     private Vector3 touchMoveVector;
     private bool touchDashQueued;
     private bool touchControlsActive;
@@ -36,14 +38,6 @@ public sealed partial class CrystalSurvivor
         Screen.orientation = ScreenOrientation.AutoRotation;
     }
 
-    private Vector2 ScreenToGui(Vector2 screenPos)
-    {
-        float scale = Mathf.Max(.001f, guiScale);
-        float guiX = (screenPos.x - guiOffsetX) / scale;
-        float guiY = ((Screen.height - screenPos.y) - guiOffsetY) / scale;
-        return new Vector2(guiX, guiY);
-    }
-
     private static Vector3 ComputeJoystickVector(Vector2 origin, Vector2 current)
     {
         Vector2 delta = current - origin;
@@ -58,8 +52,6 @@ public sealed partial class CrystalSurvivor
     private void ResetTouchControls()
     {
         joyFingerId = -1;
-        joyOrigin = JoyIdleCenter;
-        joyKnob = JoyIdleCenter;
         touchMoveVector = Vector3.zero;
         touchDashQueued = false;
     }
@@ -80,44 +72,46 @@ public sealed partial class CrystalSurvivor
 
         if (Input.touchCount == 0)
         {
-            if (joyFingerId != -1)
-            {
-                joyFingerId = -1;
-                joyOrigin = JoyIdleCenter;
-                joyKnob = JoyIdleCenter;
-                touchMoveVector = Vector3.zero;
-            }
+            if (joyFingerId != -1) ResetTouchControls();
             return;
         }
 
         touchControlsActive = true;
         gamepadActive = false;
         bool joyStillAlive = false;
+        GetGuiLayout(out float scale, out Vector2 offset, out Rect safe);
+        Rect pause = TouchPauseRect(safe);
+        Rect dash = TouchDashRect(safe);
+        bool mobile = Application.isMobilePlatform;
+        float joyTouchTop = mobile ? safe.yMax - 300f : safe.yMin + 110f;
+        float joyOriginTop = safe.yMax - (mobile ? 195f : 460f);
 
         for (int i = 0; i < Input.touchCount; i++)
         {
             Touch touch = Input.GetTouch(i);
-            Vector2 guiPos = ScreenToGui(touch.position);
+            Vector2 guiPos = (new Vector2(touch.position.x, Screen.height - touch.position.y) - offset) / scale;
 
             if (touch.phase == TouchPhase.Began)
             {
-                if (TouchPauseRect.Contains(guiPos))
+                if (!safe.Contains(guiPos)) continue;
+                if (pause.Contains(guiPos))
                 {
                     phase = Phase.Paused;
                     ResetTouchControls();
                     return;
                 }
-                if (TouchDashRect.Contains(guiPos))
+                if (dash.Contains(guiPos))
                 {
                     touchDashQueued = true;
                     continue;
                 }
-                if (joyFingerId == -1 && guiPos.x < 780f && guiPos.y > 110f)
+                if (joyFingerId == -1 && guiPos.x < safe.xMin + 780f && guiPos.y > joyTouchTop)
                 {
                     joyFingerId = touch.fingerId;
                     joyOrigin = new Vector2(
-                        Mathf.Clamp(guiPos.x, 90f, 520f),
-                        Mathf.Clamp(guiPos.y, 260f, 620f));
+                        Mathf.Clamp(guiPos.x, safe.xMin + (mobile ? 96f : 90f), safe.xMin + 520f),
+                        Mathf.Clamp(guiPos.y, joyOriginTop, safe.yMax - 100f));
+                    joyTouchStart = mobile ? guiPos : joyOrigin;
                     joyKnob = joyOrigin;
                     touchMoveVector = Vector3.zero;
                     joyStillAlive = true;
@@ -128,15 +122,13 @@ public sealed partial class CrystalSurvivor
                 if (touch.phase is TouchPhase.Ended or TouchPhase.Canceled)
                 {
                     joyFingerId = -1;
-                    joyOrigin = JoyIdleCenter;
-                    joyKnob = JoyIdleCenter;
                     touchMoveVector = Vector3.zero;
                 }
                 else
                 {
-                    Vector2 delta = Vector2.ClampMagnitude(guiPos - joyOrigin, JoyRadius);
+                    Vector2 delta = Vector2.ClampMagnitude(guiPos - joyTouchStart, JoyRadius);
                     joyKnob = joyOrigin + delta;
-                    touchMoveVector = ComputeJoystickVector(joyOrigin, guiPos);
+                    touchMoveVector = ComputeJoystickVector(joyTouchStart, guiPos);
                     joyStillAlive = true;
                 }
             }
@@ -145,8 +137,6 @@ public sealed partial class CrystalSurvivor
         if (joyFingerId != -1 && !joyStillAlive)
         {
             joyFingerId = -1;
-            joyOrigin = JoyIdleCenter;
-            joyKnob = JoyIdleCenter;
             touchMoveVector = Vector3.zero;
         }
     }
@@ -234,7 +224,7 @@ public sealed partial class CrystalSurvivor
         // Top-right pause button (always handy on touch & clickable on desktop)
         if (ShowTouchOverlay)
         {
-            if (Button(TouchPauseRect, "II", new Color(.08f, .12f, .20f, .86f), Text))
+            if (Button(TouchPauseRect(guiSafeBounds), "II", new Color(.08f, .12f, .20f, .86f), Text))
             {
                 phase = Phase.Paused;
                 ResetTouchControls();
@@ -243,8 +233,9 @@ public sealed partial class CrystalSurvivor
 
             // Virtual joystick (floating when pressed, subtle hint when idle)
             bool dragging = joyFingerId != -1;
-            Vector2 center = dragging ? joyOrigin : JoyIdleCenter;
-            Vector2 knob = dragging ? joyKnob : JoyIdleCenter;
+            Vector2 idleCenter = new(guiSafeBounds.xMin + 146f, guiSafeBounds.yMax - 158f);
+            Vector2 center = dragging ? joyOrigin : idleCenter;
+            Vector2 knob = dragging ? joyKnob : idleCenter;
             float alpha = dragging ? .82f : .34f;
             float baseDia = JoyRadius * 2f;
             RoundFill(new Rect(center.x - JoyRadius, center.y - JoyRadius, baseDia, baseDia),
@@ -261,12 +252,13 @@ public sealed partial class CrystalSurvivor
             // Bottom-right circular Dash button
             float remain = Mathf.Max(0f, dashReadyAt - elapsed);
             bool ready = remain <= .02f;
-            float r = TouchDashRect.width * .5f;
-            RoundFill(new Rect(TouchDashRect.x - 3f, TouchDashRect.y - 3f, TouchDashRect.width + 6f, TouchDashRect.height + 6f),
+            Rect dash = TouchDashRect(guiSafeBounds);
+            float r = dash.width * .5f;
+            RoundFill(new Rect(dash.x - 3f, dash.y - 3f, dash.width + 6f, dash.height + 6f),
                 ready ? Fade(Mint, .78f) : new Color(1f, 1f, 1f, .18f), r + 3f);
-            RoundFill(TouchDashRect, ready ? new Color(.09f, .20f, .27f, .88f) : new Color(.06f, .09f, .15f, .78f), r);
+            RoundFill(dash, ready ? new Color(.09f, .20f, .27f, .88f) : new Color(.06f, .09f, .15f, .78f), r);
             string dashText = ready ? "대시" : $"{remain:0.0}";
-            Label(TouchDashRect, dashText, ready ? 22 : 24, ready ? Mint : Muted, true, TextAnchor.MiddleCenter);
+            Label(dash, dashText, ready ? 22 : 24, ready ? Mint : Muted, true, TextAnchor.MiddleCenter);
         }
     }
 

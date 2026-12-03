@@ -443,6 +443,8 @@ public sealed partial class CrystalSurvivor
 
     private void DropSpecial(PickupKind kind, Vector3 origin)
     {
+        if (kind == PickupKind.Chest)
+            origin = FindObjectiveSpace(origin, .45f, .75f);
         var root = new GameObject(kind + " drop").transform;
         root.position = origin + Vector3.up * .21f;
         Transform visual;
@@ -649,8 +651,28 @@ public sealed partial class CrystalSurvivor
 
         int progressBefore = ProgressScore();
         toastText = null;
-        DropSpecial(PickupKind.Chest, actor.position);
-        MovePickups(.01f);
+        Vector3 start = actor.position;
+        Vector3 blockedDrop = start + Vector3.right * 5f;
+        Transform chunk = terrain[ChunkAt(blockedDrop)];
+        if (!propObstacles.TryGetValue(chunk, out var obstacles))
+            propObstacles.Add(chunk, obstacles = new List<Bounds>());
+        // The closest the player can stand to this drop is outside magnet range.
+        obstacles.Add(new Bounds(blockedDrop, new Vector3(6f, 2f, 6f)));
+        try
+        {
+            DropLoot(new Enemy { Elite = true }, blockedDrop - Vector3.right * .6f);
+            Pickup chest = pickups.Find(p => p.Kind == PickupKind.Chest);
+            if (chest == null || PropOverlap(chest.Root.position, .33f) > 0f)
+                throw new Exception("Elite chest dropped inside a solid prop");
+            Vector3 landing = chest.Root.position;
+            actor.position = new Vector3(landing.x, start.y, landing.z);
+            MovePickups(.01f);
+        }
+        finally
+        {
+            actor.position = start;
+            obstacles.RemoveAt(obstacles.Count - 1);
+        }
         if (pickups.Exists(p => p.Kind == PickupKind.Chest)) throw new Exception("Chest was not opened");
         if (phase == Phase.Upgrade)
         {

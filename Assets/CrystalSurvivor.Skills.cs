@@ -369,7 +369,7 @@ public sealed partial class CrystalSurvivor
 
     private void DrawSkillLoadout()
     {
-        Fill(new(0, 0, 1280, 720), new(.018f, .027f, .049f, .90f));
+        Fill(guiScreenBounds, new(.018f, .027f, .049f, .90f));
         Card(new(76, 36, 1128, 648), new(.06f, .104f, .15f), 20f);
         Label(new(108, 52, 540, 44), "스킬 도감 · 출격 장착", 34, Text, true);
         int equippedCount = (equippedSkills[0] >= 0 ? 1 : 0) + (equippedSkills[1] >= 0 ? 1 : 0);

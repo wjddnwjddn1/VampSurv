@@ -58,7 +58,8 @@ public sealed partial class CrystalSurvivor
         {
             if (!enemy.Elite) continue;
             Vector2 point = WorldToGui(enemy.Root.position + Vector3.up * (enemy.Size * 2.4f + .6f), out bool visible);
-            if (!visible || point.x < 0f || point.x > 1280f || point.y < 110f || point.y > 720f) continue;
+            if (!visible || point.x < guiSafeBounds.xMin || point.x > guiSafeBounds.xMax ||
+                point.y < guiSafeBounds.yMin + 110f || point.y > guiSafeBounds.yMax) continue;
             float ratio = Mathf.Clamp01(enemy.Health / Mathf.Max(1f, enemy.MaxHealth));
             Rect bar = new(point.x - 32f, point.y, 64f, 7f);
             RoundFill(new Rect(bar.x - 2f, bar.y - 2f, bar.width + 4f, bar.height + 4f), new Color(0f, 0f, 0f, .55f), 5f);
