@@ -29,5 +29,7 @@ public sealed partial class CrystalSurvivor
         materials.Clear();
         toonMaterials.Clear();
         lowPolyMeshes.Clear();
+        glyphIconCache.Clear();
+        roundStyles.Clear();
     }
 }

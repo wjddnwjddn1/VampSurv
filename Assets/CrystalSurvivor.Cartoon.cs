@@ -228,10 +228,10 @@ public sealed partial class CrystalSurvivor
             Remove(ring.Root);
             return true;
         });
-        int count = 2 + (level >= 2 ? 1 : 0) + (level >= 4 ? 1 : 0) + (evolved ? 2 : 0);
+        int count = 2 + (level >= 2 ? 1 : 0) + (level >= 4 ? 1 : 0) + (evolved ? 2 : 0) + soulBonusProjectiles;
         // Strong opening ring that grows monotonically with each level and with AreaScale.
         // Restore the evolved ring's original 1.3x radius multiplier (lost when reach stopped being used here).
-        float life = evolved ? WeaponInterval(Attack.Orbit) + .4f : 4.2f + .2f * (level - 1);
+        float life = (evolved ? WeaponInterval(Attack.Orbit) + .4f : 4.2f + .2f * (level - 1)) * soulDurationScale;
         float radius = (3.2f + .1f * (level - 1)) * (evolved ? 1.3f : 1f) * AreaScale;
         float damage = 27f * power;
         StartOrbit(count, radius, damage, life, 210f, color, true);
@@ -241,9 +241,10 @@ public sealed partial class CrystalSurvivor
     private OrbitRing StartOrbit(int count, float radius, float damage, float life, float speed, Color color, bool weapon)
     {
         var root = new GameObject(weapon ? "Orbit crystals" : "Spinning pickaxes").transform;
+        float scaledLife = weapon ? life : life * soulDurationScale;
         var ring = new OrbitRing
         {
-            Root = root, Items = new Transform[count], Until = elapsed + life, Radius = radius, Damage = damage,
+            Root = root, Items = new Transform[count], Until = elapsed + scaledLife, Radius = radius, Damage = damage,
             Speed = speed, Color = color, Weapon = weapon, Angle = Random.Range(0f, 360f)
         };
         for (int i = 0; i < count; i++)
@@ -310,7 +311,9 @@ public sealed partial class CrystalSurvivor
             }
             PoseOrbit(ring, dt);
             string source = damageSource;
+            SkillTag prevTags = currentDamageTags;
             damageSource = ring.Weapon ? (WeaponOwned(Attack.Orbit, out Weapon w) && w.Evolved ? Evolutions[(int)Attack.Orbit].Name : WeaponName(Attack.Orbit)) : SkillCatalog[(int)SkillId.SpinningPicks].Name;
+            currentDamageTags = ring.Weapon ? AttackTags(Attack.Orbit) : SkillTagsFor(SkillId.SpinningPicks);
             foreach (Transform item in ring.Items)
             {
                 Vector3 position = item.position;
@@ -330,6 +333,7 @@ public sealed partial class CrystalSurvivor
                 }
             }
             damageSource = source;
+            currentDamageTags = prevTags;
         }
     }
 
@@ -364,7 +368,7 @@ public sealed partial class CrystalSurvivor
         Transform root = quad.transform;
         root.SetPositionAndRotation(new Vector3(position.x, .04f, position.z), Quaternion.Euler(90f, Random.Range(0f, 360f), 0f));
         root.localScale = Vector3.one * .1f;
-        lavaPatches.Add(new LavaPatch { Root = root, Life = 2.6f });
+        lavaPatches.Add(new LavaPatch { Root = root, Life = 2.6f * soulDurationScale });
         if (FxReady) FxEmbers(position, 4, Lava, 1.6f, .5f);
     }
 
@@ -376,7 +380,9 @@ public sealed partial class CrystalSurvivor
             DropLava(actor.position);
         }
         string source = damageSource;
+        SkillTag prevTags = currentDamageTags;
         damageSource = SkillCatalog[(int)SkillId.LavaTrail].Name;
+        currentDamageTags = SkillTagsFor(SkillId.LavaTrail);
         for (int p = lavaPatches.Count - 1; p >= 0; p--)
         {
             LavaPatch patch = lavaPatches[p];
@@ -406,6 +412,7 @@ public sealed partial class CrystalSurvivor
             if (FxReady && Random.value < .5f) FxEmbers(center, 2, Lava, 1.2f, .4f);
         }
         damageSource = source;
+        currentDamageTags = prevTags;
     }
 
     // ---------- Gravity crystal ----------
@@ -467,29 +474,32 @@ public sealed partial class CrystalSurvivor
 
     private readonly List<Enemy> stormTargets = new();
 
-    private int CastCrystalStorm(Vector3 origin, int strikes)
+    private int CastCrystalStorm(Vector3 origin, int strikes, float damage = 30f, string sourceName = null, SkillTag tags = SkillTag.Beam | SkillTag.Area | SkillTag.Shock)
     {
         stormTargets.Clear();
         foreach (Enemy enemy in enemies)
             if ((enemy.Root.position - origin).sqrMagnitude < 11f * 11f) stormTargets.Add(enemy);
         if (stormTargets.Count == 0) return 0;
+        string resolvedSource = sourceName ?? SkillCatalog[(int)SkillId.CrystalStorm].Name;
         for (int i = 0; i < strikes; i++)
         {
             Enemy pick = stormTargets[Random.Range(0, stormTargets.Count)];
             Vector3 spot = pick.Root.position + new Vector3(Random.Range(-.4f, .4f), 0f, Random.Range(-.4f, .4f));
-            if (i == 0) StormStrike(spot);
-            else FxLater(i * .13f, () => StormStrike(spot));
+            if (i == 0) StormStrike(spot, damage, resolvedSource, tags);
+            else FxLater(i * .13f, () => StormStrike(spot, damage, resolvedSource, tags));
         }
         return strikes;
     }
 
-    private void StormStrike(Vector3 spot)
+    private void StormStrike(Vector3 spot, float damage = 30f, string sourceName = null, SkillTag tags = SkillTag.Beam | SkillTag.Area | SkillTag.Shock)
     {
         if (phase != Phase.Playing) return;
         string source = damageSource;
-        damageSource = SkillCatalog[(int)SkillId.CrystalStorm].Name;
+        SkillTag prevTags = currentDamageTags;
+        damageSource = sourceName ?? SkillCatalog[(int)SkillId.CrystalStorm].Name;
+        currentDamageTags = tags;
         FxLightning(spot + new Vector3(Random.Range(-1.2f, 1.2f), 9f, -2.5f), spot, StormBlue, .26f);
-        AreaHit(spot, 1.45f, 30f, StormBlue, showRing: false);
+        AreaHit(spot, 1.45f, damage, StormBlue, showRing: false);
         float shockRadius = 1.45f * AreaScale;
         for (int i = 0; i < enemies.Count; i++)
             if ((enemies[i].Root.position - spot).sqrMagnitude < shockRadius * shockRadius) ApplyShock(enemies[i], .5f);
@@ -501,6 +511,7 @@ public sealed partial class CrystalSurvivor
         }
         PlaySfx(zapSound, .4f, .05f);
         damageSource = source;
+        currentDamageTags = prevTags;
     }
 
     // ---------- Per-frame update and reset ----------

@@ -16,6 +16,8 @@ public sealed partial class CrystalSurvivor
     }
 
     private readonly Dictionary<int, Texture2D> glyphIconCache = new();
+    private static readonly Vector2[] BuckshotPoints =
+        { new(-.30f, .28f), new(0f, .42f), new(.30f, .28f), new(-.16f, -.05f), new(.16f, -.05f), new(0f, -.36f) };
 
     private Texture2D GetHeroGlyphIcon(int heroIdx)
     {
@@ -35,6 +37,8 @@ public sealed partial class CrystalSurvivor
             9 => IconGlyph.Turret,
             10 => IconGlyph.WhipLash,
             11 => IconGlyph.OrbitSpheres,
+            12 => IconGlyph.HexShield,
+            13 => IconGlyph.FireBomb,
             _ => IconGlyph.HexShield
         };
         Color c = Roster[Mathf.Clamp(heroIdx, 0, Roster.Length - 1)].Color;
@@ -314,8 +318,7 @@ public sealed partial class CrystalSurvivor
                 d = Mathf.Min(d, SdDiamond(p - new Vector2(0f, -.08f), .38f, .42f));
                 break;
             case IconGlyph.Buckshot:
-                Vector2[] pts = { new(-.30f, .28f), new(0f, .42f), new(.30f, .28f), new(-.16f, -.05f), new(.16f, -.05f), new(0f, -.36f) };
-                foreach (Vector2 pt in pts) d = Mathf.Min(d, (p - pt).magnitude - .11f);
+                foreach (Vector2 pt in BuckshotPoints) d = Mathf.Min(d, (p - pt).magnitude - .11f);
                 break;
             case IconGlyph.Meteor:
                 d = (p - new Vector2(-.16f, -.16f)).magnitude - .26f;

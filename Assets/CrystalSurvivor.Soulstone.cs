@@ -106,6 +106,7 @@ public sealed partial class CrystalSurvivor
     private float soulProjMulticast, soulLastingMulticast;
     private int soulBonusProjectiles, soulCardsTaken, replaceSkillCursor;
     private float bleedTickClock;
+    private SkillTag currentDamageTags;
 
     private HeroClassSpec CurrentClassSpec => HeroClassSpecs[Mathf.Clamp(selection, 0, HeroClassSpecs.Length - 1)];
 
@@ -192,7 +193,7 @@ public sealed partial class CrystalSurvivor
     {
         int skillIndex = (int)CurrentClassSpec.ExclusiveSkill;
         if (skillIndex < ExclusiveSkillStartIndex || IsExclusiveSkillMastered(skillIndex)) return;
-        if (!smokeTesting && !balanceTesting)
+        if (!smokeTesting && !balanceTesting && !capturingUi)
         {
             PlayerPrefs.SetInt(ExclusiveUnlockPrefix + skillIndex, 1);
             PlayerPrefs.Save();
@@ -220,6 +221,7 @@ public sealed partial class CrystalSurvivor
         soulCardsTaken = 0;
         replaceSkillCursor = 0;
         bleedTickClock = 0f;
+        currentDamageTags = SkillTag.None;
         pendingEchoes.Clear();
         ClearSoulZones();
 
@@ -352,6 +354,7 @@ public sealed partial class CrystalSurvivor
     {
         for (int i = pendingEchoes.Count - 1; i >= 0; i--)
         {
+            if (phase != Phase.Playing) return;
             if (elapsed < pendingEchoes[i].FireAt) continue;
             PendingEcho echo = pendingEchoes[i];
             pendingEchoes.RemoveAt(i);
@@ -362,16 +365,23 @@ public sealed partial class CrystalSurvivor
                 if (target != null)
                 {
                     FireWeapon(w, target);
+                    damageSource = null;
+                    shotStyle = ShotStyle.Orb;
+                    shotEvolved = false;
+                    currentDamageTags = SkillTag.None;
                     if (FxReady) FxSparkle(actor.position + Vector3.up * .5f, 3, WeaponColor(w), .35f);
                 }
             }
             else if (echo.SkillIndex >= 0 && echo.SkillIndex < SkillCatalog.Length)
             {
                 string saved = damageSource;
+                SkillTag savedTags = currentDamageTags;
                 damageSource = SkillCatalog[echo.SkillIndex].Name;
+                currentDamageTags = SkillTagsFor((SkillId)echo.SkillIndex);
                 if (TryCastSkill((SkillId)echo.SkillIndex) && FxReady)
                     FxSparkle(actor.position + Vector3.up * .5f, 3, SkillAccentColor(echo.SkillIndex), .35f);
                 damageSource = saved;
+                currentDamageTags = savedTags;
             }
         }
     }
@@ -478,7 +488,8 @@ public sealed partial class CrystalSurvivor
             case SkillId.ThunderStorm:
             {
                 int count = 6 + rank + soulBonusProjectiles;
-                if (CastCrystalStorm(origin, count) == 0) return false;
+                if (CastCrystalStorm(origin, count, 30f * rankPower, SkillCatalog[(int)SkillId.ThunderStorm].Name, SkillTagsFor(SkillId.ThunderStorm)) == 0)
+                    return false;
                 return true;
             }
             case SkillId.MagmaEruption:
@@ -491,7 +502,7 @@ public sealed partial class CrystalSurvivor
                     Vector3 pos = g == 0 ? target.Root.position
                         : origin + Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward * Random.Range(2.5f, 6.5f);
                     AreaHit(pos, 2.4f, 34f * rankPower, Lava, showRing: !FxReady);
-                    AreaBurn(pos, 2.4f, 12f * soulBurnAmp * rankPower);
+                    AreaBurn(pos, 2.4f, 12f * rankPower);
                     if (FxReady) FxExplosion(pos, 2.4f * AreaScale, Lava);
                     SpawnSoulZone(SoulZoneKind.MagmaPool, pos, 2.3f, 4.2f, 10f * rankPower, SkillTag.Area | SkillTag.Lasting | SkillTag.Fire);
                 }
@@ -549,13 +560,18 @@ public sealed partial class CrystalSurvivor
         else if (kind == SoulZoneKind.Turret)
         {
             int turrets = 0;
+            int oldestIdx = -1;
             for (int i = 0; i < activeSoulZones.Count; i++)
-                if (activeSoulZones[i].Kind == SoulZoneKind.Turret && ++turrets >= 3)
-                {
-                    Remove(activeSoulZones[i].Root);
-                    activeSoulZones.RemoveAt(i);
-                    break;
-                }
+            {
+                if (activeSoulZones[i].Kind != SoulZoneKind.Turret) continue;
+                if (oldestIdx < 0) oldestIdx = i;
+                turrets++;
+            }
+            if (turrets >= 3 && oldestIdx >= 0)
+            {
+                Remove(activeSoulZones[oldestIdx].Root);
+                activeSoulZones.RemoveAt(oldestIdx);
+            }
         }
 
         float radius = kind == SoulZoneKind.Turret ? baseRadius : baseRadius * AreaScale;
@@ -661,8 +677,8 @@ public sealed partial class CrystalSurvivor
                     if (pull.sqrMagnitude <= zone.Radius * zone.Radius && pull.sqrMagnitude > .12f)
                     {
                         float strength = (enemy.Kind == 2 ? 1.1f : 3.8f) * dt;
-                        enemy.Root.position = MoveAroundProps(enemy.Root.position, pull.normalized * strength, enemy.Size * .68f);
-                        enemy.SlowTime = Mathf.Max(enemy.SlowTime, 1.4f);
+                        enemy.Root.position = MoveAroundProps(enemy.Root.position, Vector3.ClampMagnitude(pull, strength), enemy.Size * .68f);
+                        enemy.SlowTime = Mathf.Max(enemy.SlowTime, 1.4f * soulDurationScale);
                     }
                 }
             }
@@ -681,7 +697,7 @@ public sealed partial class CrystalSurvivor
                 if (zone.Head) zone.Head.rotation = Quaternion.LookRotation(dir);
                 string saved = damageSource;
                 damageSource = SkillCatalog[(int)SkillId.AutoTurret].Name;
-                int shotsToFire = 1 + (soulBonusProjectiles > 0 ? 1 : 0);
+                int shotsToFire = 1 + soulBonusProjectiles;
                 for (int s = 0; s < shotsToFire; s++)
                 {
                     Vector3 shotDir = Quaternion.Euler(0f, (s - (shotsToFire - 1) * .5f) * 7f, 0f) * dir;
@@ -689,7 +705,8 @@ public sealed partial class CrystalSurvivor
                     shots.Add(new Projectile
                     {
                         Root = shotRoot, Direction = shotDir, Life = .78f, Hit = zone.Damage,
-                        Explosive = false, Radius = 1.6f, Color = Gold, Source = damageSource, Style = ShotStyle.Crystal
+                        Explosive = false, Radius = 1.6f, Color = Gold, Source = damageSource, Style = ShotStyle.Crystal,
+                        Tags = zone.Tags
                     });
                 }
                 damageSource = saved;
@@ -710,6 +727,7 @@ public sealed partial class CrystalSurvivor
             }
 
             string prevSource = damageSource;
+            SkillTag prevTags = currentDamageTags;
             damageSource = zone.Kind switch
             {
                 SoulZoneKind.Whirlwind => SkillCatalog[(int)SkillId.WhirlwindBlade].Name,
@@ -719,18 +737,19 @@ public sealed partial class CrystalSurvivor
                 SoulZoneKind.FrostVortex => SkillCatalog[(int)SkillId.VoidBlizzard].Name,
                 _ => SkillCatalog[(int)SkillId.VenomCloud].Name
             };
-            float mult = SoulstoneTagMultiplier(zone.Tags);
+            currentDamageTags = zone.Tags;
             for (int e = enemies.Count - 1; e >= 0; e--)
             {
                 Enemy victim = enemies[e];
                 if ((victim.Root.position - zone.Position).sqrMagnitude > zone.Radius * zone.Radius) continue;
-                if (zone.Kind == SoulZoneKind.MagmaPool) ApplyBurn(victim, 8f * soulBurnAmp);
-                else if (zone.Kind == SoulZoneKind.FrostVortex) victim.SlowTime = Mathf.Max(victim.SlowTime, 1.8f);
+                if (zone.Kind == SoulZoneKind.MagmaPool) ApplyBurn(victim, 8f);
+                else if (zone.Kind == SoulZoneKind.FrostVortex) victim.SlowTime = Mathf.Max(victim.SlowTime, 1.8f * soulDurationScale);
                 else if (zone.Kind is SoulZoneKind.VenomPool or SoulZoneKind.Whirlwind) ApplyBleed(victim, 1);
-                Hurt(victim, zone.Damage * mult);
+                Hurt(victim, zone.Damage);
             }
             HitClusters(zone.Position, zone.Radius);
             damageSource = prevSource;
+            currentDamageTags = prevTags;
         }
     }
 
@@ -747,27 +766,39 @@ public sealed partial class CrystalSurvivor
 
     private void AddSoulstoneOffersToPool(List<(Offer Offer, float Weight)> pool)
     {
-        SoulstoneRarity r1 = RollSoulstoneRarity();
-        SoulstoneRarity r2 = RollSoulstoneRarity();
-        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.Multicast, r1)), .95f));
-        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.BonusProjectile, r2)), .82f));
-        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.AreaSize, RollSoulstoneRarity())), .88f));
-        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.CastHaste, RollSoulstoneRarity())), .90f));
-        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.CritMastery, RollSoulstoneRarity())), .72f));
-        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.DurationBoost, RollSoulstoneRarity())), .62f));
-        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.BurnImbue, RollSoulstoneRarity())), .65f));
-        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.ShockImbue, RollSoulstoneRarity())), .65f));
-        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.BleedImbue, RollSoulstoneRarity())), .65f));
-        pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.Fortress, RollSoulstoneRarity())), .58f));
+        var baseCandidates = new List<(SoulstoneMod Mod, float Weight)>
+        {
+            (SoulstoneMod.Multicast, .95f),
+            (SoulstoneMod.BonusProjectile, .82f),
+            (SoulstoneMod.AreaSize, .88f),
+            (SoulstoneMod.CastHaste, .90f),
+            (SoulstoneMod.CritMastery, .72f),
+            (SoulstoneMod.DurationBoost, .62f),
+            (SoulstoneMod.BurnImbue, .65f),
+            (SoulstoneMod.ShockImbue, .65f),
+            (SoulstoneMod.BleedImbue, .65f),
+            (SoulstoneMod.Fortress, .58f)
+        };
+        for (int pick = 0; pick < 3 && baseCandidates.Count > 0; pick++)
+        {
+            int idx = Random.Range(0, baseCandidates.Count);
+            var chosen = baseCandidates[idx];
+            baseCandidates.RemoveAt(idx);
+            pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(chosen.Mod, RollSoulstoneRarity())), chosen.Weight));
+        }
 
-        int projCount = CountMatchingTags(SkillTag.Projectile);
-        int blastCount = CountMatchingTags(SkillTag.Area);
-        int meleeCount = CountMatchingTags(SkillTag.Melee | SkillTag.Physical);
-        int elemCount = CountMatchingTags(SkillTag.Fire | SkillTag.Frost | SkillTag.Shock | SkillTag.Arcane);
-        if (projCount >= 2) pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.ProjectileSynergy, SoulstoneRarity.Rare)), 1.05f));
-        if (blastCount >= 2) pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.BlastSynergy, SoulstoneRarity.Rare)), 1.05f));
-        if (meleeCount >= 2) pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.MeleeSynergy, SoulstoneRarity.Rare)), 1.05f));
-        if (elemCount >= 2) pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.ElementalSynergy, SoulstoneRarity.Rare)), 1.05f));
+        var synergies = new List<SoulstoneMod>();
+        if (CountMatchingTags(SkillTag.Projectile) >= 2) synergies.Add(SoulstoneMod.ProjectileSynergy);
+        if (CountMatchingTags(SkillTag.Area) >= 2) synergies.Add(SoulstoneMod.BlastSynergy);
+        if (CountMatchingTags(SkillTag.Melee | SkillTag.Physical) >= 2) synergies.Add(SoulstoneMod.MeleeSynergy);
+        if (CountMatchingTags(SkillTag.Fire | SkillTag.Frost | SkillTag.Shock | SkillTag.Arcane) >= 2) synergies.Add(SoulstoneMod.ElementalSynergy);
+        if (synergies.Count > 0)
+        {
+            SoulstoneMod chosenSynergy = synergies[Random.Range(0, synergies.Count)];
+            SoulstoneRarity rarity = RollSoulstoneRarity();
+            if (rarity == SoulstoneRarity.Common) rarity = SoulstoneRarity.Rare;
+            pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(chosenSynergy, rarity)), 1.05f));
+        }
     }
 
     private int CountMatchingTags(SkillTag mask)
@@ -895,20 +926,20 @@ public sealed partial class CrystalSurvivor
         CollectActiveSkillSlots();
         const int totalSlots = 6;
         const float slotSize = 54f, gap = 8f;
-        float barWidth = totalSlots * slotSize + (totalSlots - 1) * gap + 20f;
+        float barWidth = totalSlots * slotSize + (totalSlots - 1) * gap + 24f;
         float startX = (1280f - barWidth) * .5f;
-        float barY = 636f;
+        float barY = 632f;
 
-        Card(new Rect(startX, barY, barWidth, 74f), new Color(.06f, .09f, .15f, .94f), 16f);
+        Card(new Rect(startX, barY, barWidth, 78f), new Color(.06f, .09f, .15f, .94f), 16f);
 
         for (int s = 0; s < totalSlots; s++)
         {
-            Rect box = new(startX + 10f + s * (slotSize + gap), barY + 6f, slotSize, slotSize);
+            Rect box = new(startX + 12f + s * (slotSize + gap), barY + 6f, slotSize, slotSize);
             if (s >= activeBarCache.Count)
             {
                 RoundFill(box, new Color(1f, 1f, 1f, .06f), 10f);
                 Label(new Rect(box.x + 5f, box.y + 3f, 18f, 16f), $"{s + 1}", 10, new Color(1f, 1f, 1f, .28f), true);
-                Label(new Rect(box.x, box.yMax + 1f, slotSize, 13f), "빈 슬롯", 9, new Color(1f, 1f, 1f, .28f), false, TextAnchor.MiddleCenter);
+                Label(new Rect(box.x, box.yMax + 2f, slotSize, 14f), "빈 슬롯", 9, new Color(1f, 1f, 1f, .28f), false, TextAnchor.MiddleCenter);
                 continue;
             }
 
@@ -939,14 +970,15 @@ public sealed partial class CrystalSurvivor
 
             string shortName = SkillCatalog[entry.SkillIndex].Name;
             if (shortName.Length > 5) shortName = shortName.Substring(0, 5);
-            Label(new Rect(box.x - 4f, box.yMax + 1f, slotSize + 8f, 13f), shortName, 9, Fade(Text, .88f), false, TextAnchor.MiddleCenter);
+            Label(new Rect(box.x - 2f, box.yMax + 2f, slotSize + 4f, 14f), shortName, 9, Fade(Text, .88f), false, TextAnchor.MiddleCenter);
         }
 
         // Compact live Soulstone stat strip right above the action bar when bonuses are active
-        if (soulMulticastChance > .001f || soulBonusProjectiles > 0 || soulAreaBonus > .001f || soulCastHaste > .001f)
+        float peakMulticast = soulMulticastChance + Mathf.Max(soulProjMulticast, soulLastingMulticast);
+        if (peakMulticast > .001f || soulBonusProjectiles > 0 || soulAreaBonus > .001f || soulCastHaste > .001f)
         {
-            string statLine = $"다중 {Mathf.RoundToInt(soulMulticastChance * 100f)}%  ·  발사체 +{soulBonusProjectiles}  ·  범위 +{Mathf.RoundToInt((AreaScale - 1f) * 100f)}%  ·  빈도 +{Mathf.RoundToInt((SpeedScale - 1f) * 100f)}%";
-            Rect pill = new((1280f - 360f) * .5f, barY - 22f, 360f, 19f);
+            string statLine = $"다중 {Mathf.RoundToInt(peakMulticast * 100f)}%  ·  발사체 +{soulBonusProjectiles}  ·  범위 +{Mathf.RoundToInt((AreaScale - 1f) * 100f)}%  ·  빈도 +{Mathf.RoundToInt((SpeedScale - 1f) * 100f)}%";
+            Rect pill = new((1280f - 376f) * .5f, barY - 22f, 376f, 19f);
             RoundFill(pill, new Color(.05f, .08f, .14f, .82f), 9f);
             Label(pill, statLine, 10, Mint, true, TextAnchor.MiddleCenter);
         }
@@ -958,11 +990,12 @@ public sealed partial class CrystalSurvivor
     {
         if (endlessMode)
         {
-            bool isFinalOrRift = (!survivalWon && bossesDefeated == SurvivalBossCount - 1) || (bossesDefeated % 3 == 2);
+            bool isFinalBoss = !survivalWon && bossesDefeated == SurvivalBossCount - 1;
+            bool isFinalOrRift = isFinalBoss || (bossesDefeated % 3 == 2);
             if (isFinalOrRift && riftBossModel)
             {
                 bossVariant = 2;
-                bossTitle = finalBoss != null ? "최종 보스 · 균열 집정관" : "균열 집정관";
+                bossTitle = isFinalBoss ? "최종 보스 · 균열 집정관" : "균열 집정관";
                 return riftBossModel;
             }
             if (bossesDefeated % 3 == 1 && magmaBossModel)
@@ -1089,19 +1122,17 @@ public sealed partial class CrystalSurvivor
         if (soulBonusProjectiles < 2 || soulMulticastChance < .25f)
             throw new Exception("Soulstone rarity mastery cards did not stack bonus projectiles and multicast");
 
-        soulMulticastChance = 1.2f; // Guarantee at least 1 echo
-        shots.Clear();
         Select(0);
         Begin();
-        soulMulticastChance = 1.2f;
+        soulMulticastChance = 1f; // Exactly 1 guaranteed echo (deterministic)
         soulBonusProjectiles = 2;
         SpawnEnemy(0, actor.position + Vector3.right * 3f);
         enemies[^1].Health = enemies[^1].MaxHealth = 5000f;
         weaponTimer = 0f;
         UpdateWeapons(.01f);
-        if (shots.Count < 3 || pendingEchoes.Count == 0)
+        if (shots.Count < 3 || pendingEchoes.Count != 1)
             throw new Exception("Bonus projectiles or guaranteed multicast echo queue failed");
-        elapsed += .15f;
+        elapsed += .25f;
         UpdatePendingEchoes();
         if (pendingEchoes.Count != 0)
             throw new Exception("Queued multicast echo did not fire after delay");

@@ -95,12 +95,12 @@ public static class BuildCrystalSurvivor
         var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(iconPath);
         if (icon == null) return;
         config.FindProperty("menuLogo").objectReferenceValue = icon;
-        var group = BuildTargetGroup.Standalone;
-        int[] sizes = PlayerSettings.GetIconSizesForTargetGroup(group);
+        var namedTarget = UnityEditor.Build.NamedBuildTarget.Standalone;
+        int[] sizes = PlayerSettings.GetIconSizes(namedTarget, IconKind.Any);
         if (sizes != null && sizes.Length > 0)
         {
             var icons = Enumerable.Repeat(icon, sizes.Length).ToArray();
-            PlayerSettings.SetIconsForTargetGroup(group, icons);
+            PlayerSettings.SetIcons(namedTarget, icons, IconKind.Any);
         }
     }
 

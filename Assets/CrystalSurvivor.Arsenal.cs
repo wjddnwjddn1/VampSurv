@@ -139,6 +139,7 @@ public sealed partial class CrystalSurvivor
         damageSource = null;
         shotStyle = ShotStyle.Orb;
         shotEvolved = false;
+        currentDamageTags = SkillTag.None;
     }
 
     private readonly HashSet<Enemy> chainVisited = new();
@@ -149,6 +150,7 @@ public sealed partial class CrystalSurvivor
         Color color = WeaponColor(weapon);
         PlayWeaponSound(weapon.Attack);
         damageSource = weapon.Evolved ? Evolutions[(int)weapon.Attack].Name : WeaponName(weapon.Attack);
+        currentDamageTags = AttackTags(weapon.Attack);
         shotStyle = StyleFor(weapon.Attack);
         shotEvolved = weapon.Evolved;
         int level = weapon.Level;
@@ -313,7 +315,7 @@ public sealed partial class CrystalSurvivor
             if (rank >= 3) continue;
             bool isHeroSignature = i == exclusiveIdx;
             if (!isHeroSignature && i >= 4 && !IsSkillAvailable(i)) continue;
-            if (rank == 0 && learned >= RunSkillLimit && !isHeroSignature) continue;
+            if (rank == 0 && learned >= DynamicRunSkillLimit && !isHeroSignature) continue;
             pool.Add((new Offer(OfferKind.Skill, i), isHeroSignature ? 1.35f : .55f));
         }
         AddSoulstoneOffersToPool(pool);
@@ -390,7 +392,6 @@ public sealed partial class CrystalSurvivor
                 hp = Mathf.Min(maxHp, hp + maxHp * .3f);
                 break;
         }
-        if (level >= 2) UnlockHeroExclusiveMastery();
     }
 
     private (string Tag, string Name, string Detail, Color Color) DescribeOffer(Offer offer)
@@ -419,8 +420,16 @@ public sealed partial class CrystalSurvivor
                 int rank = SkillRank(offer.Index);
                 bool exclusive = offer.Index == (int)CurrentClassSpec.ExclusiveSkill;
                 string tag = rank == 0 ? (exclusive ? "전용 액티브" : "새 자동 스킬") : $"스킬 Lv.{rank} → {rank + 1}";
-                return (tag, SkillCatalog[offer.Index].Name,
-                    rank == 0 ? SkillCatalog[offer.Index].Effect : "위력 상승 · 재사용 대기시간 단축", exclusive ? Accent : Gold);
+                string detail;
+                if (rank == 0)
+                {
+                    int victim = RunSkillReplacementVictim();
+                    detail = victim >= 0
+                        ? $"{SkillCatalog[offer.Index].Effect} (교체: {SkillCatalog[victim].Name} · Tab 변경)"
+                        : SkillCatalog[offer.Index].Effect;
+                }
+                else detail = offer.Index >= ExclusiveSkillStartIndex ? "위력 상승 · 재사용 대기시간 단축" : "재사용 대기시간 20% 단축";
+                return (tag, SkillCatalog[offer.Index].Name, detail, exclusive ? Accent : Gold);
             }
             case OfferKind.Soulstone:
                 return DescribeSoulstoneOffer(offer.Index);

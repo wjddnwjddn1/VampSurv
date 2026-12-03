@@ -12,8 +12,8 @@ public sealed partial class CrystalSurvivor
 
     private void ApplyBurn(Enemy enemy, float dps, float duration = 2.5f)
     {
-        enemy.BurnDps = Mathf.Max(enemy.BurnDps, dps);
-        enemy.BurnTime = Mathf.Max(enemy.BurnTime, duration);
+        enemy.BurnDps = Mathf.Max(enemy.BurnDps, dps * soulBurnAmp);
+        enemy.BurnTime = Mathf.Max(enemy.BurnTime, duration * soulDurationScale);
     }
 
     private void AreaBurn(Vector3 center, float range, float dps)
@@ -26,7 +26,8 @@ public sealed partial class CrystalSurvivor
     private void ApplyShock(Enemy enemy, float duration)
     {
         bool fresh = enemy.ShockTime <= 0f;
-        enemy.ShockTime = Mathf.Max(enemy.ShockTime, enemy.Kind == 2 ? duration * .3f : duration);
+        float scaled = duration * soulDurationScale;
+        enemy.ShockTime = Mathf.Max(enemy.ShockTime, enemy.Kind == 2 ? scaled * .3f : scaled);
         if (fresh && FxReady) FxFlash(enemy.Root.position + Vector3.up * .5f, ShockYellow, enemy.Size * 2.2f, .07f);
         if (fresh) SpreadShockThroughWater(enemy, duration);
     }
@@ -58,10 +59,12 @@ public sealed partial class CrystalSurvivor
 
     private void BurnDamage(Enemy enemy, float damage)
     {
-        float dealt = damage * DamageScale;
+        float dealt = damage * DamageScale * SoulstoneTagMultiplier(SkillTag.Fire | SkillTag.Lasting, enemy);
         if (dealt <= 0f) return;
         string saved = damageSource;
+        SkillTag savedTags = currentDamageTags;
         damageSource = "화상";
+        currentDamageTags = SkillTag.Fire | SkillTag.Lasting;
         if (enemy.Health - dealt > 0f)
         {
             CountDamage(dealt);
@@ -70,6 +73,7 @@ public sealed partial class CrystalSurvivor
         }
         else Hurt(enemy, damage);
         damageSource = saved;
+        currentDamageTags = savedTags;
     }
 
     private void StatusVisuals(Enemy enemy, float dt)

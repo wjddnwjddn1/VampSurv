@@ -183,8 +183,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public Vector3 Launch;
         public PickupKind Kind;
     }
-    private sealed class Projectile { public Transform Root; public Vector3 Direction; public float Life, Hit, Radius; public bool Explosive, Evolved; public Color Color; public string Source; public ShotStyle Style; }
-    private sealed class Mine { public Transform Root, Light; public float Age, Damage, Radius; public Color Color; public string Source; }
+    private sealed class Projectile { public Transform Root; public Vector3 Direction; public float Life, Hit, Radius; public bool Explosive, Evolved; public Color Color; public string Source; public ShotStyle Style; public SkillTag Tags; }
+    private sealed class Mine { public Transform Root, Light; public float Age, Damage, Radius; public Color Color; public string Source; public SkillTag Tags; }
     private sealed class Effect { public Transform Root; public Vector3 Drift; public float Life, MaxLife, Radius; public bool Ring; public string Pool; }
     private readonly List<Enemy> enemies = new();
     private readonly List<Pickup> pickups = new();
@@ -252,11 +252,13 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         else LoadDifficulty();
         world = new GameObject("Crystal Cavern").transform;
         MakeArena();
-        uiFont = LoadInstalledUiFont(22);
+        uiFont = Owned(LoadInstalledUiFont(22));
         audioSource = gameObject.AddComponent<AudioSource>();
         audioSource.playOnAwake = false;
         sfxSource = gameObject.AddComponent<AudioSource>();
         sfxSource.playOnAwake = false;
+        collectSfxSource = gameObject.AddComponent<AudioSource>();
+        collectSfxSource.playOnAwake = false;
         killSound = Tone("Kill", 300, 140, .09f);
         LoadEffectSheets();
         CreateParticleSystems();
@@ -1191,7 +1193,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 new(.70f, .085f, .70f), Ink, root);
         var lamp = Shape("Arming light", PrimitiveType.Cube, new(0, .24f, 0),
             Vector3.one * .17f, color, root);
-        mines.Add(new Mine { Root = root, Light = lamp, Damage = damage, Radius = radius, Color = color, Source = damageSource });
+        mines.Add(new Mine { Root = root, Light = lamp, Damage = damage, Radius = radius, Color = color, Source = damageSource, Tags = currentDamageTags });
         if (FxReady)
         {
             FxDust(position, .6f, 4, new Color(.55f, .5f, .42f));
@@ -1212,9 +1214,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             float blast = mine.Radius;
             Color color = mine.Color;
             damageSource = mine.Source;
+            currentDamageTags = mine.Tags;
             AreaHit(center, blast, mine.Damage, color, showRing: false);
             AreaBurn(center, blast, mine.Damage * .25f);
             damageSource = null;
+            currentDamageTags = SkillTag.None;
             PlaySfx(boomSound, .7f);
             PlayEffect("explosion", center, blast * AreaScale * 2f, () =>
             {
@@ -1236,7 +1240,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Color tint = color ?? Accent;
         var root = SpawnStyledShot(shotStyle, actor.position + direction * .35f + Vector3.up * .48f, direction, burst, tint);
         shots.Add(new Projectile { Root = root, Direction = direction, Life = .85f, Hit = damage, Explosive = burst, Radius = radius, Color = tint,
-            Source = damageSource, Style = shotStyle, Evolved = shotEvolved });
+            Source = damageSource, Style = shotStyle, Evolved = shotEvolved, Tags = currentDamageTags });
     }
 
     private void MoveShots(float dt)
@@ -1278,9 +1282,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 if (shot.Explosive)
                 {
                     damageSource = shot.Source;
+                    currentDamageTags = shot.Tags;
                     AreaHit(wall, shot.Radius, shot.Hit, shot.Color, showRing: false);
                     AreaBurn(wall, shot.Radius, shot.Hit * .25f);
                     damageSource = null;
+                    currentDamageTags = SkillTag.None;
                     PlaySfx(boomSound, .55f);
                     float blast = shot.Radius * AreaScale;
                     Color tint = shot.Color;
@@ -1298,6 +1304,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (impact != null)
             {
                 damageSource = shot.Source;
+                currentDamageTags = shot.Tags;
                 if (shot.Explosive)
                 {
                     Vector3 position = impact.Root.position;
@@ -1321,6 +1328,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                     StyledHit(shot, struck);
                 }
                 damageSource = null;
+                currentDamageTags = SkillTag.None;
             }
             if (impact == null && HitClusterByShot(shot.Root.position)) shot.Life = 0f;
             if (shot.Life > 0 && impact == null) continue;
@@ -1353,7 +1361,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void Hurt(Enemy enemy, float damage)
     {
         bool critical = Random.value < CritChance;
-        float dealt = damage * DamageScale * SoulstoneTagMultiplier(SkillTag.None, enemy) * (critical ? CriticalMultiplier + soulCritDamageBonus : 1f);
+        float dealt = damage * DamageScale * SoulstoneTagMultiplier(currentDamageTags, enemy) * (critical ? CriticalMultiplier + soulCritDamageBonus : 1f);
         CountDamage(Mathf.Min(dealt, Mathf.Max(0f, enemy.Health)));
         enemy.Health -= dealt;
         enemy.Visual.localScale = enemy.Kind == 2 ? new Vector3(1.08f, .92f, 1.08f)
@@ -1459,11 +1467,17 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (pull.sqrMagnitude > .005f) enemy.Root.rotation = Quaternion.LookRotation(pull);
             enemy.Step += dt * (enemy.Kind == 2 ? 8 : 13) * StatusSpeedFactor(enemy);
             if (enemy.Motion) PlayLoop(enemy.Motion, "walk");
-            else if (enemy.Kind == 1 || (enemy.Kind == 2 && enemy.BossVariant > 0))
+            else if (enemy.Kind == 1 || (enemy.Kind == 2 && enemy.BossVariant == 2))
             {
                 float lift = enemy.Kind == 2 ? .28f : .30f;
                 enemy.Visual.localPosition = Vector3.up * (Mathf.Sin(enemy.Step * .42f) * .13f + lift);
                 enemy.Visual.localRotation = Quaternion.Euler(Mathf.Sin(enemy.Step * .31f) * 4f, 0f, Mathf.Cos(enemy.Step * .42f) * 5f);
+            }
+            else if (enemy.Kind == 2 && enemy.BossVariant == 1)
+            {
+                // Grounded heavy march for Magma Colossus
+                enemy.Visual.localPosition = Vector3.up * (Mathf.Abs(Mathf.Sin(enemy.Step * .65f)) * .07f);
+                enemy.Visual.localRotation = Quaternion.Euler(Mathf.Cos(enemy.Step * .65f) * 2.5f, 0f, Mathf.Sin(enemy.Step * .65f) * 4f);
             }
             else
             {
@@ -1738,6 +1752,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         experience -= nextExperience;
         level++;
+        if (level >= 3) UnlockHeroExclusiveMastery();
         nextExperience += endlessMode ? 3 + level / 3 + level * level / 50 : 3 + level / 4;
         PlayEffect("levelup", actor.position, 3f, () =>
         {
@@ -2017,9 +2032,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Texture2D gearIcon = GetGearGlyphIcon(i);
             if (gearIcon) GUI.DrawTexture(new Rect(row.x + 10, row.y + 6, 34, 34), gearIcon, ScaleMode.ScaleToFit, true);
             Label(new(row.x + 54, row.y, 186, row.height), $"{i + 1}  {item.Name}", 18, available ? Text : Muted, true);
-            Label(new(row.x + 245, row.y, 260, row.height), item.Bonus, 16, Muted);
+            Label(new(row.x + 244, row.y, 236, row.height), item.Bonus, 15, Muted);
             string status = equipped ? "장착 중" : available ? "장착 가능" : item.Requirement;
-            Label(new(row.x + 488, row.y, 277, row.height), status, 15, available ? Mint : Muted,
+            Label(new(row.x + 486, row.y, 279, row.height), status, 14, available ? Mint : Muted,
                 false, TextAnchor.MiddleRight);
         }
         if (Button(new(250, 582, 177, 44), "돌아가기   R", Mint, Ink)) phase = Phase.Menu;
@@ -2055,10 +2070,13 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             0 => "구조 승강기", 1 => "배수로 출구", 2 => "임시 봉쇄 장치",
             3 => "채굴기 차단기", FloodgateChapter => "비상 배수구", _ => "최종 봉쇄 장치"
         };
+        string bossName = chapter is 2 or 3 && magmaBossModel ? "용암 거신"
+            : chapter == RiftChapter && bossesDefeated >= 1 && riftBossModel ? "균열 집정관"
+            : "수정 골렘";
         string goal = rescueStep switch
         {
             RescueStep.Signal => preparation,
-            RescueStep.Guardian => $"수정 골렘 처치   {bossesDefeated}/{GuardianGoal}",
+            RescueStep.Guardian => $"{bossName} 처치   {bossesDefeated}/{GuardianGoal}",
             _ => liftProgress > 0f ? "승강기 호출 중" : $"{destination}까지   {Mathf.CeilToInt(Vector3.Distance(actor.position, rescueLift.position))}m"
         };
         string radio = rescueStep switch
@@ -2070,7 +2088,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             RescueStep.Signal when chapter == 3 => "관제소  |  채굴기 주변을 확보하세요.",
             RescueStep.Signal when chapter == FloodgateChapter => "수문 안에서 버티고 붉은 역류 구간을 피하세요.",
             RescueStep.Signal => "관제소  |  표시 안에서 각 균열을 안정화하세요.",
-            RescueStep.Guardian => "관제소  |  골렘이 깨어났습니다.",
+            RescueStep.Guardian => $"관제소  |  {bossName}이(가) 깨어났습니다.",
             RescueStep.Lift when chapter == 0 => "승강기 원 안에서 구조 승강기를 호출하세요.",
             RescueStep.Lift when chapter == 1 => "관제소  |  배수로가 열렸습니다. 아래층으로 가세요.",
             RescueStep.Lift when chapter == 3 => "관제소  |  차단기까지 가서 채굴기를 멈추세요.",
