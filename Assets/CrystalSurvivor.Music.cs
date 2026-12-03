@@ -15,6 +15,9 @@ public sealed partial class CrystalSurvivor
 
     private void CreateMusic()
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        StartCoroutine(CreateMusicWebGl());
+#else
         musicJob = System.Threading.Tasks.Task.Run(() => new[]
         {
             ComposeLoop("Cavern theme", 100f, new[] { 57, 53, 48, 55 }, MusicMood.Cavern),
@@ -23,6 +26,22 @@ public sealed partial class CrystalSurvivor
             ComposeLoop("Boss theme", 132f, new[] { 50, 46, 45, 45 }, MusicMood.Boss),
             ComposeLoop("Boss fury theme", 148f, new[] { 50, 53, 49, 45 }, MusicMood.BossFury)
         });
+#endif
+    }
+
+    private System.Collections.IEnumerator CreateMusicWebGl()
+    {
+        yield return null;
+        float[] cavern = ComposeLoop("Cavern theme", 100f, new[] { 57, 53, 48, 55 }, MusicMood.Cavern);
+        yield return null;
+        float[] molten = ComposeLoop("Molten workshop theme", 112f, new[] { 50, 53, 46, 45 }, MusicMood.Molten);
+        yield return null;
+        float[] abyss = ComposeLoop("Rift abyss theme", 106f, new[] { 52, 48, 55, 50 }, MusicMood.Abyss);
+        yield return null;
+        float[] boss = ComposeLoop("Boss theme", 132f, new[] { 50, 46, 45, 45 }, MusicMood.Boss);
+        yield return null;
+        float[] bossFury = ComposeLoop("Boss fury theme", 148f, new[] { 50, 53, 49, 45 }, MusicMood.BossFury);
+        ApplyMusicLoops(new[] { cavern, molten, abyss, boss, bossFury });
     }
 
     private void FinishMusic()
@@ -31,6 +50,11 @@ public sealed partial class CrystalSurvivor
         float[][] loops = musicJob.IsFaulted ? null : musicJob.Result;
         musicJob = null;
         if (loops == null || loops.Length < 5) return;
+        ApplyMusicLoops(loops);
+    }
+
+    private void ApplyMusicLoops(float[][] loops)
+    {
         musicThemes = new[]
         {
             MakeMusicSource("Cavern theme", loops[0]),
@@ -192,9 +216,14 @@ public sealed partial class CrystalSurvivor
         for (int i = 0; i < musicThemes.Length; i++)
         {
             float target = !bossActive && i == activeTheme ? master * duck : 0f;
+            if (target > .001f && !musicThemes[i].isPlaying) musicThemes[i].Play();
             musicThemes[i].volume = Mathf.MoveTowards(musicThemes[i].volume, target, step);
         }
-        musicBoss.volume = Mathf.MoveTowards(musicBoss.volume, bossActive && !furyActive ? master * duck : 0f, step);
-        musicBossFury.volume = Mathf.MoveTowards(musicBossFury.volume, furyActive ? master * duck : 0f, step);
+        float bossTarget = bossActive && !furyActive ? master * duck : 0f;
+        if (bossTarget > .001f && !musicBoss.isPlaying) musicBoss.Play();
+        musicBoss.volume = Mathf.MoveTowards(musicBoss.volume, bossTarget, step);
+        float furyTarget = furyActive ? master * duck : 0f;
+        if (furyTarget > .001f && !musicBossFury.isPlaying) musicBossFury.Play();
+        musicBossFury.volume = Mathf.MoveTowards(musicBossFury.volume, furyTarget, step);
     }
 }

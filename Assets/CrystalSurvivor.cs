@@ -816,7 +816,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             else if (Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) ShowMenu();
             return;
         }
-        if (Input.GetKeyDown(KeyCode.Escape) || GamepadPausePressed())
+        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P) || GamepadPausePressed())
         {
             phase = phase == Phase.Playing ? Phase.Paused : Phase.Playing;
             return;

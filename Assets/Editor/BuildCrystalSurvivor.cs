@@ -80,7 +80,46 @@ public static class BuildCrystalSurvivor
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
         PlayerSettings.resizableWindow = true;
         PlayerSettings.colorSpace = ColorSpace.Linear;
+        EnsureRequiredShaders();
         AssetDatabase.SaveAssets();
+    }
+
+    private static void EnsureRequiredShaders()
+    {
+        var assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+        if (assets == null || assets.Length == 0) return;
+        var graphics = new SerializedObject(assets[0]);
+        var included = graphics.FindProperty("m_AlwaysIncludedShaders");
+        if (included == null) return;
+        foreach (string shaderName in new[]
+        {
+            "Standard",
+            "Unlit/Texture",
+            "Sprites/Default",
+            "Crystal/Bloom",
+            "Crystal/Particle",
+            "Crystal/Toon",
+            "Crystal/PixelFxSprite"
+        })
+        {
+            var shader = Shader.Find(shaderName);
+            if (!shader) continue;
+            bool exists = false;
+            for (int i = 0; i < included.arraySize; i++)
+            {
+                if (included.GetArrayElementAtIndex(i).objectReferenceValue == shader)
+                {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists)
+            {
+                included.InsertArrayElementAtIndex(included.arraySize);
+                included.GetArrayElementAtIndex(included.arraySize - 1).objectReferenceValue = shader;
+            }
+        }
+        graphics.ApplyModifiedPropertiesWithoutUndo();
     }
 
     private static void SetWindowsIcon(SerializedObject config)
@@ -172,6 +211,7 @@ public static class BuildCrystalSurvivor
     [MenuItem("Crystal Survivor/Build Windows player")]
     public static void Windows()
     {
+        EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
         Prepare();
         SetTestBuild(UnityEditor.Build.NamedBuildTarget.Standalone, TestBuildRequested());
         Directory.CreateDirectory("Build");
@@ -185,6 +225,28 @@ public static class BuildCrystalSurvivor
         if (report.summary.result != BuildResult.Succeeded)
             throw new InvalidOperationException($"Windows build failed: {report.summary.result}");
         Debug.Log($"CRYSTAL_BUILD_PASS {report.summary.totalSize} bytes");
+    }
+
+    [MenuItem("Crystal Survivor/Build WebGL player")]
+    public static void WebGL()
+    {
+        EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.WebGL, BuildTarget.WebGL);
+        Prepare();
+        SetTestBuild(UnityEditor.Build.NamedBuildTarget.WebGL, TestBuildRequested());
+        PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
+        PlayerSettings.WebGL.dataCaching = true;
+        PlayerSettings.WebGL.template = "APPLICATION:Default";
+        Directory.CreateDirectory("Build/Web");
+        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+        {
+            scenes = new[] { ScenePath },
+            locationPathName = "Build/Web",
+            target = BuildTarget.WebGL,
+            options = BuildOptions.None
+        });
+        if (report.summary.result != BuildResult.Succeeded)
+            throw new InvalidOperationException($"WebGL build failed: {report.summary.result}");
+        Debug.Log($"CRYSTAL_WEBGL_BUILD_PASS {report.summary.totalSize} bytes");
     }
 
     [MenuItem("Crystal Survivor/Build macOS player")]
@@ -226,9 +288,9 @@ public static class BuildCrystalSurvivor
     [MenuItem("Crystal Survivor/Build Android APK")]
     public static void Android()
     {
+        EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
         Prepare();
         Directory.CreateDirectory("Build");
-        EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
         SetTestBuild(UnityEditor.Build.NamedBuildTarget.Android, TestBuildRequested());
         EditorUserBuildSettings.buildAppBundle = false;
         PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.crystalcavern.crystalsurvivor");
@@ -263,5 +325,13 @@ public static class BuildCrystalSurvivor
         if (report.summary.result != BuildResult.Succeeded)
             throw new InvalidOperationException($"Android build failed: {report.summary.result}");
         Debug.Log($"CRYSTAL_ANDROID_BUILD_PASS {report.summary.totalSize} bytes");
+    }
+
+    [MenuItem("Crystal Survivor/Build Web + Android + Windows")]
+    public static void ReleaseAll()
+    {
+        WebGL();
+        Android();
+        Windows();
     }
 }
