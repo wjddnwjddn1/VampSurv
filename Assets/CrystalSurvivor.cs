@@ -2044,6 +2044,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             string sub = available ? $"{HeroClassSpecs[i].Archetype} · {h.Power}" : HeroLockText(i);
             Label(new(row.x + 42, row.y + 20, 226, 17), sub, 11, selected ? Ink : Muted);
             DrawHeroStamp(row, i);
+            DrawHeroFeatStars(row, i);
         }
         DrawDifficultyPicker();
         bool canDeploy = CanDeployMenuHero;
@@ -2654,6 +2655,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestDifficulty();
             TestRoguelikeUnlocks();
             TestLadder();
+            TestHeroFeats();
             TestSoulstoneAndTripoAssets();
             TestMobileControls();
             TestDailyExpedition();

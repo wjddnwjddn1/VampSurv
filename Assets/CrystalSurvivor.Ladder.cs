@@ -57,6 +57,7 @@ public sealed partial class CrystalSurvivor
     {
         if (ProgressFrozen) return;
         RecordHeroClear(selection, (int)gameDifficulty);
+        CheckHeroFeatsOnClear();
         bool finalMap = !endlessMode && chapter == Chapters.Length - 1;
         if (finalMap && gameDifficulty == Difficulty.VeryHard) UnlockHellTier(1);
         if (finalMap && IsHell) UnlockHellTier(HellTier + 1);

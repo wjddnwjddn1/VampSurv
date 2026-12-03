@@ -75,6 +75,8 @@ public sealed partial class CrystalSurvivor
         rerollsLeft += MetaLevel(5);
         // The "진화의 힘" achievement grants one permanent extra reroll.
         if (!smokeTesting && !balanceTesting && HasAchievement(AchievementId.Evolution)) rerollsLeft++;
+        // A hero who finished all three of its challenges hits a little harder.
+        if (!dailyRun.HasValue && IsHeroMastered(selection)) damageMultiplier *= 1f + MasteryDamageBonus;
         revivesLeft = MetaLevel(6);
         runShards = 0;
         runShardsPaid = clearBonus = false;

@@ -191,7 +191,8 @@ public sealed partial class CrystalSurvivor
         if (IsHeroAvailable(index))
         {
             int best = HeroBestDifficulty(index);
-            Label(new(766, 433, 436, 22), HeroRecordLine(index), 14, best >= 0 ? DifficultyColor(best) : Muted, true);
+            Label(new(766, 429, 436, 22), HeroRecordLine(index), 14, best >= 0 ? DifficultyColor(best) : Muted, true);
+            Label(new(766, 451, 436, 20), HeroFeatLine(index), 12, IsHeroMastered(index) ? Gold : Muted, true);
             return;
         }
 
@@ -346,6 +347,7 @@ public sealed partial class CrystalSurvivor
         TryAward(AchievementId.HellConqueror, endlessRun && hell >= 3 && elapsed >= 900f);
         TryAward(AchievementId.EndlessHell, endlessRun && hell >= 5 && elapsed >= 900f);
         CheckLadder(endlessRun);
+        CheckHeroFeats(endlessRun);
     }
 
     // Called when a run ends (defeat, victory, map clear or quitting to the menu).
