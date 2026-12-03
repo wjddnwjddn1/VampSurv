@@ -86,6 +86,7 @@ public sealed partial class CrystalSurvivor
                 return;
             }
             equippedSkills[slot] = index;
+            MarkSeen(CollectionKind.Skill, index);
         }
         skillLoadoutMessage = null;
         if (smokeTesting) return;
@@ -100,6 +101,7 @@ public sealed partial class CrystalSurvivor
         {
             skillReadyAt[i] = 1f + i * .7f;
             equippedSkillRanks[i] = 1;
+            if (equippedSkills[i] >= 0) MarkSeen(CollectionKind.Skill, equippedSkills[i]);
         }
         shieldUntil = shieldCharge = overdriveUntil = 0f;
         System.Array.Clear(runSkillRanks, 0, runSkillRanks.Length);
@@ -170,6 +172,7 @@ public sealed partial class CrystalSurvivor
 
     private void ApplySkillUpgrade(int index)
     {
+        MarkSeen(CollectionKind.Skill, index);
         int slot = System.Array.IndexOf(equippedSkills, index);
         if (slot >= 0)
         {
@@ -369,9 +372,9 @@ public sealed partial class CrystalSurvivor
 
     private void DrawSkillLoadout()
     {
-        Fill(new(0, 0, 1280, 720), new(.018f, .027f, .049f, .90f));
+        Fill(guiScreenBounds, new(.018f, .027f, .049f, .90f));
         Card(new(76, 36, 1128, 648), new(.06f, .104f, .15f), 20f);
-        Label(new(108, 52, 540, 44), "스킬 도감 · 출격 장착", 34, Text, true);
+        Label(new(108, 52, 540, 44), "출격 스킬 장착", 34, Text, true);
         int equippedCount = (equippedSkills[0] >= 0 ? 1 : 0) + (equippedSkills[1] >= 0 ? 1 : 0);
         Label(new(856, 58, 312, 34), $"선장착 {equippedCount}/2  ·  전투 최대 6슬롯", 17, Mint, true, TextAnchor.MiddleRight);
 
@@ -419,10 +422,10 @@ public sealed partial class CrystalSurvivor
             Label(new(row.x + 48f, row.y + 23f, 294f, 20f), skill.Effect, 11, Muted);
         }
 
-        if (Button(new(108, 636, 178, 36), "돌아가기   T", Mint, Ink))
+        if (Button(new(108, 636, 178, 36), "도감으로   T", Mint, Ink))
         {
             skillLoadoutMessage = null;
-            phase = Phase.Menu;
+            phase = Phase.Collection;
         }
         if (skillLoadoutMessage != null)
             Label(new(306, 636, 756, 36), skillLoadoutMessage, 16, Gold);

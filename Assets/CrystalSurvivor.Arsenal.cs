@@ -108,13 +108,13 @@ public sealed partial class CrystalSurvivor
     {
         weapons.Clear();
         weapons.Add(new Weapon { Attack = Roster[selection].Attack, Primary = true });
+        MarkSeen(CollectionKind.Weapon, (int)Roster[selection].Attack);
         Array.Clear(passiveRanks, 0, passiveRanks.Length);
         offers.Clear();
         rerollsLeft = RerollsPerRun;
         nextEliteTime = 42f * EventDelayScale;
         nextRingEventTime = 75f * EventDelayScale;
         nextSwarmEventTime = 120f * EventDelayScale;
-        toastText = null;
     }
 
     private void UpdateWeapons(float dt)
@@ -298,7 +298,10 @@ public sealed partial class CrystalSurvivor
             }
             else if (owned.Level < MaxWeaponLevel) pool.Add((new Offer(OfferKind.WeaponLevel, (int)attack), 2.2f));
             else if (!owned.Evolved && passiveRanks[(int)Evolutions[(int)attack].Partner] > 0 && (!endlessMode || elapsed >= EndlessEvolveTime))
-                offers.Add(new Offer(OfferKind.Evolve, (int)attack));
+            {
+                var evolution = new Offer(OfferKind.Evolve, (int)attack);
+                if (!IsCollectionBanned(evolution)) offers.Add(evolution);
+            }
         }
         bool passiveRoom = OwnedPassives < PassiveLimit;
         for (int i = 0; i < passiveRanks.Length; i++)
@@ -319,8 +322,10 @@ public sealed partial class CrystalSurvivor
             pool.Add((new Offer(OfferKind.Skill, i), isHeroSignature ? 1.35f : .55f));
         }
         AddSoulstoneOffersToPool(pool);
+        if (collectionBan.HasValue) pool.RemoveAll(entry => IsCollectionBanned(entry.Offer));
 
-        while (offers.Count < 3 && pool.Count > 0)
+        int offerCount = DailyOfferCount(MetaLevel(7) > 0 ? 4 : 3);
+        while (offers.Count < offerCount && pool.Count > 0)
         {
             float total = 0f;
             foreach (var entry in pool) total += entry.Weight;
@@ -335,7 +340,7 @@ public sealed partial class CrystalSurvivor
             pool.RemoveAt(pick);
         }
         if (offers.Count > 3) offers.RemoveRange(3, offers.Count - 3);
-        while (offers.Count < 3) offers.Add(new Offer(OfferKind.Heal, offers.Count));
+        while (offers.Count < offerCount) offers.Add(new Offer(OfferKind.Heal, offers.Count));
     }
 
     private void Reroll()
@@ -352,7 +357,10 @@ public sealed partial class CrystalSurvivor
         {
             case OfferKind.NewWeapon:
                 if (weapons.Count < WeaponLimit && weapons.Find(w => w.Attack == (Attack)offer.Index) == null)
+                {
                     weapons.Add(new Weapon { Attack = (Attack)offer.Index, Timer = .2f });
+                    MarkSeen(CollectionKind.Weapon, offer.Index);
+                }
                 break;
             case OfferKind.WeaponLevel:
             {
@@ -363,7 +371,11 @@ public sealed partial class CrystalSurvivor
             case OfferKind.Evolve:
             {
                 Weapon weapon = weapons.Find(w => w.Attack == (Attack)offer.Index);
-                if (weapon != null) weapon.Evolved = true;
+                if (weapon != null)
+                {
+                    weapon.Evolved = true;
+                    MarkSeen(CollectionKind.Evolution, offer.Index);
+                }
                 Shake(.25f, .2f);
                 ShowBanner("진화!", $"{WeaponName((Attack)offer.Index)} → {Evolutions[offer.Index].Name}", new Color(1f, .5f, .8f));
                 if (actor)
@@ -376,6 +388,7 @@ public sealed partial class CrystalSurvivor
             case OfferKind.NewPassive:
             case OfferKind.PassiveLevel:
                 passiveRanks[offer.Index] = Mathf.Min(MaxPassiveLevel, passiveRanks[offer.Index] + 1);
+                MarkSeen(CollectionKind.Passive, offer.Index);
                 if (offer.Index == (int)Passive.Armor)
                 {
                     maxHp += 15f;
@@ -442,6 +455,8 @@ public sealed partial class CrystalSurvivor
 
     private void DropSpecial(PickupKind kind, Vector3 origin)
     {
+        if (kind == PickupKind.Chest)
+            origin = FindObjectiveSpace(origin, .45f, .75f);
         var root = new GameObject(kind + " drop").transform;
         root.position = origin + Vector3.up * .21f;
         Transform visual;
@@ -546,6 +561,8 @@ public sealed partial class CrystalSurvivor
         {
             nextEliteTime = elapsed + (endlessMode ? 45f : 55f) * EventDelayScale;
             SpawnElite(OffscreenEntry());
+            for (int i = 1; i < DailyEliteCount && enemies.Count < EnemyLimit; i++)
+                SpawnElite(OffscreenEntry());
         }
         if (elapsed >= nextRingEventTime)
         {
@@ -648,8 +665,28 @@ public sealed partial class CrystalSurvivor
 
         int progressBefore = ProgressScore();
         toastText = null;
-        DropSpecial(PickupKind.Chest, actor.position);
-        MovePickups(.01f);
+        Vector3 start = actor.position;
+        Vector3 blockedDrop = start + Vector3.right * 5f;
+        Transform chunk = terrain[ChunkAt(blockedDrop)];
+        if (!propObstacles.TryGetValue(chunk, out var obstacles))
+            propObstacles.Add(chunk, obstacles = new List<Bounds>());
+        // The closest the player can stand to this drop is outside magnet range.
+        obstacles.Add(new Bounds(blockedDrop, new Vector3(6f, 2f, 6f)));
+        try
+        {
+            DropLoot(new Enemy { Elite = true }, blockedDrop - Vector3.right * .6f);
+            Pickup chest = pickups.Find(p => p.Kind == PickupKind.Chest);
+            if (chest == null || PropOverlap(chest.Root.position, .33f) > 0f)
+                throw new Exception("Elite chest dropped inside a solid prop");
+            Vector3 landing = chest.Root.position;
+            actor.position = new Vector3(landing.x, start.y, landing.z);
+            MovePickups(.01f);
+        }
+        finally
+        {
+            actor.position = start;
+            obstacles.RemoveAt(obstacles.Count - 1);
+        }
         if (pickups.Exists(p => p.Kind == PickupKind.Chest)) throw new Exception("Chest was not opened");
         if (phase == Phase.Upgrade)
         {

@@ -44,7 +44,7 @@ public sealed partial class CrystalSurvivor
         if (combo < 10 || elapsed >= comboUntil) return;
         float left = Mathf.Clamp01((comboUntil - elapsed) / 2.5f);
         float pop = 1f + .35f * Mathf.Exp(-(Time.unscaledTime - comboPopAt) * 6f);
-        Rect pill = new(406, 52, 140, 30);
+        Rect pill = new(406, guiSafeBounds.yMin + 52, 140, 30);
         Matrix4x4 saved = GUI.matrix;
         GUIUtility.ScaleAroundPivot(Vector2.one * pop, new Vector2(pill.center.x, pill.center.y) * guiScale + new Vector2(guiOffsetX, guiOffsetY));
         Card(pill, Fade(combo >= 100 ? Coral : Gold, .95f), 15);
@@ -131,7 +131,7 @@ public sealed partial class CrystalSurvivor
         float slide = Mathf.Clamp01(t / .22f);
         float alpha = Mathf.Clamp01((duration - t) / .35f);
         float ease = 1f - (1f - slide) * (1f - slide);
-        Rect pill = new(390, 160 - (1f - ease) * 20f, 500, 70);
+        Rect pill = new(390, guiSafeBounds.yMin + 160 - (1f - ease) * 20f, 500, 70);
         Card(pill, Fade(Color.Lerp(new Color(.1f, .08f, .14f, .94f), bannerColor, .18f), alpha * ease), 35);
         RoundFill(new Rect(pill.x + 40, pill.y + 8, pill.width - 80, 4), Fade(bannerColor, alpha * ease), 2);
         Label(new Rect(pill.x, pill.y + 10, pill.width, 36), bannerTitle, 30, Fade(bannerColor, alpha * ease), true, TextAnchor.MiddleCenter);
@@ -142,7 +142,7 @@ public sealed partial class CrystalSurvivor
     {
         float left = Mathf.Max(0f, dashReadyAt - elapsed);
         float progress = 1f - left / DashCooldown;
-        Rect chip = new(854, 668, 152, 34);
+        Rect chip = new(854, guiSafeBounds.yMax - 52, 152, 34);
         Card(chip, PanelColor, 17);
         RoundFill(new Rect(chip.x + 14, chip.y + chip.height - 6, chip.width - 28, 3), new Color(1f, 1f, 1f, .1f), 1.5f);
         RoundFill(new Rect(chip.x + 14, chip.y + chip.height - 6, (chip.width - 28) * progress, 3), Sky, 1.5f);
@@ -227,9 +227,11 @@ public sealed partial class CrystalSurvivor
     private bool DrawEdgeMarker(Vector3 world, string title, Color color)
     {
         Vector2 point = WorldToGui(world + Vector3.up * .4f, out bool visible);
-        const float left = 70f, right = 1210f, top = 124f, bottom = 595f;
+        float left = guiSafeBounds.xMin + 70f, right = guiSafeBounds.xMax - 70f;
+        float top = guiSafeBounds.yMin + 124f, bottom = guiSafeBounds.yMax - 125f;
         // Hide the marker while any part of the target is still on screen.
-        bool inside = visible && point.x > -30f && point.x < 1310f && point.y > 40f && point.y < 750f;
+        bool inside = visible && point.x > guiSafeBounds.xMin - 30f && point.x < guiSafeBounds.xMax + 30f
+            && point.y > guiSafeBounds.yMin + 40f && point.y < guiSafeBounds.yMax + 30f;
         if (inside) return false;
         Vector2 center = new(640f, 387f);
         Vector2 offset = point - center;

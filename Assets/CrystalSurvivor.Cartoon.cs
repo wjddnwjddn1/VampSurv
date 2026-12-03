@@ -350,7 +350,7 @@ public sealed partial class CrystalSurvivor
     private float lavaUntil, nextLavaDrop;
     private Material lavaMaterial;
 
-    private void DropLava(Vector3 position)
+    private Material LavaGlowMaterial()
     {
         if (!lavaMaterial)
         {
@@ -358,6 +358,82 @@ public sealed partial class CrystalSurvivor
             lavaMaterial = Owned(new Material(source) { mainTexture = SoftDot(64), name = "Lava glow" });
             if (lavaMaterial.HasProperty("_Color")) lavaMaterial.SetColor("_Color", Hdr(Lava, 1.6f));
         }
+        return lavaMaterial;
+    }
+
+    // Flat additive lava glow lying on the ground under parent. Brightness scales the vertex colour.
+    private Transform LavaGlowQuad(Transform parent, float size, float height, float brightness)
+    {
+        var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        quad.name = "Lava glow";
+        Destroy(quad.GetComponent<Collider>());
+        var renderer = quad.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = LavaGlowMaterial();
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        if (brightness < .99f)
+        {
+            var block = new MaterialPropertyBlock();
+            block.SetColor("_Color", Hdr(Lava, 1.6f * brightness));
+            renderer.SetPropertyBlock(block);
+        }
+        Transform t = quad.transform;
+        t.SetParent(parent, false);
+        t.localPosition = Vector3.up * height;
+        t.localRotation = Quaternion.Euler(90f, Random.Range(0f, 360f), 0f);
+        t.localScale = Vector3.one * size;
+        return t;
+    }
+
+    // Lava droplets thrown straight up from a geyser.
+    private void FxLavaSpout(Vector3 position)
+    {
+        if (!FxReady) return;
+        for (int i = 0; i < 18; i++)
+        {
+            Vector2 side = Random.insideUnitCircle * 1.6f;
+            embers.Emit(new ParticleSystem.EmitParams
+            {
+                position = position + Vector3.up * .3f + new Vector3(side.x, 0f, side.y) * .15f,
+                velocity = new Vector3(side.x, Random.Range(7f, 11f), side.y),
+                startLifetime = Random.Range(.45f, .8f), startSize = Random.Range(.14f, .28f),
+                startColor = Hdr(Color.Lerp(Lava, new Color(1f, .85f, .35f), Random.value * .6f), 1.6f)
+            }, 1);
+        }
+    }
+
+    // A glowing column that shoots up out of the ground and sinks back (about 0.5 s, real time).
+    private System.Collections.IEnumerator LavaColumn(Vector3 position, float radius)
+    {
+        var column = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        column.name = "Lava column";
+        Destroy(column.GetComponent<Collider>());
+        var renderer = column.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = LavaGlowMaterial();
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        Transform t = column.transform;
+        t.position = new Vector3(position.x, 0f, position.z);
+        float width = Mathf.Clamp(radius * .42f, .7f, 1.4f);
+        const float rise = .12f, hold = .1f, fall = .32f, top = 3.4f;
+        float start = Time.unscaledTime;
+        while (t)
+        {
+            float time = Time.unscaledTime - start;
+            float k = time < rise ? Mathf.SmoothStep(0f, 1f, time / rise)
+                : time < rise + hold ? 1f
+                : 1f - Mathf.Clamp01((time - rise - hold) / fall);
+            float h = top * k;
+            t.position = new Vector3(position.x, h * .5f, position.z);
+            t.localScale = new Vector3(width * (.6f + .4f * k), h * .5f + .01f, width * (.6f + .4f * k));
+            if (time >= rise + hold + fall) break;
+            yield return null;
+        }
+        if (t) Destroy(t.gameObject);
+    }
+
+    private void DropLava(Vector3 position)
+    {
+        LavaGlowMaterial();
         var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
         quad.name = "Lava patch";
         Destroy(quad.GetComponent<Collider>());

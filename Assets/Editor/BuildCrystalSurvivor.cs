@@ -169,6 +169,7 @@ public static class BuildCrystalSurvivor
     public static void Windows()
     {
         Prepare();
+        SetTestBuild(UnityEditor.Build.NamedBuildTarget.Standalone, TestBuildRequested());
         Directory.CreateDirectory("Build");
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
@@ -205,12 +206,26 @@ public static class BuildCrystalSurvivor
         Debug.Log($"CRYSTAL_BUILD_PASS {report.summary.totalSize} bytes");
     }
 
+    // Test builds open every hero (CRYSTAL_TEST_BUILD). Release builds clear the define.
+    private static void SetTestBuild(UnityEditor.Build.NamedBuildTarget target, bool test)
+    {
+        string defines = PlayerSettings.GetScriptingDefineSymbols(target);
+        var list = new System.Collections.Generic.List<string>(defines.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
+        list.Remove("CRYSTAL_TEST_BUILD");
+        if (test) list.Add("CRYSTAL_TEST_BUILD");
+        PlayerSettings.SetScriptingDefineSymbols(target, string.Join(";", list));
+    }
+
+    private static bool TestBuildRequested() =>
+        Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-test-build") >= 0;
+
     [MenuItem("Crystal Survivor/Build Android APK")]
     public static void Android()
     {
         Prepare();
         Directory.CreateDirectory("Build");
         EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
+        SetTestBuild(UnityEditor.Build.NamedBuildTarget.Android, TestBuildRequested());
         EditorUserBuildSettings.buildAppBundle = false;
         PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.crystalcavern.crystalsurvivor");
         PlayerSettings.bundleVersion = "1.0.0";

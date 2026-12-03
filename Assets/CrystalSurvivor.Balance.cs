@@ -54,11 +54,16 @@ public sealed partial class CrystalSurvivor
             null or "hard" => Difficulty.Hard,
             "easy" => Difficulty.Easy,
             "veryhard" => Difficulty.VeryHard,
+            "hell1" => Difficulty.Hell1,
+            "hell2" => Difficulty.Hell2,
+            "hell3" => Difficulty.Hell3,
+            "hell4" => Difficulty.Hell4,
+            "hell5" => Difficulty.Hell5,
             _ => null
         };
         if (!difficulty.HasValue)
         {
-            Debug.LogError("CRYSTAL_BALANCE_ERROR --crystal-balance-difficulty must be easy, hard or veryhard");
+            Debug.LogError("CRYSTAL_BALANCE_ERROR --crystal-balance-difficulty must be easy, hard, veryhard or hell1..hell5");
             Application.Quit(1);
             yield break;
         }

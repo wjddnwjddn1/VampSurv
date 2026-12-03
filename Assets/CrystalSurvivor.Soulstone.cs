@@ -499,16 +499,46 @@ public sealed partial class CrystalSurvivor
                 Enemy target = Nearest(origin, 11.5f);
                 if (target == null) return false;
                 int geysers = 2 + (rank >= 3 ? 1 : 0);
-                for (int g = 0; g < geysers; g++)
+                // Each geyser bursts under a different enemy (nearest first), never on the hero,
+                // one after another so the eruption reads as a chain rather than one flash.
+                var picked = new HashSet<Enemy> { target };
+                var spots = new List<Vector3> { target.Root.position };
+                while (spots.Count < geysers)
                 {
-                    Vector3 pos = g == 0 ? target.Root.position
-                        : origin + Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward * Random.Range(2.5f, 6.5f);
-                    AreaHit(pos, 2.4f, 34f * rankPower, Lava, showRing: !FxReady);
-                    AreaBurn(pos, 2.4f, 12f * rankPower);
-                    if (FxReady) FxExplosion(pos, 2.4f * AreaScale, Lava);
-                    SpawnSoulZone(SoulZoneKind.MagmaPool, pos, 2.3f, 4.2f, 10f * rankPower, SkillTag.Area | SkillTag.Lasting | SkillTag.Fire);
+                    Enemy next = Nearest(origin, 11.5f, picked);
+                    Vector3 spot = next != null ? next.Root.position
+                        : target.Root.position + Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward * Random.Range(2.6f, 4f);
+                    if (next != null) picked.Add(next);
+                    Vector3 fromHero = spot - origin;
+                    fromHero.y = 0f;
+                    if (fromHero.magnitude < 2.6f) spot = origin + (fromHero.sqrMagnitude > .01f ? fromHero.normalized : Vector3.forward) * 2.6f;
+                    spots.Add(spot);
                 }
-                PlaySfx(boomSound, .6f, .12f);
+                float power = rankPower;
+                for (int g = 0; g < spots.Count; g++)
+                {
+                    Vector3 pos = spots[g];
+                    void Erupt()
+                    {
+                        if (phase != Phase.Playing && phase != Phase.Upgrade) return;
+                        string saved = damageSource;
+                        damageSource = SkillCatalog[(int)SkillId.MagmaEruption].Name;
+                        AreaHit(pos, 2.4f, 34f * power, Lava, showRing: !FxReady);
+                        AreaBurn(pos, 2.4f, 12f * power);
+                        damageSource = saved;
+                        if (FxReady)
+                        {
+                            FxExplosion(pos, 2.4f * AreaScale, Lava);
+                            FxLavaSpout(pos);
+                        }
+                        StartCoroutine(LavaColumn(pos, 2.4f * AreaScale));
+                        SpawnSoulZone(SoulZoneKind.MagmaPool, pos, 2.3f, 4.2f, 10f * power, SkillTag.Area | SkillTag.Lasting | SkillTag.Fire);
+                        PlaySfx(boomSound, .5f, .15f);
+                    }
+                    if (g == 0) Erupt();
+                    else if (FxReady) FxLater(.14f * g, Erupt);
+                    else Erupt();
+                }
                 return true;
             }
             case SkillId.CrystalArrowRain:
@@ -633,8 +663,17 @@ public sealed partial class CrystalSurvivor
             Transform ring = MakeCircle(Vector3.zero, color);
             ring.SetParent(root, false);
             ring.localScale = new Vector3(radius, 1f, radius);
-            Transform disc = Shape("Zone glow", PrimitiveType.Cylinder, new(0f, .018f, 0f), new(radius * 1.9f, .006f, radius * 1.9f), color * .42f, root);
-            disc.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            if (kind == SoulZoneKind.MagmaPool && LavaGlowMaterial())
+            {
+                // Molten pool: an additive hot core over a wider dim glow, instead of a flat brown disc.
+                LavaGlowQuad(root, radius * 2.3f, .03f, .55f);
+                LavaGlowQuad(root, radius * 1.3f, .04f, 1f);
+            }
+            else
+            {
+                Transform disc = Shape("Zone glow", PrimitiveType.Cylinder, new(0f, .018f, 0f), new(radius * 1.9f, .006f, radius * 1.9f), color * .42f, root);
+                disc.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            }
         }
 
         activeSoulZones.Add(new SoulZone
@@ -759,7 +798,7 @@ public sealed partial class CrystalSurvivor
 
     private SoulstoneRarity RollSoulstoneRarity()
     {
-        float luckBoost = level * .012f + passiveRanks[(int)Passive.Luck] * .03f;
+        float luckBoost = level * .012f + passiveRanks[(int)Passive.Luck] * .03f + MetaLevel(8) * .02f;
         float roll = Random.value;
         if (roll < Mathf.Min(.30f, .07f + luckBoost)) return SoulstoneRarity.Epic;
         if (roll < Mathf.Min(.68f, .34f + luckBoost * 1.5f)) return SoulstoneRarity.Rare;
@@ -818,6 +857,7 @@ public sealed partial class CrystalSurvivor
     private void ApplySoulstoneOffer(int packed)
     {
         var (mod, rarity) = UnpackSoulstoneOffer(packed);
+        MarkSeen(CollectionKind.Trait, (int)mod);
         int r = (int)rarity;
         soulCardsTaken++;
         switch (mod)
@@ -930,7 +970,7 @@ public sealed partial class CrystalSurvivor
         const float slotSize = 54f, gap = 8f;
         float barWidth = totalSlots * slotSize + (totalSlots - 1) * gap + 24f;
         float startX = (1280f - barWidth) * .5f;
-        float barY = 632f;
+        float barY = guiSafeBounds.yMax - 88f;
 
         Card(new Rect(startX, barY, barWidth, 78f), new Color(.06f, .09f, .15f, .94f), 16f);
 

@@ -24,7 +24,10 @@ public sealed partial class CrystalSurvivor
         new("자석 장갑", "수집 범위 +10%", 5, 25),
         new("빠른 손", "공격 속도 +4%", 5, 40),
         new("다시 뽑기", "레벨업 다시 뽑기 +1", 2, 80),
-        new("두 번째 숨", "런마다 1회 부활 (체력 50%)", 1, 200)
+        new("두 번째 숨", "런마다 1회 부활 (체력 50%)", 1, 200),
+        new("네 번째 카드", "레벨업 선택지 4장", 1, 500),
+        new("행운의 부적", "희귀·영웅 특성 확률 증가", 5, 50),
+        new("조각 수집가", "수정 조각 획득 +10%", 5, 60)
     };
 
     private int shardBank = -1;
@@ -70,6 +73,10 @@ public sealed partial class CrystalSurvivor
         collectionRange *= 1f + .1f * MetaLevel(3);
         attackSpeed *= 1f + .04f * MetaLevel(4);
         rerollsLeft += MetaLevel(5);
+        // The "진화의 힘" achievement grants one permanent extra reroll.
+        if (!smokeTesting && !balanceTesting && HasAchievement(AchievementId.Evolution)) rerollsLeft++;
+        // A hero who finished all three of its challenges hits a little harder.
+        if (!dailyRun.HasValue && IsHeroMastered(selection)) damageMultiplier *= 1f + MasteryDamageBonus;
         revivesLeft = MetaLevel(6);
         runShards = 0;
         runShardsPaid = clearBonus = false;
@@ -77,14 +84,20 @@ public sealed partial class CrystalSurvivor
     }
 
     // Shards for this run: kills, time survived, bosses, and a bonus for clearing a story map.
-    private int ShardsEarned(bool cleared) =>
-        kills / 12 + Mathf.FloorToInt(elapsed / 60f) * 4 + bossesDefeated * 25 + (cleared ? 40 : 0);
+    private int ShardsEarned(bool cleared) => Mathf.FloorToInt(ShardRewardScale * DailyRunShardScale * (1f + .1f * MetaLevel(9)) *
+        (kills / 12 + Mathf.FloorToInt(elapsed / 60f) * 4 + bossesDefeated * 25 + (cleared ? 40 : 0)));
 
     // Pays only what is new since the last payout, so a run that continues after victory still earns.
     private void PayShards(bool cleared)
     {
         clearBonus |= cleared;
         runShardsPaid = true;
+        // The daily expedition borrows heroes and bends the rules, so it pays its own bonus instead.
+        if (!dailyRun.HasValue)
+        {
+            OnRunFinished();
+            if (cleared) OnRunCleared();
+        }
         int total = ShardsEarned(clearBonus);
         int delta = total - runShards;
         if (delta <= 0) return;
@@ -132,7 +145,7 @@ public sealed partial class CrystalSurvivor
 
     private void DrawMetaShop()
     {
-        Fill(new(0, 0, 1280, 720), new(.018f, .027f, .049f, .86f));
+        Fill(guiScreenBounds, new(.018f, .027f, .049f, .86f));
         RoundFill(new(213, 60, 854, 604), new(.06f, .104f, .15f), 22f);
         Label(new(248, 82, 500, 52), "영구 강화", 38, Text, true);
         Label(new(250, 136, 600, 29), "탐험마다 모은 수정 조각으로 능력을 영구히 올립니다.", 18, Muted);
@@ -144,18 +157,18 @@ public sealed partial class CrystalSurvivor
             int level = MetaLevel(i);
             bool maxed = level >= item.MaxLevel;
             bool affordable = !maxed && ShardBank >= MetaCost(i);
-            Rect row = new(250, 180 + i * 56, 780, 48);
+            Rect row = new(250 + i % 2 * 400, 180 + i / 2 * 80, 380, 72);
             RoundFill(row, new(.10f, .15f, .23f), 14f);
-            Label(new(row.x + 16, row.y, 170, row.height), item.Name, 18, Text, true);
-            Label(new(row.x + 190, row.y, 290, row.height), item.Effect, 16, Muted);
+            Label(new(row.x + 16, row.y + 6, 150, 24), item.Name, 18, Text, true);
+            Label(new(row.x + 16, row.y + 36, 220, 24), item.Effect, 15, Muted);
             for (int pip = 0; pip < item.MaxLevel; pip++)
-                RoundFill(new(row.x + 480 + pip * 20, row.y + 18, 14, 12), pip < level ? Gold : new Color(.2f, .26f, .34f), 6f);
-            Rect buy = new(row.x + 640, row.y + 6, 128, 36);
+                RoundFill(new(row.x + 174 + pip * 14, row.y + 15, 10, 8), pip < level ? Gold : new Color(.2f, .26f, .34f), 4f);
+            Rect buy = new(row.x + 250, row.y + 12, 114, 44);
             if (maxed) Label(buy, "최대", 16, Mint, true, TextAnchor.MiddleCenter);
-            else if (Button(buy, $"{MetaCost(i)}", affordable ? Gold : new Color(.19f, .24f, .33f), affordable ? Ink : Muted) && affordable)
+            else if (Button(buy, $"{MetaCost(i)}", Gold, Ink, affordable))
                 BuyMeta(i);
         }
-        if (Button(new(250, 584, 177, 44), "돌아가기   U", Mint, Ink)) phase = Phase.Menu;
+        if (Button(new(250, 594, 177, 48), "돌아가기   U", Mint, Ink)) phase = Phase.Menu;
     }
 
     private void TestMeta()
