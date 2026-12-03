@@ -148,18 +148,18 @@ public sealed partial class CrystalSurvivor
             int level = MetaLevel(i);
             bool maxed = level >= item.MaxLevel;
             bool affordable = !maxed && ShardBank >= MetaCost(i);
-            Rect row = new(250, 180 + i * 56, 780, 48);
+            Rect row = new(250 + i % 2 * 400, 180 + i / 2 * 80, 380, 72);
             RoundFill(row, new(.10f, .15f, .23f), 14f);
-            Label(new(row.x + 16, row.y, 170, row.height), item.Name, 18, Text, true);
-            Label(new(row.x + 190, row.y, 290, row.height), item.Effect, 16, Muted);
+            Label(new(row.x + 16, row.y + 6, 150, 24), item.Name, 18, Text, true);
+            Label(new(row.x + 16, row.y + 36, 220, 24), item.Effect, 15, Muted);
             for (int pip = 0; pip < item.MaxLevel; pip++)
-                RoundFill(new(row.x + 480 + pip * 20, row.y + 18, 14, 12), pip < level ? Gold : new Color(.2f, .26f, .34f), 6f);
-            Rect buy = new(row.x + 640, row.y + 6, 128, 36);
+                RoundFill(new(row.x + 174 + pip * 14, row.y + 15, 10, 8), pip < level ? Gold : new Color(.2f, .26f, .34f), 4f);
+            Rect buy = new(row.x + 250, row.y + 12, 114, 44);
             if (maxed) Label(buy, "최대", 16, Mint, true, TextAnchor.MiddleCenter);
-            else if (Button(buy, $"{MetaCost(i)}", affordable ? Gold : new Color(.19f, .24f, .33f), affordable ? Ink : Muted) && affordable)
+            else if (Button(buy, $"{MetaCost(i)}", Gold, Ink, affordable))
                 BuyMeta(i);
         }
-        if (Button(new(250, 584, 177, 44), "돌아가기   U", Mint, Ink)) phase = Phase.Menu;
+        if (Button(new(250, 594, 177, 48), "돌아가기   U", Mint, Ink)) phase = Phase.Menu;
     }
 
     private void TestMeta()

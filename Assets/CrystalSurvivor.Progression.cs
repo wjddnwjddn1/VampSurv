@@ -17,7 +17,7 @@ public sealed partial class CrystalSurvivor
     private const string AchievementPrefix = "crystal-achievement-";
 
     // How each hero opens. Starter heroes are always open; Shards > 0 means it can be bought.
-    // Heroes with MapsRequired / NeedsDeepMedal keep their story unlocks; Achievement >= 0 means an achievement opens it.
+    // Heroes without a shard price or achievement use their existing story unlocks.
     private readonly struct HeroUnlock
     {
         public readonly bool Starter;
@@ -129,13 +129,31 @@ public sealed partial class CrystalSurvivor
         return true; // story-unlocked heroes: MapsRequired / NeedsDeepMedal decide
     }
 
-    private bool CanBuyHero(int index) =>
-        index >= 0 && index < HeroUnlocks.Length && HeroUnlocks[index].Shards > 0 && !IsHeroOwned(index);
-
-    private bool BuyHero(int index)
+    // A smoke run supplies its own ownership and balance while sharing the purchase checks.
+    private sealed class HeroPurchaseTestState
     {
-        if (!CanBuyHero(index) || ShardBank < HeroUnlocks[index].Shards) return false;
-        shardBank = ShardBank - HeroUnlocks[index].Shards;
+        public int Balance;
+        public readonly bool[] Owned = new bool[HeroUnlocks.Length];
+    }
+
+    private bool CanBuyHero(int index, HeroPurchaseTestState testState = null) =>
+        index >= 0 && index < HeroUnlocks.Length && HeroUnlocks[index].Shards > 0 &&
+        !(testState?.Owned[index] ?? IsHeroOwned(index));
+
+    private bool BuyHero(int index, HeroPurchaseTestState testState = null)
+    {
+        if ((testState == null && ProgressFrozen) || !CanBuyHero(index, testState)) return false;
+        int balance = testState?.Balance ?? ShardBank;
+        int cost = HeroUnlocks[index].Shards;
+        if (balance < cost) return false;
+        balance -= cost;
+        if (testState != null)
+        {
+            testState.Balance = balance;
+            testState.Owned[index] = true;
+            return true;
+        }
+        shardBank = balance;
         PlayerPrefs.SetInt(ShardKey, shardBank);
         PlayerPrefs.SetInt(HeroUnlockPrefix + index, 1);
         PlayerPrefs.Save();
@@ -149,11 +167,139 @@ public sealed partial class CrystalSurvivor
     private string HeroLockText(int index)
     {
         HeroUnlock unlock = HeroUnlocks[index];
-        if (unlock.Achievement >= 0 && !HasAchievement((AchievementId)unlock.Achievement))
+        if (unlock.Achievement >= 0)
             return $"업적: {Achievements[unlock.Achievement].Name}";
         if (unlock.Shards > 0) return $"수정 조각 {unlock.Shards}";
         Hero hero = Roster[index];
         return hero.NeedsDeepMedal ? "무한 골렘 3마리" : $"{hero.MapsRequired}맵 클리어";
+    }
+
+    private void DrawMenuHeroDetails(int index)
+    {
+        Hero hero = Roster[index];
+        HeroClassSpec spec = HeroClassSpecs[index];
+        var skill = SkillCatalog[(int)spec.ExclusiveSkill];
+        Label(new(766, 309, 436, 22), $"{hero.Name}  ·  {spec.Archetype}", 15, Mint, true);
+        Label(new(766, 331, 436, 32), hero.Power, 25, hero.Color, true);
+        Label(new(766, 363, 436, 22), hero.Description, 14, Text);
+        Label(new(766, 385, 436, 20), $"고유 특성: {spec.Trait}", 12, Sky, true);
+        Label(new(766, 405, 436, 20), $"전용 스킬: {skill.Name} — {skill.Effect}", 12, Gold, true);
+        if (IsHeroAvailable(index)) return;
+
+        HeroUnlock unlock = HeroUnlocks[index];
+        if (CanBuyHero(index))
+        {
+            bool affordable = ShardBank >= unlock.Shards;
+            if (Button(new(766, 429, 264, 44), $"수정 조각 {unlock.Shards}으로 해금", Gold, Ink, affordable) &&
+                BuyHero(index))
+                Select(index);
+            Label(new(1042, 429, 160, 44), $"보유 {ShardBank:N0}개", 17, affordable ? Gold : Muted, true,
+                TextAnchor.MiddleRight);
+        }
+        else
+        {
+            string condition = unlock.Achievement >= 0
+                ? $"‘{Achievements[unlock.Achievement].Name}’ 업적 달성 · {Achievements[unlock.Achievement].Goal}"
+                : HeroLockText(index);
+            Label(new(766, 429, 436, 44), $"해금 조건  ·  {condition}", 14, Muted, true, wrap: true);
+        }
+    }
+
+    private static readonly Rect AchievementViewport = new(250, 156, 780, 418);
+    private const float AchievementRowStep = 84f;
+    private const float AchievementRowHeight = 76f;
+    private static float AchievementListHeight => ((Achievements.Length + 1) / 2 - 1) * AchievementRowStep + AchievementRowHeight;
+    private static float AchievementScrollMax => Mathf.Max(0f, AchievementListHeight - AchievementViewport.height);
+    private float achievementScroll;
+    private int achievementFinger = -1;
+
+    private void OpenAchievements()
+    {
+        achievementScroll = 0f;
+        achievementFinger = -1;
+        phase = Phase.Achievements;
+    }
+
+    private void ScrollAchievements(float delta) =>
+        achievementScroll = Mathf.Clamp(achievementScroll + delta, 0f, AchievementScrollMax);
+
+    private void UpdateAchievementScroll()
+    {
+        if (Input.GetKeyDown(KeyCode.DownArrow)) ScrollAchievements(AchievementRowStep);
+        if (Input.GetKeyDown(KeyCode.UpArrow)) ScrollAchievements(-AchievementRowStep);
+        if (Input.touchCount > 0)
+        {
+            GetGuiLayout(out float scale, out Vector2 offset, out _);
+            for (int i = 0; i < Input.touchCount; i++)
+            {
+                Touch touch = Input.GetTouch(i);
+                if (touch.fingerId == achievementFinger)
+                {
+                    if (touch.phase == TouchPhase.Moved) ScrollAchievements(touch.deltaPosition.y / scale);
+                    if (touch.phase is TouchPhase.Ended or TouchPhase.Canceled) achievementFinger = -1;
+                    return;
+                }
+                if (achievementFinger == -1 && touch.phase == TouchPhase.Began &&
+                    AchievementViewport.Contains((new Vector2(touch.position.x, Screen.height - touch.position.y) - offset) / scale))
+                {
+                    achievementFinger = touch.fingerId;
+                    return;
+                }
+            }
+        }
+        achievementFinger = -1;
+    }
+
+    private void DrawAchievements()
+    {
+        Fill(guiScreenBounds, new(.018f, .027f, .049f, .86f));
+        RoundFill(new(213, 60, 854, 604), new(.06f, .104f, .15f), 22f);
+        Label(new(248, 82, 500, 52), "업적", 38, Text, true);
+        Rect countBadge = new(842, 94, 188, 40);
+        RoundFill(countBadge, new(.13f, .2f, .27f), 20f);
+        Label(countBadge, $"달성 {AchievementCount} / {Achievements.Length}", 18, Mint, true, TextAnchor.MiddleCenter);
+
+        Event input = Event.current;
+        if (input.type == EventType.ScrollWheel && AchievementViewport.Contains(input.mousePosition))
+        {
+            ScrollAchievements(input.delta.y * 28f);
+            input.Use();
+        }
+
+        int heroes = UnlockedHeroCount;
+        GUI.BeginGroup(AchievementViewport);
+        for (int i = 0; i < Achievements.Length; i++)
+        {
+            float y = i / 2 * AchievementRowStep - achievementScroll;
+            if (y + AchievementRowHeight <= 0f || y >= AchievementViewport.height) continue;
+            Achievement item = Achievements[i];
+            AchievementId id = (AchievementId)i;
+            bool done = HasAchievement(id);
+            float x = i % 2 * 386f;
+            RoundFill(new(x, y, 374, AchievementRowHeight), new(.10f, .15f, .23f), 14f);
+            Label(new(x + 14, y + 6, 194, 22), item.Name, 17, Text, true);
+            string status = done ? "달성" : id switch
+            {
+                AchievementId.Collector => $"미달성  {Mathf.Min(heroes, 6)}/6",
+                AchievementId.FullParty => $"미달성  {heroes}/{Roster.Length}",
+                AchievementId.MineConquered => $"미달성  {clearedChapters}/{Chapters.Length}",
+                _ => "미달성"
+            };
+            Label(new(x + 214, y + 6, 146, 22), status, 14, done ? Mint : Muted, true, TextAnchor.MiddleRight);
+            Label(new(x + 14, y + 28, 346, 21), item.Goal, 14, Muted);
+            Label(new(x + 14, y + 49, 346, 20), $"보상  수정 조각 +{item.Reward:N0}", 14, Gold);
+        }
+        GUI.EndGroup();
+
+        if (AchievementScrollMax > 0f)
+        {
+            Rect track = new(1020, AchievementViewport.y, 8, AchievementViewport.height);
+            RoundFill(track, new(.10f, .15f, .23f), 4f);
+            float thumbHeight = track.height * AchievementViewport.height / AchievementListHeight;
+            float thumbY = track.y + (track.height - thumbHeight) * achievementScroll / AchievementScrollMax;
+            RoundFill(new(track.x, thumbY, track.width, thumbHeight), Muted, 4f);
+        }
+        if (Button(new(250, 594, 177, 48), "돌아가기   A", Mint, Ink)) phase = Phase.Menu;
     }
 
     private int UnlockedHeroCount
@@ -222,7 +368,6 @@ public sealed partial class CrystalSurvivor
 
     private void TestRoguelikeUnlocks()
     {
-        // Starter heroes are open; a shard hero and the achievement hero are not (outside tests).
         if (!HeroUnlocks[0].Starter || HeroUnlocks.Length != Roster.Length)
             throw new System.Exception("Hero unlock table does not match the roster");
         if (Achievements.Length != (int)AchievementId.Count)
@@ -230,5 +375,21 @@ public sealed partial class CrystalSurvivor
         if (HeroLockText(3) != "수정 조각 150" || !HeroLockText(12).StartsWith("업적"))
             throw new System.Exception("Hero lock text is wrong");
         if (!IsHeroOwned(3)) throw new System.Exception("Tests must see every hero");
+
+        int savedBank = shardBank;
+        const int hero = 3;
+        int cost = HeroUnlocks[hero].Shards;
+        var purchase = new HeroPurchaseTestState { Balance = cost - 1 };
+        if (!CanBuyHero(hero, purchase) || BuyHero(hero, purchase) || purchase.Owned[hero] || purchase.Balance != cost - 1)
+            throw new System.Exception("An unaffordable hero purchase changed progress");
+
+        purchase.Balance = cost * 2;
+        if (!BuyHero(hero, purchase) || !purchase.Owned[hero] || purchase.Balance != cost)
+            throw new System.Exception("Hero purchase did not unlock and deduct the cost");
+
+        if (BuyHero(hero, purchase) || BuyHero(0, purchase) || BuyHero(5, purchase) ||
+            BuyHero(12, purchase) || BuyHero(-1, purchase) || BuyHero(Roster.Length, purchase) ||
+            purchase.Balance != cost || shardBank != savedBank)
+            throw new System.Exception("An invalid or repeated hero purchase changed progress");
     }
 }
