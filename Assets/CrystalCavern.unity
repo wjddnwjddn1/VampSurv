@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &1834638367
+--- !u!1 &54891392
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1834638369}
-  - component: {fileID: 1834638368}
+  - component: {fileID: 54891394}
+  - component: {fileID: 54891393}
   m_Layer: 0
   m_Name: Crystal Survivor
   m_TagString: Untagged
@@ -136,13 +136,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1834638368
+--- !u!114 &54891393
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1834638367}
+  m_GameObject: {fileID: 54891392}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0a52fa5fec2537549930bba06db58f6a, type: 3}
@@ -170,7 +170,7 @@ MonoBehaviour:
   miteVariants:
   - {fileID: 1480247361615323319, guid: 6569aeec479963e41832d3baa3dfa7e1, type: 3}
   - {fileID: 8939603766230011853, guid: 440ff404f90d49142b7451acbd488889, type: 3}
-  - {fileID: -1444102351562645812, guid: ea34bf6c44fe38b42b598a31d2dda8c1, type: 3}
+  - {fileID: -5028245154832722154, guid: ea34bf6c44fe38b42b598a31d2dda8c1, type: 3}
   - {fileID: 8771091787928289351, guid: d78c9089900a0aa4b92aab67cee16591, type: 3}
   - {fileID: 8771091787928289351, guid: d31f10ee1108730478a609fe68c85b0c, type: 3}
   - {fileID: 8771091787928289351, guid: 2bca5f62c2cef6f4bb1b2fbabe23cda5, type: 3}
@@ -227,13 +227,13 @@ MonoBehaviour:
   - {fileID: 8771091787928289351, guid: b17300e3c820bd74f82c74bb4e8dfdb9, type: 3}
   - {fileID: 3593352793040926297, guid: 77804a1fc02ea2741aa3d9375ee18a52, type: 3}
   - {fileID: 4813681199406985648, guid: 7fcce68970273944281e2d39b49afee7, type: 3}
---- !u!4 &1834638369
+--- !u!4 &54891394
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1834638367}
+  m_GameObject: {fileID: 54891392}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -246,4 +246,4 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 1834638369}
+  - {fileID: 54891394}
