@@ -1,6 +1,7 @@
 /Library/
 /Temp/
 /Obj/
+/.utmp/
 /Build/
 /Builds/
 /Logs/

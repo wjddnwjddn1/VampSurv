@@ -204,4 +204,45 @@ public static class BuildCrystalSurvivor
             throw new InvalidOperationException($"macOS build failed: {report.summary.result}");
         Debug.Log($"CRYSTAL_BUILD_PASS {report.summary.totalSize} bytes");
     }
+
+    [MenuItem("Crystal Survivor/Build Android APK")]
+    public static void Android()
+    {
+        Prepare();
+        Directory.CreateDirectory("Build");
+        EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
+        EditorUserBuildSettings.buildAppBundle = false;
+        PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.crystalcavern.crystalsurvivor");
+        PlayerSettings.bundleVersion = "1.0.0";
+        PlayerSettings.Android.bundleVersionCode = 1;
+        PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)26;
+        PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
+        PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+        PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+        PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+        PlayerSettings.allowedAutorotateToPortrait = false;
+        PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+        PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+        PlayerSettings.allowedAutorotateToLandscapeRight = true;
+
+        var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Branding/CrystalSurvivorIcon.png");
+        if (icon != null)
+        {
+            var androidTarget = UnityEditor.Build.NamedBuildTarget.Android;
+            int[] sizes = PlayerSettings.GetIconSizes(androidTarget, IconKind.Any);
+            if (sizes != null && sizes.Length > 0)
+                PlayerSettings.SetIcons(androidTarget, Enumerable.Repeat(icon, sizes.Length).ToArray(), IconKind.Any);
+        }
+
+        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+        {
+            scenes = new[] { ScenePath },
+            locationPathName = "Build/CrystalSurvivor.apk",
+            target = BuildTarget.Android,
+            options = BuildOptions.CompressWithLz4HC
+        });
+        if (report.summary.result != BuildResult.Succeeded)
+            throw new InvalidOperationException($"Android build failed: {report.summary.result}");
+        Debug.Log($"CRYSTAL_ANDROID_BUILD_PASS {report.summary.totalSize} bytes");
+    }
 }

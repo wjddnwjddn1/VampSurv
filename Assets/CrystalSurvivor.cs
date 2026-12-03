@@ -250,9 +250,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         // Tests always run on the original (Hard) tuning, whatever the player saved.
         if (smokeTesting) gameDifficulty = Difficulty.Hard;
         else LoadDifficulty();
+        InitMobilePlatform();
         world = new GameObject("Crystal Cavern").transform;
         MakeArena();
-        uiFont = Owned(LoadInstalledUiFont(22));
+        uiFont = LoadInstalledUiFont(22);
         audioSource = gameObject.AddComponent<AudioSource>();
         audioSource.playOnAwake = false;
         sfxSource = gameObject.AddComponent<AudioSource>();
@@ -663,17 +664,19 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Time.timeScale = phase is Phase.Paused or Phase.Upgrade or Phase.Victory ? 0f : Time.unscaledTime < hitStopUntil ? .06f : 1f;
         view.orthographicSize = Mathf.Max(9.9f, 14.6f / view.aspect);
         if (Input.GetKeyDown(KeyCode.M)) audioEnabled = !audioEnabled;
+        PollTouchControls();
         UpdateMusic();
         if (phase == Phase.Menu)
         {
             RefreshTerrain(Vector3.zero);
             actorVisual.Rotate(0f, 13 * Time.deltaTime, 0f);
+            UpdateMenuGamepad();
             for (int i = 0; i < Roster.Length && i < 10; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha0 + (i + 1) % 10))) Select(i);
             for (int i = 0; i < Chapters.Length; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.F1 + i))) SelectChapter(i);
             if (Input.GetKeyDown(KeyCode.D)) CycleDifficulty();
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.JoystickButton7)) phase = Phase.Briefing;
+            if (Input.GetKeyDown(KeyCode.Return) || GamepadPausePressed()) phase = Phase.Briefing;
             if (EndlessUnlocked && Input.GetKeyDown(KeyCode.E)) Begin(true);
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.R)) phase = Phase.Loadout;
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.T)) phase = Phase.Skills;
@@ -682,7 +685,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         if (phase == Phase.Skills)
         {
-            if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Escape))
+            if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed())
             {
                 skillLoadoutMessage = null;
                 phase = Phase.Menu;
@@ -693,23 +696,24 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         {
             for (int i = 0; i < Gear.Length && i < 9; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) EquipGear(i);
-            if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.Escape)) phase = Phase.Menu;
+            if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) phase = Phase.Menu;
             return;
         }
         if (phase == Phase.Meta)
         {
-            if (Input.GetKeyDown(KeyCode.U) || Input.GetKeyDown(KeyCode.Escape)) phase = Phase.Menu;
+            if (Input.GetKeyDown(KeyCode.U) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) phase = Phase.Menu;
             return;
         }
         if (phase == Phase.Briefing)
         {
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.JoystickButton7) || Input.GetKeyDown(KeyCode.JoystickButton0)) Begin();
-            if (Input.GetKeyDown(KeyCode.Escape)) phase = Phase.Menu;
+            if (Input.GetKeyDown(KeyCode.Return) || GamepadConfirmPressed()) Begin();
+            if (Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) phase = Phase.Menu;
             return;
         }
         if (phase == Phase.Upgrade)
         {
-            if (Input.GetKeyDown(KeyCode.Tab)) replaceSkillCursor = (replaceSkillCursor + 1) % RunSkillLimit;
+            if (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.JoystickButton4))
+                replaceSkillCursor = (replaceSkillCursor + 1) % Mathf.Max(1, DynamicRunSkillLimit);
             for (int i = 0; i < 3; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) ChooseUpgrade(i);
             if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.JoystickButton3)) Reroll();
@@ -718,26 +722,32 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         if (phase == Phase.Defeat)
         {
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.JoystickButton7)) Begin(endlessMode);
-            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) ShowMenu();
+            if (Input.GetKeyDown(KeyCode.Return) || GamepadConfirmPressed()) Begin(endlessMode);
+            if (Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) ShowMenu();
             return;
         }
         if (phase == Phase.Victory)
         {
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.JoystickButton0)) ContinueAfterVictory();
-            if (Input.GetKeyDown(KeyCode.Escape)) ShowMenu();
+            if (Input.GetKeyDown(KeyCode.Return) || GamepadConfirmPressed()) ContinueAfterVictory();
+            if (Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) ShowMenu();
             return;
         }
         if (phase == Phase.RescueComplete)
         {
-            if (Input.GetKeyDown(KeyCode.Return)) NextAfterEnding();
+            if (Input.GetKeyDown(KeyCode.Return) || GamepadConfirmPressed()) NextAfterEnding();
             else if (chapter >= RiftChapter && Input.GetKeyDown(KeyCode.E)) Begin(true);
-            else if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) ShowMenu();
+            else if (Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) ShowMenu();
             return;
         }
-        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7))
+        if (Input.GetKeyDown(KeyCode.Escape) || GamepadPausePressed())
         {
             phase = phase == Phase.Playing ? Phase.Paused : Phase.Playing;
+            return;
+        }
+        if (phase == Phase.Paused)
+        {
+            if (GamepadConfirmPressed()) phase = Phase.Playing;
+            else if (GamepadBackPressed()) ShowMenu();
             return;
         }
         if (phase != Phase.Playing) return;
@@ -747,8 +757,15 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) movement.z -= 1;
         if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) movement.x += 1;
         if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) movement.x -= 1;
-        movement = movement.sqrMagnitude > 0f ? movement.normalized : GamepadStick();
-        if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.JoystickButton0) || Input.GetKeyDown(KeyCode.JoystickButton5))
+        if (movement.sqrMagnitude > 0f) movement = movement.normalized;
+        else if (touchMoveVector.sqrMagnitude > 0f) movement = touchMoveVector;
+        else
+        {
+            Vector3 stick = GamepadStick();
+            if (stick.sqrMagnitude > 0f) { gamepadActive = true; touchControlsActive = false; }
+            movement = stick;
+        }
+        if (Input.GetKeyDown(KeyCode.Space) || touchDashQueued || GamepadDashPressed())
             TryDash(movement.normalized);
         Tick(Time.deltaTime, movement);
     }
@@ -1886,9 +1903,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     {
         if (modelShowcase) return;
         if (balanceTesting && Event.current.type is not (EventType.Layout or EventType.Repaint)) return;
-        float scale = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
-        float offsetX = (Screen.width - 1280f * scale) / 2f;
-        float offsetY = (Screen.height - 720f * scale) / 2f;
+        Rect safe = Screen.safeArea;
+        if (safe.width < 100f || safe.height < 100f) safe = new Rect(0f, 0f, Screen.width, Screen.height);
+        float scale = Mathf.Min(safe.width / 1280f, safe.height / 720f);
+        float offsetX = safe.x + (safe.width - 1280f * scale) * .5f;
+        float offsetY = (Screen.height - safe.yMax) + (safe.height - 720f * scale) * .5f;
         GUI.matrix = Matrix4x4.TRS(new Vector3(offsetX, offsetY, 0), Quaternion.identity, Vector3.one * scale);
         guiScale = scale;
         guiOffsetX = offsetX;
@@ -1906,7 +1925,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         DrawDamageNumbers(scale, offsetX, offsetY);
         DrawCasualHud();
         if (!endlessMode) DrawRescueObjective(scale, offsetX, offsetY);
-        if (phase == Phase.Playing) DrawBanner();
+        if (phase == Phase.Playing)
+        {
+            DrawBanner();
+            DrawMobileControls();
+        }
         if (phase == Phase.Upgrade) DrawCasualUpgrades();
         if (phase == Phase.Paused)
         {
@@ -2574,6 +2597,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestFloodgate(capture);
             TestDifficulty();
             TestSoulstoneAndTripoAssets();
+            TestMobileControls();
             Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy projectile flight and impact bounds, enemy warning removal, maps and unlocks");
             Application.Quit(0);
         }

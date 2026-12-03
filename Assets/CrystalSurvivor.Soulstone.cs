@@ -112,7 +112,9 @@ public sealed partial class CrystalSurvivor
 
     private static Font LoadInstalledUiFont(int size)
     {
-        string[] candidates = { "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "NanumGothic", "Microsoft YaHei", "Segoe UI", "Arial" };
+        Font bundled = Resources.Load<Font>("Fonts/Pretendard-SemiBold");
+        if (bundled != null) return bundled;
+        string[] candidates = { "Pretendard", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "NanumGothic", "Microsoft YaHei", "Segoe UI", "Arial" };
         string[] installed = Font.GetOSInstalledFontNames();
         var matched = new List<string>();
         foreach (string candidate in candidates)
@@ -121,7 +123,7 @@ public sealed partial class CrystalSurvivor
                 matched.Add(candidate);
         }
         if (matched.Count == 0) matched.Add("Arial");
-        return Font.CreateDynamicFontFromOSFont(matched.ToArray(), size);
+        return Owned(Font.CreateDynamicFontFromOSFont(matched.ToArray(), size));
     }
 
     private static Color SoulstoneRarityColor(SoulstoneRarity rarity) => rarity switch
