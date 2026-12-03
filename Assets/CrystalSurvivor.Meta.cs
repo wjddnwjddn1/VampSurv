@@ -82,7 +82,7 @@ public sealed partial class CrystalSurvivor
     }
 
     // Shards for this run: kills, time survived, bosses, and a bonus for clearing a story map.
-    private int ShardsEarned(bool cleared) => Mathf.FloorToInt(ShardRewardScale * (1f + .1f * MetaLevel(9)) *
+    private int ShardsEarned(bool cleared) => Mathf.FloorToInt(ShardRewardScale * DailyRunShardScale * (1f + .1f * MetaLevel(9)) *
         (kills / 12 + Mathf.FloorToInt(elapsed / 60f) * 4 + bossesDefeated * 25 + (cleared ? 40 : 0)));
 
     // Pays only what is new since the last payout, so a run that continues after victory still earns.
@@ -90,8 +90,12 @@ public sealed partial class CrystalSurvivor
     {
         clearBonus |= cleared;
         runShardsPaid = true;
-        OnRunFinished();
-        if (cleared) OnRunCleared();
+        // The daily expedition borrows heroes and bends the rules, so it pays its own bonus instead.
+        if (!dailyRun.HasValue)
+        {
+            OnRunFinished();
+            if (cleared) OnRunCleared();
+        }
         int total = ShardsEarned(clearBonus);
         int delta = total - runShards;
         if (delta <= 0) return;

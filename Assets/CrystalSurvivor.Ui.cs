@@ -457,6 +457,7 @@ public sealed partial class CrystalSurvivor
         yield return new WaitForSecondsRealtime(.6f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-result.png");
         yield return new WaitForSecondsRealtime(.5f);
+        yield return CaptureDailyUi();
         Application.Quit(0);
     }
 

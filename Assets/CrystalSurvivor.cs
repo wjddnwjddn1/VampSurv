@@ -46,7 +46,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private static readonly Color Gold = new(1f, 0.74f, 0.3f);
     private static readonly Color Warning = new(1f, 0.39f, 0.32f);
 
-    private enum Phase { Menu, Loadout, Skills, Briefing, Playing, Upgrade, Paused, Defeat, RescueComplete, Victory, Meta, Achievements }
+    private enum Phase { Menu, Loadout, Skills, Briefing, Playing, Upgrade, Paused, Defeat, RescueComplete, Victory, Meta, Achievements, DailyResult }
     private enum RescueStep { Signal, Guardian, Lift }
     private sealed class Chapter
     {
@@ -538,6 +538,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void ShowMenu()
     {
+        LeaveDailyRun();
         EndArena();
         ResetActors();
         view.transform.position = cameraBase = CameraOffset;
@@ -551,8 +552,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         phase = Phase.Menu;
     }
 
-    private void Begin(bool endless = false)
+    private void Begin(bool endless = false, DailyChallenge? expedition = null)
     {
+        EnterDailyRun(expedition);
         lockedHeroPreview = -1;
         ResetActors();
         // Clear the menu's and last run's garbage now, while the screen changes, rather than mid-fight.
@@ -609,6 +611,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         ResetTreasure();
         if (!endlessMode && (chapter is 1 or RiftChapter or FloodgateChapter)) PlaceRelay();
         phase = Phase.Playing;
+        ApplyDailyStart();
         SpawnEnemy(0, new(3.5f, 0, 2.3f));
         SpawnEnemy(0, new(-4.5f, 0, 3f));
     }
@@ -673,6 +676,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         UpdateMusic();
         if (phase == Phase.Menu)
         {
+            if (TryDailyShortcut()) return;
             if (Input.GetKeyDown(KeyCode.A))
             {
                 OpenAchievements();
@@ -743,6 +747,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             else UpdateOfferCursor();
             return;
         }
+        if (phase == Phase.DailyResult)
+        {
+            UpdateDailyResult();
+            return;
+        }
         if (phase == Phase.Defeat)
         {
             if (Input.GetKeyDown(KeyCode.Return) || GamepadConfirmPressed()) Begin(endlessMode);
@@ -796,14 +805,15 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void Tick(float dt, Vector3 movement)
     {
         elapsed += dt;
-        UpdateAchievementClock();
+        if (CheckDailySurvival()) return;
+        if (!dailyRun.HasValue) UpdateAchievementClock();
         hitFlash = Mathf.Max(0, hitFlash - dt);
         if (Regeneration > 0f && hp > 0f) hp = Mathf.Min(maxHp, hp + Regeneration * dt);
         lastMovement = movement;
         movement = DashMovement(movement, out float dash);
         if (movement.sqrMagnitude > .01f)
         {
-            float boost = (elapsed < overdriveUntil ? 1.25f : 1f) * dash;
+            float boost = (elapsed < overdriveUntil ? 1.25f : 1f) * dash * DailyMoveScale;
             actor.position = MoveAroundProps(actor.position, movement * (Roster[selection].Speed * MoveScale * playerWaterFactor * boost * dt), .33f);
             actor.rotation = Quaternion.LookRotation(movement);
             stepClock += dt * 15f;
@@ -898,6 +908,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (liftProgress < RescueCallTime) return false;
         }
 
+        if (FinishDailyRun(true)) return true;
         if (clearedChapters <= chapter)
         {
             clearedChapters = chapter + 1;
@@ -1112,6 +1123,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void SpawnEnemy(int kind, Vector3 position)
     {
+        if (DailyWispCrossfire && kind != 2 && !spawningTreasure) kind = 1;
         if (kind is RammerKind or SentinelKind)
         {
             SpawnWorkshopEnemy(kind, position);
@@ -1457,7 +1469,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         enemies.Remove(enemy);
         if (enemy.Kind != 2) return;
         OnBossDefeated(enemy);
-        if (endlessMode && bossesDefeated >= DeepBossGoal && !deepGearUnlocked && !balanceTesting)
+        if (endlessMode && bossesDefeated >= DeepBossGoal && !deepGearUnlocked && !balanceTesting && !dailyRun.HasValue)
         {
             deepGearUnlocked = true;
             if (!smokeTesting)
@@ -1489,7 +1501,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             }
             if (enemy.Kind is RammerKind or SentinelKind && UpdateWorkshopEnemy(enemy, pull, dt))
             {
-                if (phase == Phase.Defeat) return;
+                if (phase is Phase.Defeat or Phase.DailyResult) return;
                 continue;
             }
             Vector3 direction = enemy.Treasure ? TreasureSteer(enemy, pull) : enemy.Shooter ? ShooterSteer(enemy, pull, dt) : pull.normalized;
@@ -1502,7 +1514,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 if (d > .0001f && d < limit * limit) direction += away.normalized * .55f * (1f - Mathf.Sqrt(d) / limit);
             }
 
-            float speed = enemy.Speed * StatusSpeedFactor(enemy) * EliteSpeedFactor(enemy, dt) * (enemy.InWater ? .7f : 1f);
+            float speed = enemy.Speed * DailyEnemySpeedScale * StatusSpeedFactor(enemy) * EliteSpeedFactor(enemy, dt) * (enemy.InWater ? .7f : 1f);
             enemy.Root.position = MoveAroundProps(enemy.Root.position,
                 Vector3.ClampMagnitude(direction, 1.1f) * speed * dt, enemy.Size * .68f);
             if (pull.sqrMagnitude > .005f) enemy.Root.rotation = Quaternion.LookRotation(pull);
@@ -1531,7 +1543,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (pull.sqrMagnitude > contact * contact || enemy.AttackCooldown > 0 || hitFlash > .09f) continue;
             enemy.AttackCooldown = .72f;
             DamagePlayer((enemy.Kind == 2 ? 23 : enemy.Kind == 1 ? 13 : 10) + (endlessMode ? elapsed / 60f : 0f));
-            if (phase == Phase.Defeat) return;
+            if (phase is Phase.Defeat or Phase.DailyResult) return;
         }
     }
 
@@ -1574,7 +1586,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void DamagePlayer(float amount)
     {
         if (hitFlash > .09f || phase != Phase.Playing || elapsed < dashUntil + .05f || elapsed < graceUntil) return;
-        amount *= EnemyDamageScale;
+        amount *= EnemyDamageScale * DailyDamageTakenScale;
         if (soulArmorReduction > 0f && !smokeTesting) amount *= 1f - soulArmorReduction;
         if (elapsed < shieldUntil && shieldCharge > 0f)
         {
@@ -1609,9 +1621,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (actorMotion) actorMotion.Stop();
             StartCoroutine(Topple(actorVisual, .5f));
         }
-        phase = Phase.Defeat;
-        RecordSurvivalTime();
-        PayShards(false);
+        if (!FinishDailyRun(false))
+        {
+            phase = Phase.Defeat;
+            RecordSurvivalTime();
+            PayShards(false);
+        }
         PlaySfx(defeatSound, .6f, 0f);
     }
 
@@ -1699,8 +1714,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 if (phase != Phase.Playing) return;
                 continue;
             }
-            experience += gem.Value;
-            recentExperience = elapsed < experienceDisplayUntil ? recentExperience + gem.Value : gem.Value;
+            int gained = DailyExperience(gem.Value);
+            experience += gained;
+            recentExperience = elapsed < experienceDisplayUntil ? recentExperience + gained : gained;
             experienceDisplayUntil = elapsed + 1.3f;
             if (!endlessMode && chapter == 0 && rescueStep == RescueStep.Signal) rescuedShards += gem.Value;
             Remove(gem.Root);
@@ -1793,7 +1809,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         experience -= nextExperience;
         level++;
-        if (level >= 3) UnlockHeroExclusiveMastery();
+        if (level >= 3 && !dailyRun.HasValue) UnlockHeroExclusiveMastery();
         nextExperience += endlessMode ? 3 + level / 3 + level * level / 50 : 3 + level / 4;
         PlayEffect("levelup", actor.position, 3f, () =>
         {
@@ -1959,6 +1975,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         DrawHurtVignette(Mathf.Max(hitFlash / .32f, lowHealth));
         DrawDamageNumbers(scale, offset.x, offset.y);
         DrawCasualHud();
+        if (phase == Phase.DailyResult) { DrawDailyResult(); return; }
+        DrawDailyHud();
         if (!endlessMode) DrawRescueObjective();
         if (phase == Phase.Playing)
         {
@@ -2063,6 +2081,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Label(new(row.x + 318, row.y, 103, row.height), status, 15, available ? Mint : Muted,
                 false, TextAnchor.MiddleRight);
         }
+        DrawDailyButton(new(744, 28, 480, 112));
     }
 
     private void DrawLoadout()
@@ -2637,7 +2656,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestLadder();
             TestSoulstoneAndTripoAssets();
             TestMobileControls();
-            Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy projectile flight and impact bounds, enemy warning removal, maps and unlocks");
+            TestDailyExpedition();
+            Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy projectile flight and impact bounds, enemy warning removal, maps and unlocks, daily expedition");
             Application.Quit(0);
         }
         catch (Exception exception)

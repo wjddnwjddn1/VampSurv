@@ -320,7 +320,7 @@ public sealed partial class CrystalSurvivor
         }
         AddSoulstoneOffersToPool(pool);
 
-        int offerCount = MetaLevel(7) > 0 ? 4 : 3;
+        int offerCount = DailyOfferCount(MetaLevel(7) > 0 ? 4 : 3);
         while (offers.Count < offerCount && pool.Count > 0)
         {
             float total = 0f;
@@ -549,6 +549,8 @@ public sealed partial class CrystalSurvivor
         {
             nextEliteTime = elapsed + (endlessMode ? 45f : 55f) * EventDelayScale;
             SpawnElite(OffscreenEntry());
+            for (int i = 1; i < DailyEliteCount && enemies.Count < EnemyLimit; i++)
+                SpawnElite(OffscreenEntry());
         }
         if (elapsed >= nextRingEventTime)
         {
