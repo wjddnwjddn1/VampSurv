@@ -277,6 +277,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         ShowMenu();
         if (smokeTesting) StartCoroutine(SmokeTest());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-ui-capture") >= 0) StartCoroutine(CaptureUi());
+        else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-skill-capture") >= 0) StartCoroutine(CaptureSkill());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-stress-test") >= 0) StartCoroutine(StressTest());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-balance-test") >= 0) StartCoroutine(BalanceTest());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-model-capture") >= 0) StartCoroutine(CaptureModels());
