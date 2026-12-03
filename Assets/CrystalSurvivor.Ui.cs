@@ -100,9 +100,20 @@ public sealed partial class CrystalSurvivor
                 SetDifficulty((Difficulty)i);
         }
         Color hellRed = new(1f, .32f, .30f);
+        Rect hellButton = new(166 + 3 * 114, 514, 108, 36);
+        if (HellUnlocked == 0 && !IsDifficultyUnlocked(Difficulty.Hell1))
+        {
+            // Locked: show the lock and what opens Hell 1, one step at a time.
+            Button(hellButton, "지옥  잠김", new Color(.16f, .10f, .12f), Muted, false);
+            Label(new(hellButton.x - 30, hellButton.yMax, hellButton.width + 60, 14), HellUnlockCondition(1), 10, Muted, false, TextAnchor.MiddleCenter);
+            return;
+        }
         string hellLabel = IsHell ? $"{DifficultyName}  ▶" : "지옥";
-        if (Button(new(166 + 3 * 114, 514, 108, 36), hellLabel, IsHell ? hellRed : new Color(.30f, .13f, .15f), IsHell ? Ink : hellRed))
-            SetDifficulty(IsHell && HellTier < HellTiers ? gameDifficulty + 1 : Difficulty.Hell1);
+        if (Button(hellButton, hellLabel, IsHell ? hellRed : new Color(.30f, .13f, .15f), IsHell ? Ink : hellRed))
+            SetDifficulty(IsHell && IsDifficultyUnlocked(gameDifficulty + 1) && HellTier < HellTiers ? gameDifficulty + 1 : Difficulty.Hell1);
+        int nextTier = (TestBuild ? HellTiers : HellUnlocked) + 1;
+        if (nextTier <= HellTiers && !IsDifficultyUnlocked((Difficulty)((int)Difficulty.VeryHard + nextTier)))
+            Label(new(hellButton.x - 40, hellButton.yMax, hellButton.width + 80, 14), $"지옥 {nextTier}: {HellUnlockCondition(nextTier)}", 10, Muted, false, TextAnchor.MiddleCenter);
     }
 
     private void DrawCasualHud()

@@ -41,6 +41,7 @@ public sealed partial class CrystalSurvivor
     // Keeps the longest endless run so the defeat and victory screens can show a record to beat.
     private void RecordSurvivalTime()
     {
+        RecordHeroTime();
         if (balanceTesting || !endlessMode || elapsed <= BestSurvival) return;
         bestSurvivalTimes[(int)gameDifficulty] = elapsed;
         if (smokeTesting || capturingUi) return;

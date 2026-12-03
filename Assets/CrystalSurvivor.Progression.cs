@@ -35,17 +35,17 @@ public sealed partial class CrystalSurvivor
         new(true),                 // 0 정찰 광부
         new(true),                 // 1 수정술사
         new(true),                 // 2 동굴 수호자
-        new(false, 150),           // 3 전류 기술자
-        new(false, 200),           // 4 화로 대장장이
+        new(false, 150, (int)AchievementId.Slayer),      // 3 전류 기술자
+        new(false, 200, (int)AchievementId.Survivor5),   // 4 화로 대장장이
         new(false),                // 5 수정 사수 (2맵 클리어)
         new(false),                // 6 공방 공병 (4맵 클리어)
         new(false),                // 7 균열 감시자 (무한 골렘 3마리)
         new(true),                 // 8 꼬마 광부
-        new(false, 300),           // 9 드워프 기술자
-        new(false, 400),           // 10 동굴 사냥꾼
-        new(false, 500),           // 11 수정 드루이드
-        new(false, 0, (int)AchievementId.HellInitiate), // 12 수정 드워프
-        new(false, 600)            // 13 모모
+        new(false, 300, (int)AchievementId.GolemHunter), // 9 드워프 기술자
+        new(false, 400, (int)AchievementId.Massacre),    // 10 동굴 사냥꾼
+        new(false, 500, (int)AchievementId.Survivor10),  // 11 수정 드루이드
+        new(false, 0, (int)AchievementId.HellInitiate),  // 12 수정 드워프
+        new(false, 600, (int)AchievementId.LevelThirty)  // 13 모모
     };
 
     private enum AchievementId
@@ -79,7 +79,7 @@ public sealed partial class CrystalSurvivor
         new("완전한 원정대", "모든 영웅 해금", 300),
         new("광산 정복", "스토리 6맵 모두 클리어", 200),
         new("극한의 광부", "매우 어려움에서 무한 생존 15분", 300),
-        new("지옥 입문", "지옥 1 이상에서 무한 생존 10분 (수정 드워프 해금)", 300),
+        new("지옥 입문", "지옥 1 이상에서 무한 생존 10분", 300),
         new("지옥 정복자", "지옥 3 이상에서 무한 생존 15분", 600),
         new("끝없는 지옥", "지옥 5에서 무한 생존 15분", 1500)
     };
@@ -124,8 +124,10 @@ public sealed partial class CrystalSurvivor
         if (TestBuild || smokeTesting || balanceTesting) return true;
         HeroUnlock unlock = HeroUnlocks[index];
         if (unlock.Starter) return true;
-        if (unlock.Achievement >= 0) return HasAchievement((AchievementId)unlock.Achievement);
+        // Most heroes open either way: buy them with shards, or earn them through their achievement.
+        if (unlock.Achievement >= 0 && HasAchievement((AchievementId)unlock.Achievement)) return true;
         if (unlock.Shards > 0) return PlayerPrefs.GetInt(HeroUnlockPrefix + index, 0) == 1;
+        if (unlock.Achievement >= 0) return false;
         return true; // story-unlocked heroes: MapsRequired / NeedsDeepMedal decide
     }
 
@@ -167,6 +169,8 @@ public sealed partial class CrystalSurvivor
     private string HeroLockText(int index)
     {
         HeroUnlock unlock = HeroUnlocks[index];
+        if (unlock.Achievement >= 0 && unlock.Shards > 0)
+            return $"조각 {unlock.Shards} · 업적 {Achievements[unlock.Achievement].Name}";
         if (unlock.Achievement >= 0)
             return $"업적: {Achievements[unlock.Achievement].Name}";
         if (unlock.Shards > 0) return $"수정 조각 {unlock.Shards}";
@@ -184,7 +188,12 @@ public sealed partial class CrystalSurvivor
         Label(new(766, 363, 436, 22), hero.Description, 14, Text);
         Label(new(766, 385, 436, 20), $"고유 특성: {spec.Trait}", 12, Sky, true);
         Label(new(766, 405, 436, 20), $"전용 스킬: {skill.Name} — {skill.Effect}", 12, Gold, true);
-        if (IsHeroAvailable(index)) return;
+        if (IsHeroAvailable(index))
+        {
+            int best = HeroBestDifficulty(index);
+            Label(new(766, 433, 436, 22), HeroRecordLine(index), 14, best >= 0 ? DifficultyColor(best) : Muted, true);
+            return;
+        }
 
         HeroUnlock unlock = HeroUnlocks[index];
         if (CanBuyHero(index))
@@ -287,7 +296,8 @@ public sealed partial class CrystalSurvivor
             };
             Label(new(x + 214, y + 6, 146, 22), status, 14, done ? Mint : Muted, true, TextAnchor.MiddleRight);
             Label(new(x + 14, y + 28, 346, 21), item.Goal, 14, Muted);
-            Label(new(x + 14, y + 49, 346, 20), $"보상  수정 조각 +{item.Reward:N0}", 14, Gold);
+            string unlocks = AchievementUnlockText(i);
+            Label(new(x + 14, y + 49, 346, 20), unlocks.Length > 0 ? $"보상  조각 +{item.Reward:N0}  ·  {unlocks}" : $"보상  수정 조각 +{item.Reward:N0}", 14, Gold);
         }
         GUI.EndGroup();
 
@@ -335,6 +345,7 @@ public sealed partial class CrystalSurvivor
         TryAward(AchievementId.HellInitiate, endlessRun && hell >= 1 && elapsed >= 600f);
         TryAward(AchievementId.HellConqueror, endlessRun && hell >= 3 && elapsed >= 900f);
         TryAward(AchievementId.EndlessHell, endlessRun && hell >= 5 && elapsed >= 900f);
+        CheckLadder(endlessRun);
     }
 
     // Called when a run ends (defeat, victory, map clear or quitting to the menu).
@@ -352,6 +363,15 @@ public sealed partial class CrystalSurvivor
         CheckAchievements();
     }
 
+    // What an achievement opens besides its shards ("해금: 전류 기술자", "다시 뽑기 +1 (영구)").
+    private string AchievementUnlockText(int achievement)
+    {
+        if (achievement == (int)AchievementId.Evolution) return "다시 뽑기 +1 (영구)";
+        for (int hero = 0; hero < HeroUnlocks.Length; hero++)
+            if (HeroUnlocks[hero].Achievement == achievement) return $"해금: {Roster[hero].Name}";
+        return "";
+    }
+
     private void TryAward(AchievementId id, bool condition)
     {
         int index = (int)id;
@@ -362,7 +382,9 @@ public sealed partial class CrystalSurvivor
         PlayerPrefs.SetInt(ShardKey, shardBank);
         PlayerPrefs.Save();
         recentAchievements.Add(index);
-        ShowBanner($"업적 달성! {Achievements[index].Name}", $"수정 조각 +{Achievements[index].Reward}", Gold);
+        string unlocks = AchievementUnlockText(index);
+        ShowBanner($"업적 달성! {Achievements[index].Name}",
+            unlocks.Length > 0 ? $"수정 조각 +{Achievements[index].Reward}  ·  {unlocks}" : $"수정 조각 +{Achievements[index].Reward}", Gold);
         PlayJingle(levelUpJingle, .4f);
     }
 
@@ -372,7 +394,9 @@ public sealed partial class CrystalSurvivor
             throw new System.Exception("Hero unlock table does not match the roster");
         if (Achievements.Length != (int)AchievementId.Count)
             throw new System.Exception("Achievement table does not match its ids");
-        if (HeroLockText(3) != "수정 조각 150" || !HeroLockText(12).StartsWith("업적"))
+        if (HeroLockText(3) != "조각 150 · 업적 학살자" || !HeroLockText(12).StartsWith("업적") ||
+            AchievementUnlockText((int)AchievementId.Slayer) != "해금: 전류 기술자" ||
+            AchievementUnlockText((int)AchievementId.Evolution) != "다시 뽑기 +1 (영구)")
             throw new System.Exception("Hero lock text is wrong");
         if (!IsHeroOwned(3)) throw new System.Exception("Tests must see every hero");
 

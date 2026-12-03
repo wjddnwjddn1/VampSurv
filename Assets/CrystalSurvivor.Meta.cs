@@ -73,6 +73,8 @@ public sealed partial class CrystalSurvivor
         collectionRange *= 1f + .1f * MetaLevel(3);
         attackSpeed *= 1f + .04f * MetaLevel(4);
         rerollsLeft += MetaLevel(5);
+        // The "진화의 힘" achievement grants one permanent extra reroll.
+        if (!smokeTesting && !balanceTesting && HasAchievement(AchievementId.Evolution)) rerollsLeft++;
         revivesLeft = MetaLevel(6);
         runShards = 0;
         runShardsPaid = clearBonus = false;
@@ -89,6 +91,7 @@ public sealed partial class CrystalSurvivor
         clearBonus |= cleared;
         runShardsPaid = true;
         OnRunFinished();
+        if (cleared) OnRunCleared();
         int total = ShardsEarned(clearBonus);
         int delta = total - runShards;
         if (delta <= 0) return;

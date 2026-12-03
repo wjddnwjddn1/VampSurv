@@ -60,13 +60,19 @@ public sealed partial class CrystalSurvivor
         _ => $"hell{HellTier}"
     };
 
-    private void CycleDifficulty() =>
-        SetDifficulty((Difficulty)(((int)gameDifficulty + 1) % DifficultyNames.Length));
+    // D cycles through the difficulties that are open (locked Hell tiers are skipped).
+    private void CycleDifficulty()
+    {
+        var next = (Difficulty)(((int)gameDifficulty + 1) % DifficultyNames.Length);
+        if (!IsDifficultyUnlocked(next)) next = Difficulty.Easy;
+        SetDifficulty(next);
+    }
 
     private void LoadDifficulty()
     {
         int saved = PlayerPrefs.GetInt(DifficultyKey, (int)Difficulty.Hard);
         gameDifficulty = saved is >= 0 and <= (int)Difficulty.Hell5 ? (Difficulty)saved : Difficulty.Hard;
+        if (!IsDifficultyUnlocked(gameDifficulty)) gameDifficulty = Difficulty.VeryHard;
     }
 
     private void SetDifficulty(Difficulty value, bool save = true)

@@ -2025,6 +2025,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Label(new(row.x + 42, row.y + 2, 198, 19), h.Name, 15, foreground, true);
             string sub = available ? $"{HeroClassSpecs[i].Archetype} · {h.Power}" : HeroLockText(i);
             Label(new(row.x + 42, row.y + 20, 226, 17), sub, 11, selected ? Ink : Muted);
+            DrawHeroStamp(row, i);
         }
         DrawDifficultyPicker();
         bool canDeploy = CanDeployMenuHero;
@@ -2633,6 +2634,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             TestFloodgate(capture);
             TestDifficulty();
             TestRoguelikeUnlocks();
+            TestLadder();
             TestSoulstoneAndTripoAssets();
             TestMobileControls();
             Debug.Log("CRYSTAL_SMOKE_PASS character facing, rescue generator and extraction, mineral drops, relay ring, first-run skill picks, solid props, enemy projectile flight and impact bounds, enemy warning removal, maps and unlocks");
