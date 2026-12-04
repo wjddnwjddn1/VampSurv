@@ -8,13 +8,14 @@ Shader "Crystal/PixelFxSprite"
         _Color ("Tint", Color) = (1, 1, 1, 1)
         [HideInInspector] _SrcBlend ("Source blend", Float) = 5
         [HideInInspector] _DstBlend ("Destination blend", Float) = 10
+        [HideInInspector] _ZTest ("ZTest", Float) = 8
     }
     SubShader
     {
         Tags { "Queue" = "Transparent" "RenderType" = "Transparent" "IgnoreProjector" = "True" }
         Cull Off
         ZWrite Off
-        ZTest Always
+        ZTest [_ZTest]
         Lighting Off
         Blend [_SrcBlend] [_DstBlend]
 

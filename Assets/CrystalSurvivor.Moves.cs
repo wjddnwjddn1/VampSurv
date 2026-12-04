@@ -165,7 +165,8 @@ public sealed partial class CrystalSurvivor
             else if (weapon.Level < MaxWeaponLevel) choices.Add(new Offer(OfferKind.WeaponLevel, (int)weapon.Attack));
         }
         for (int i = 0; i < passiveRanks.Length; i++)
-            if (passiveRanks[i] > 0 && passiveRanks[i] < MaxPassiveLevel) choices.Add(new Offer(OfferKind.PassiveLevel, i));
+            if (passiveRanks[i] > 0 && passiveRanks[i] < MaxPassiveLevel)
+                choices.Add(new Offer(OfferKind.PassiveLevel, PackPassiveOffer(i, RollSoulstoneRarity())));
         int evolutions = choices.FindAll(c => c.Kind == OfferKind.Evolve).Count;
         for (int i = choices.Count - 1; i > evolutions; i--)
         {
@@ -197,6 +198,8 @@ public sealed partial class CrystalSurvivor
         upgradeShownAt = Time.unscaledTime;
         offerCursor = -1;
         lastCursorAxis = 0f;
+        coreAwakeningChoice = false;
+        milestoneCoreOfferActive = false;
         chestChoice = true;
         phase = Phase.Upgrade;
     }

@@ -375,7 +375,10 @@ public sealed partial class CrystalSurvivor
         rerollsLeft--;
         if (coreAwakeningChoice || milestoneCoreOfferActive)
         {
-            RollCoreRelicChoices();
+            if (!RollCoreRelicChoices()) RollFallbackCoreSoulstones();
+            upgradeShownAt = Time.unscaledTime;
+            offerCursor = -1;
+            lastCursorAxis = 0f;
             return;
         }
         RollOffers();
@@ -442,7 +445,7 @@ public sealed partial class CrystalSurvivor
                 ApplyCoreRelicOffer(offer.Index);
                 break;
             case OfferKind.Heal:
-                hp = Mathf.Min(maxHp, hp + maxHp * .3f);
+                hp = Mathf.Min(maxHp, hp + maxHp * .3f * BenchmarkHealScale);
                 break;
         }
     }
@@ -518,7 +521,9 @@ public sealed partial class CrystalSurvivor
                 int cur = passiveRanks[pIdx];
                 int step = 1 + (int)pRarity;
                 string stepText = step > 1 ? $" (+{step}단 도약!)" : "";
-                string lvLine = cur == 0 ? $"Lv.1{stepText} 습득" : $"Lv.{cur} → {cur + step}{stepText}";
+                string lvLine = cur == 0
+                    ? $"Lv.{Mathf.Min(MaxPassiveLevel, step)}{stepText} 습득"
+                    : $"Lv.{cur} → {Mathf.Min(MaxPassiveLevel, cur + step)}{stepText}";
                 return (SoulstoneRarityLabel(pRarity), PassiveCatalog[pIdx].Name,
                     $"{lvLine} · {PassiveCatalog[pIdx].Effect}{EvolutionHint(pIdx)}", SoulstoneRarityColor(pRarity));
             }
@@ -583,7 +588,7 @@ public sealed partial class CrystalSurvivor
                 OpenChest();
                 break;
             case PickupKind.Heal:
-                hp = Mathf.Min(maxHp, hp + maxHp * .25f);
+                hp = Mathf.Min(maxHp, hp + maxHp * .25f * BenchmarkHealScale);
                 PlayEffect("heal", actor.position, 2.2f, () =>
                 {
                     if (FxReady) FxHeal(actor.position, new Color(1f, .36f, .42f));

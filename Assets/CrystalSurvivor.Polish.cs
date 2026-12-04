@@ -276,8 +276,12 @@ public sealed partial class CrystalSurvivor
         else if (Input.GetKeyDown(KeyCode.LeftArrow)) dx = -1;
         if (Input.GetKeyDown(KeyCode.DownArrow)) dy = 1;
         else if (Input.GetKeyDown(KeyCode.UpArrow)) dy = -1;
+        if (dx != 0 || dy != 0) submenuNavCooldown = .18f;
 
-        if (dx == 0 && dy == 0 && submenuNavCooldown <= 0f)
+        bool keyboardAxes = Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.RightArrow) ||
+            Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.DownArrow) ||
+            Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.D);
+        if (dx == 0 && dy == 0 && !keyboardAxes && submenuNavCooldown <= 0f)
         {
             float hx = Input.GetAxisRaw("Horizontal");
             float vy = Input.GetAxisRaw("Vertical");

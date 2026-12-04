@@ -282,8 +282,10 @@ public static class BuildCrystalSurvivor
     [MenuItem("Crystal Survivor/Build macOS player")]
     public static void MacOS()
     {
+        EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneOSX);
         Prepare();
         Directory.CreateDirectory("Build");
+        SetTestBuild(UnityEditor.Build.NamedBuildTarget.Standalone, TestBuildRequested());
         EditorUserBuildSettings.SetPlatformSettings(
             BuildPipeline.GetBuildTargetName(BuildTarget.StandaloneOSX),
             "Architecture",
@@ -324,8 +326,10 @@ public static class BuildCrystalSurvivor
         SetTestBuild(UnityEditor.Build.NamedBuildTarget.Android, TestBuildRequested());
         EditorUserBuildSettings.buildAppBundle = false;
         PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.crystalcavern.crystalsurvivor");
-        PlayerSettings.bundleVersion = "1.0.0";
-        PlayerSettings.Android.bundleVersionCode = 1;
+        string version = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_VERSION");
+        PlayerSettings.bundleVersion = string.IsNullOrWhiteSpace(version) ? "1.1.0" : version.Trim();
+        string versionCodeEnv = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_VERSION_CODE");
+        PlayerSettings.Android.bundleVersionCode = int.TryParse(versionCodeEnv, out int parsedCode) && parsedCode > 0 ? parsedCode : 2;
         PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)26;
         PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
         PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
@@ -336,6 +340,20 @@ public static class BuildCrystalSurvivor
         PlayerSettings.allowedAutorotateToLandscapeLeft = true;
         PlayerSettings.allowedAutorotateToLandscapeRight = true;
 
+        string keystore = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_KEYSTORE");
+        if (!string.IsNullOrWhiteSpace(keystore))
+        {
+            PlayerSettings.Android.useCustomKeystore = true;
+            PlayerSettings.Android.keystoreName = keystore.Trim();
+            PlayerSettings.Android.keystorePass = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_KEYSTORE_PASS") ?? "";
+            PlayerSettings.Android.keyaliasName = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_KEYALIAS") ?? "";
+            PlayerSettings.Android.keyaliasPass = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_KEYALIAS_PASS") ?? "";
+        }
+        else
+        {
+            PlayerSettings.Android.useCustomKeystore = false;
+        }
+
         var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Branding/CrystalSurvivorIcon.png");
         if (icon != null)
         {
@@ -343,6 +361,24 @@ public static class BuildCrystalSurvivor
             int[] sizes = PlayerSettings.GetIconSizes(androidTarget, IconKind.Any);
             if (sizes != null && sizes.Length > 0)
                 PlayerSettings.SetIcons(androidTarget, Enumerable.Repeat(icon, sizes.Length).ToArray(), IconKind.Any);
+
+            // Populate Android 8+ Adaptive Icon foreground & background layers via reflection so compilation
+            // still succeeds on machines without the Android Build Support module installed.
+            var kindType = Type.GetType("UnityEditor.Android.AndroidPlatformIconKind, UnityEditor.Android.Extensions");
+            object adaptiveObj =
+                kindType?.GetField("Adaptive", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.GetValue(null)
+                ?? kindType?.GetProperty("Adaptive", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.GetValue(null);
+            if (adaptiveObj is PlatformIconKind adaptiveKind)
+            {
+                PlatformIcon[] adaptiveIcons = PlayerSettings.GetPlatformIcons(androidTarget, adaptiveKind);
+                if (adaptiveIcons != null && adaptiveIcons.Length > 0)
+                {
+                    foreach (PlatformIcon slot in adaptiveIcons)
+                        slot.SetTextures(icon, icon);
+                    PlayerSettings.SetPlatformIcons(androidTarget, adaptiveKind, adaptiveIcons);
+                }
+            }
+            AssetDatabase.SaveAssets();
         }
 
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions

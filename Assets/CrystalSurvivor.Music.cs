@@ -192,7 +192,8 @@ public sealed partial class CrystalSurvivor
 
     private int ActiveExplorationThemeIndex()
     {
-        if (phase is Phase.Menu or Phase.Loadout or Phase.Meta or Phase.Achievements or Phase.Collection or Phase.Skills or Phase.Settings)
+        bool pausedSettings = phase == Phase.Settings && settingsReturnPhase == Phase.Paused;
+        if (!pausedSettings && phase is Phase.Menu or Phase.Loadout or Phase.Meta or Phase.Achievements or Phase.Collection or Phase.Skills or Phase.Settings)
             return chapter is 2 or 3 ? 1 : chapter == RiftChapter ? 2 : 0;
         if (endlessMode || chapter == RiftChapter) return 2;
         if (chapter is 2 or 3) return 1;
@@ -203,13 +204,14 @@ public sealed partial class CrystalSurvivor
     {
         FinishMusic();
         if (musicThemes == null || !musicBoss || !musicBossFury) return;
-        bool playing = phase is Phase.Playing or Phase.Upgrade or Phase.Paused or Phase.Victory;
+        bool pausedSettings = phase == Phase.Settings && settingsReturnPhase == Phase.Paused;
+        bool playing = phase is Phase.Playing or Phase.Upgrade or Phase.Paused or Phase.Victory || pausedSettings;
         Enemy liveBoss = playing ? enemies.Find(e => e.Kind == 2) : null;
         bool bossActive = playing && (BossFight || liveBoss != null);
         bool furyActive = bossActive && liveBoss != null && (liveBoss.Enraged || liveBoss == finalBoss || liveBoss.BossVariant == 2);
 
         float master = audioEnabled ? MusicVolume : 0f;
-        float duck = phase == Phase.Paused ? .45f : playing ? 1f : .7f;
+        float duck = (phase == Phase.Paused || pausedSettings) ? .45f : playing ? 1f : .7f;
         int activeTheme = ActiveExplorationThemeIndex();
         float step = Time.unscaledDeltaTime * .85f;
 

@@ -75,6 +75,7 @@ public sealed partial class CrystalSurvivor
         var material = Owned(new Material(spriteShader) { name = $"PixelFX {name}", mainTexture = texture });
         material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
         material.SetFloat("_DstBlend", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+        material.SetFloat("_ZTest", (float)(name.StartsWith("zone_") ? CompareFunction.LessEqual : CompareFunction.Always));
         effectSheets[name] = new EffectSheet { Texture = texture, Material = material, Columns = columns, Rows = rows, Additive = additive };
     }
 

@@ -144,7 +144,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         new("꼬마 광부", "충격파", "곡괭이를 휘둘러 가까운 적 모두를 타격", new Color(1f, .78f, .36f), 124, 5.2f, .84f, Attack.Pulse, 5),
         new("드워프 기술자", "연쇄 번개", "수정 배낭의 전류를 최대 세 마리에게 전달", new Color(.55f, .85f, 1f), 132, 4.9f, .76f, Attack.Chain, 6),
         new("동굴 사냥꾼", "수정 채찍", "앞쪽의 적을 넓게 휩쓸어 밀어냄", new Color(1f, .55f, .62f), 118, 5.35f, .95f, Attack.Whip, 7),
-        new("수정 드루이드", "궤도 수정", "주위를 도는 수정이 닿는 적을 계속 타격", new Color(.50f, 1f, .70f), 104, 5.2f, 4.4f, Attack.Orbit, 8, 1),
+        new("수정 드루이드", "궤도 수정", "주위를 도는 수정이 닿는 적을 계속 타격", new Color(.50f, 1f, .70f), 104, 5.2f, 4.4f, Attack.Orbit, 8),
         new("수정 드워프", "충격파", "가까이 다가온 적 모두를 타격", new Color(.34f, .80f, .94f), 142, 4.7f, .87f, Attack.Pulse, DwarfModel),
         // Original bunny mascot made with Tripo3D (not based on any existing character design).
         new("모모", "통통 폭죽", "깡총 뛰어 던진 수정이 닿은 곳에서 터짐", new Color(.72f, .62f, 1f), 108, 5.7f, .74f, Attack.Burst, MomoModel)
@@ -599,7 +599,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         PlayLoop(actorMotion, "idle");
         poseLock = 0;
         maxHp = hp = Roster[selection].Health + (equippedGear == 1 ? 24f : equippedGear == 6 ? 12f : 0f);
-        elapsed = hitFlash = stepClock = 0;
+        elapsed = hitFlash = stepClock = nextAchievementCheck = 0;
         ResetMoves();
         weaponTimer = .15f;
         spawnTimer = .25f * SpawnIntervalScale;
@@ -692,7 +692,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void Update()
     {
         if (modelShowcase || balanceTesting) return;
-        Time.timeScale = phase is Phase.Paused or Phase.Upgrade or Phase.Victory ? 0f : Time.unscaledTime < hitStopUntil ? .06f : 1f;
+        bool paused = phase is Phase.Paused or Phase.Upgrade or Phase.Victory || (phase == Phase.Settings && settingsReturnPhase == Phase.Paused);
+        Time.timeScale = paused ? 0f : Time.unscaledTime < hitStopUntil ? .06f : 1f;
         view.orthographicSize = Mathf.Max(9.9f, 14.6f / view.aspect);
         if (Input.GetKeyDown(KeyCode.M)) audioEnabled = !audioEnabled;
         UpdateDynamicFrameRate();
@@ -708,8 +709,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             }
             RefreshTerrain(Vector3.zero);
             actorVisual.Rotate(0f, 13 * Time.deltaTime, 0f);
-            // A also feeds the Horizontal axis, so holding the shortcut must not move the hero selection.
-            if (!Input.GetKey(KeyCode.A)) UpdateMenuGamepad();
+            // A and D also feed the Horizontal axis, so holding the shortcuts must not move the hero selection.
+            if (!Input.GetKey(KeyCode.A) && !Input.GetKey(KeyCode.D)) UpdateMenuGamepad();
             if (phase == Phase.Briefing && !CanDeployMenuHero) phase = Phase.Menu;
             if (phase != Phase.Menu) return;
             for (int i = 0; i < Roster.Length && i < 10; i++)
@@ -853,7 +854,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (CheckDailySurvival()) return;
         if (!dailyRun.HasValue) UpdateAchievementClock();
         hitFlash = Mathf.Max(0, hitFlash - dt);
-        if (Regeneration > 0f && hp > 0f) hp = Mathf.Min(maxHp, hp + Regeneration * dt);
+        if (Regeneration > 0f && hp > 0f) hp = Mathf.Min(maxHp, hp + Regeneration * BenchmarkHealScale * dt);
         lastMovement = movement;
         movement = DashMovement(movement, out float dash);
         if (movement.sqrMagnitude > .01f)
@@ -1758,7 +1759,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             float distance = Vector3.Distance(gem.Root.position, destination);
             gem.Pulling |= distance < collectionRange * MagnetScale;
             if (gem.Pulling)
-                gem.Root.position = Vector3.MoveTowards(gem.Root.position, destination, dt * 12f);
+                gem.Root.position = Vector3.MoveTowards(gem.Root.position, destination, dt * 12f * BenchmarkPickupSpeedScale);
             float settle = Mathf.Sin(Mathf.PI * Mathf.Clamp01(gem.Age / .3f)) * .25f;
             if (gem.Kind == PickupKind.Chest)
             {
@@ -2220,7 +2221,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             _ => "관제소  |  장치까지 가서 수정 심장을 봉쇄하세요."
         };
         float left = guiSafeBounds.xMin;
-        float y = guiSafeBounds.yMax - (Application.isMobilePlatform && ShowTouchOverlay ? 390f : 122f);
+        float y = guiSafeBounds.yMax - (ShowTouchOverlay ? 390f : 122f);
         Fill(new(left + 26, y, 380, 96), new(.029f,.045f,.073f,.93f));
         Fill(new(left + 26, y, 4, 96), Mint);
         Label(new(left + 44, y + 6, 340, 23), $"{CurrentChapter.Map}   ·   단계 {(int)rescueStep + 1}/3", 14, Mint, true);
@@ -2256,7 +2257,6 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Label(new(332, 356, 616, 54), CurrentChapter.Closing, 20, Muted, wrap: true);
         string reward = chapter switch
         {
-            0 => $"{Gear[chapter + 1].Name} · 수정 드루이드",
             1 => $"{Gear[chapter + 1].Name} · 수정 사수",
             3 => $"{Gear[chapter + 1].Name} · 공방 공병",
             RiftChapter => $"{Gear[chapter + 1].Name} · 저수 터널 · 심층 무한 생존",

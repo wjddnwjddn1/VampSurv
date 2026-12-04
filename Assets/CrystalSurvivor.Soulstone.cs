@@ -527,12 +527,15 @@ public sealed partial class CrystalSurvivor
                     Vector3 pos = spots[g];
                     void Erupt()
                     {
-                        if (phase != Phase.Playing && phase != Phase.Upgrade) return;
+                        if (phase != Phase.Playing) return;
                         string saved = damageSource;
+                        SkillTag savedTags = currentDamageTags;
                         damageSource = SkillCatalog[(int)SkillId.MagmaEruption].Name;
+                        currentDamageTags = SkillTagsFor(SkillId.MagmaEruption);
                         AreaHit(pos, 2.4f, 34f * power, Lava, showRing: !FxReady);
                         AreaBurn(pos, 2.4f, 12f * power);
                         damageSource = saved;
+                        currentDamageTags = savedTags;
                         PlayEffect("explosion", pos, 3.2f * AreaScale);
                         if (FxReady)
                         {
@@ -760,7 +763,7 @@ public sealed partial class CrystalSurvivor
 
             zone.TickTimer -= dt;
             if (zone.TickTimer > 0f) continue;
-            zone.TickTimer = zone.TickInterval / (zone.Kind == SoulZoneKind.Turret ? Mathf.Max(.5f, 1f + soulCastHaste) : 1f);
+            zone.TickTimer = zone.TickInterval / (zone.Kind == SoulZoneKind.Turret ? Mathf.Max(.5f, 1f + soulCastHaste + BenchmarkCastHasteBonus) : 1f);
 
             if (zone.Kind == SoulZoneKind.Turret)
             {
@@ -773,6 +776,8 @@ public sealed partial class CrystalSurvivor
                 string saved = damageSource;
                 damageSource = SkillCatalog[(int)SkillId.AutoTurret].Name;
                 int shotsToFire = 1 + soulBonusProjectiles;
+                int turretRicochets = HasCoreRelic(CoreRelic.RicochetPrism)
+                    ? (CoreRelicRarity(CoreRelic.RicochetPrism) == SoulstoneRarity.Legendary ? 2 : 1) : 0;
                 for (int s = 0; s < shotsToFire; s++)
                 {
                     Vector3 shotDir = Quaternion.Euler(0f, (s - (shotsToFire - 1) * .5f) * 7f, 0f) * dir;
@@ -781,7 +786,7 @@ public sealed partial class CrystalSurvivor
                     {
                         Root = shotRoot, Direction = shotDir, Life = .78f, Hit = zone.Damage,
                         Explosive = false, Radius = 1.6f, Color = Gold, Source = damageSource, Style = ShotStyle.Crystal,
-                        Tags = zone.Tags
+                        Tags = zone.Tags, RicochetsLeft = turretRicochets
                     });
                 }
                 damageSource = saved;

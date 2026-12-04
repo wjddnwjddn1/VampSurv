@@ -72,7 +72,7 @@ public sealed partial class CrystalSurvivor
     {
         "표준 광부 무장",
         "전투 시작 보호막 18 · 피격 무적 +0.25초",
-        "출격 즉시 주변 수정 회수 · 회복 효율 +20%",
+        "수정 흡수 속도 +35% · 회복 효율 +20%",
         "대시 재사용 대기시간 -20%",
         "개전 8초간 시전 빈도 +25% 과부하",
         "정예 및 보스 대상 피해 +15%",
@@ -168,6 +168,8 @@ public sealed partial class CrystalSurvivor
     private float BenchmarkCritChanceBonus => elapsed < dashBuffUntil ? dashBuffCrit : 0f;
     private float BenchmarkDashCooldownScale => !smokeTesting && !balanceTesting && equippedGear == 3 ? .80f : 1f;
     private float BenchmarkExtraInvuln => !smokeTesting && !balanceTesting && equippedGear == 1 ? .25f : 0f;
+    private float BenchmarkHealScale => !smokeTesting && !balanceTesting && equippedGear == 2 ? 1.20f : 1f;
+    private float BenchmarkPickupSpeedScale => !smokeTesting && !balanceTesting && equippedGear == 2 ? 1.35f : 1f;
 
     private float BenchmarkDamageMultiplier(Enemy target)
     {
@@ -335,7 +337,8 @@ public sealed partial class CrystalSurvivor
                     SoulstoneRarity.Epic => 26f,
                     _ => 20f
                 };
-                shieldCharge = Mathf.Min(maxShield, shieldCharge + 4.2f * CoreRelicScale(CoreRelic.SiegeOverclock) * dt);
+                if (shieldCharge < maxShield)
+                    shieldCharge = Mathf.Min(maxShield, shieldCharge + 4.2f * CoreRelicScale(CoreRelic.SiegeOverclock) * dt);
                 shieldUntil = Mathf.Max(shieldUntil, elapsed + 1.5f);
             }
         }
@@ -652,8 +655,7 @@ public sealed partial class CrystalSurvivor
         activeDrillDrop.Claimed = true;
         Remove(activeDrillDrop.CacheRing);
         activeDrillDrop.CacheRing = null;
-        float healRatio = !smokeTesting && !balanceTesting && equippedGear == 2 ? .36f : .30f;
-        hp = Mathf.Min(maxHp, hp + maxHp * healRatio);
+        hp = Mathf.Min(maxHp, hp + maxHp * .30f * BenchmarkHealScale);
         foreach (Pickup gem in pickups)
             if (gem.Kind == PickupKind.Experience) gem.Pulling = true;
         AwardLiveShards(3);
@@ -751,8 +753,11 @@ public sealed partial class CrystalSurvivor
         offers.Clear();
         var candidates = new List<CoreRelic>();
         foreach (CoreRelic relic in Enum.GetValues(typeof(CoreRelic)))
-            if (!ownedCoreRelics.Contains(relic))
-                candidates.Add(relic);
+        {
+            if (ownedCoreRelics.Contains(relic)) continue;
+            if (IsCollectionBanned(new Offer(OfferKind.CoreRelic, PackCoreRelicOffer(relic, SoulstoneRarity.Rare)))) continue;
+            candidates.Add(relic);
+        }
         if (candidates.Count == 0 || ownedCoreRelics.Count >= MaxCoreRelics) return false;
 
         int targetCount = DailyOfferCount(3);
@@ -766,15 +771,22 @@ public sealed partial class CrystalSurvivor
         return offers.Count > 0;
     }
 
+    private void RollFallbackCoreSoulstones()
+    {
+        offers.Clear();
+        SoulstoneMod[] epicPool = { SoulstoneMod.Multicast, SoulstoneMod.BonusProjectile, SoulstoneMod.AreaSize, SoulstoneMod.CastHaste, SoulstoneMod.CritMastery };
+        int start = Random.Range(0, epicPool.Length);
+        int targetCount = DailyOfferCount(3);
+        for (int i = 0; i < targetCount; i++)
+            offers.Add(new Offer(OfferKind.Soulstone, PackSoulstoneOffer(epicPool[(start + i) % epicPool.Length], RollSoulstoneRarity(SoulstoneRarity.Epic))));
+    }
+
     private void OpenCoreAwakeningChoice()
     {
         if (!RollCoreRelicChoices())
         {
-            offers.Clear();
-            SoulstoneMod[] epicPool = { SoulstoneMod.Multicast, SoulstoneMod.BonusProjectile, SoulstoneMod.AreaSize, SoulstoneMod.CastHaste, SoulstoneMod.CritMastery };
-            for (int i = 0; i < 3; i++)
-                offers.Add(new Offer(OfferKind.Soulstone, PackSoulstoneOffer(epicPool[(kills + i) % epicPool.Length], RollSoulstoneRarity(SoulstoneRarity.Epic))));
-            hp = Mathf.Min(maxHp, hp + maxHp * .30f);
+            RollFallbackCoreSoulstones();
+            hp = Mathf.Min(maxHp, hp + maxHp * .30f * BenchmarkHealScale);
             AwardLiveShards(6);
         }
         upgradeShownAt = Time.unscaledTime;
@@ -832,11 +844,11 @@ public sealed partial class CrystalSurvivor
             Color rCol = SoulstoneRarityColor(CoreRelicRarity(relic));
             if (compact)
             {
-                Rect pill = new(x + i * 148f, y, 142f, 24f);
+                Rect pill = new(x + i * 124f, y, 118f, 24f);
                 RoundFill(pill, Fade(rCol, .22f), 12f);
                 Texture2D icon = GetCoreRelicIcon(idx);
                 if (icon) GUI.DrawTexture(new Rect(pill.x + 4f, pill.y + 2f, 20f, 20f), icon, ScaleMode.ScaleToFit, true);
-                Label(new Rect(pill.x + 27f, pill.y, 111f, 24f), info.Name, 11, rCol, true);
+                Label(new Rect(pill.x + 26f, pill.y, 88f, 24f), info.Name, 11, rCol, true);
             }
             else
             {
@@ -990,7 +1002,7 @@ public sealed partial class CrystalSurvivor
             if (bloodstoneKillCounter >= needed)
             {
                 bloodstoneKillCounter = 0;
-                hp = Mathf.Min(maxHp, hp + (bTier == SoulstoneRarity.Legendary ? 3f : 2f));
+                hp = Mathf.Min(maxHp, hp + (bTier == SoulstoneRarity.Legendary ? 3f : 2f) * BenchmarkHealScale);
                 if (FxReady && actor) FxSparkle(actor.position + Vector3.up * .4f, 4, Coral, .4f);
             }
         }
@@ -1194,12 +1206,10 @@ public sealed partial class CrystalSurvivor
             throw new Exception("One or more of the 4 benchmark Tripo 3D GLB models were not wired into the scene");
 
         // 1. Verify 4th level-up card fix (MetaLevel(7) == 1 -> 4 cards; NarrowDeck -> 2 cards)
-        string fourthCardKey = MetaLevelPrefix + 7;
-        int savedFourth = PlayerPrefs.GetInt(fourthCardKey, -1);
-        metaTesting = true;
+        smokeMetaOverrideIndex = 7;
+        smokeMetaOverrideLevel = 1;
         try
         {
-            PlayerPrefs.SetInt(fourthCardKey, 1);
             Select(0);
             Begin();
             phase = Phase.Upgrade;
@@ -1219,9 +1229,8 @@ public sealed partial class CrystalSurvivor
         }
         finally
         {
-            metaTesting = false;
-            if (savedFourth < 0) PlayerPrefs.DeleteKey(fourthCardKey);
-            else PlayerPrefs.SetInt(fourthCardKey, savedFourth);
+            smokeMetaOverrideIndex = -1;
+            smokeMetaOverrideLevel = 0;
         }
 
         // 2. Verify Rare Field Veins (GoldShardVein & VolatileShockNode)
@@ -1357,6 +1366,21 @@ public sealed partial class CrystalSurvivor
                 throw new Exception($"Missing hero portrait_{i} in Resources/UI/Icons");
         if (!Icon("skill_24") || !Icon("soulstone_16") || !Icon("core_5") || !Icon("gear_6"))
             throw new Exception("Missing unified pixel-art icons in Resources/UI/Icons");
+
+        // 8b. Verify Core Relic reroll fallback when maxed & glyph badge caching (no texture leak)
+        Begin();
+        ownedCoreRelics.Add(CoreRelic.RicochetPrism);
+        ownedCoreRelics.Add(CoreRelic.SiegeOverclock);
+        ownedCoreRelics.Add(CoreRelic.ElementalDetonator);
+        rerollsLeft = 2;
+        OpenCoreAwakeningChoice();
+        Reroll();
+        if (offers.Count == 0)
+            throw new Exception("Core awakening reroll with 3 owned relics emptied offers (softlock)");
+        Texture2D badgeA = BuildGlyphBadge(9999, IconGlyph.RiftDiamond, Gold, Color.white);
+        Texture2D badgeB = BuildGlyphBadge(9999, IconGlyph.RiftDiamond, Gold, Color.white);
+        if (badgeA != badgeB)
+            throw new Exception("BuildGlyphBadge failed to return cached Texture2D");
 
         // 9. Verify configurable 30 / 60 / 120 FPS setting & dynamic combat frame cap
         int savedFps = targetFpsSetting;

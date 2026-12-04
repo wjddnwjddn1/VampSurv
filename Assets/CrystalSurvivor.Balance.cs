@@ -76,8 +76,12 @@ public sealed partial class CrystalSurvivor
         audioEnabled = false;
         int savedGear = equippedGear;
         int savedSkill0 = equippedSkills[0], savedSkill1 = equippedSkills[1];
+        int savedCleared = clearedChapters;
+        bool savedDeep = deepGearUnlocked;
         equippedGear = 0;
         equippedSkills[0] = equippedSkills[1] = -1;
+        clearedChapters = Chapters.Length;
+        deepGearUnlocked = true;
         Time.timeScale = 1f;
         yield return new WaitForSecondsRealtime(.5f);
         int endHero = allHeroes ? Roster.Length : firstHero + 1;
@@ -86,6 +90,8 @@ public sealed partial class CrystalSurvivor
         equippedGear = savedGear;
         equippedSkills[0] = savedSkill0;
         equippedSkills[1] = savedSkill1;
+        clearedChapters = savedCleared;
+        deepGearUnlocked = savedDeep;
         Application.Quit(0);
     }
 

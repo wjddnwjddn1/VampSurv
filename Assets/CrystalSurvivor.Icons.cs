@@ -144,6 +144,7 @@ public sealed partial class CrystalSurvivor
 
     private Texture2D BuildGlyphBadge(int cacheKey, IconGlyph glyph, Color primary, Color coreColor, int size = 64)
     {
+        if (glyphIconCache.TryGetValue(cacheKey, out Texture2D cached) && cached) return cached;
         var tex = Owned(new Texture2D(size, size, TextureFormat.RGBA32, false)
         {
             name = $"Glyph {cacheKey}",

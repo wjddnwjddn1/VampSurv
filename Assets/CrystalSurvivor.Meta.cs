@@ -46,7 +46,12 @@ public sealed partial class CrystalSurvivor
     }
 
     // Smoke and balance tests run with no upgrades so their numbers stay fixed.
-    private int MetaLevel(int index) => (smokeTesting || balanceTesting) && !metaTesting ? 0 : PlayerPrefs.GetInt(MetaLevelPrefix + index, 0);
+    private int smokeMetaOverrideIndex = -1, smokeMetaOverrideLevel;
+    private int MetaLevel(int index)
+    {
+        if (smokeTesting && smokeMetaOverrideIndex == index) return smokeMetaOverrideLevel;
+        return (smokeTesting || balanceTesting) && !metaTesting ? 0 : PlayerPrefs.GetInt(MetaLevelPrefix + index, 0);
+    }
     private bool metaTesting;
 
     private int MetaCost(int index) => MetaUpgrades[index].BaseCost * (MetaLevel(index) + 1);

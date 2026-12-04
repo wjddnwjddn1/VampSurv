@@ -120,7 +120,7 @@ public sealed partial class CrystalSurvivor
     {
         float left = guiSafeBounds.xMin, top = guiSafeBounds.yMin;
         float right = guiSafeBounds.xMax, bottom = guiSafeBounds.yMax;
-        bool mobileTouch = Application.isMobilePlatform && ShowTouchOverlay;
+        bool mobileTouch = ShowTouchOverlay;
         float topRight = mobileTouch ? TouchPauseRect(guiSafeBounds).xMin - 8f : right - 20f;
 
         // Experience bar across the top with a level badge.
@@ -377,10 +377,12 @@ public sealed partial class CrystalSurvivor
             }
         }
         float footerY = showBanish ? 602 : 558;
-        bool hasReplace = RunSkillReplacementVictim() >= 0 && offers.Exists(o => o.Kind == OfferKind.Skill && SkillRank(o.Index) == 0);
+        int replaceVictim = RunSkillReplacementVictim();
+        bool hasReplace = replaceVictim >= 0 && offers.Exists(o => o.Kind == OfferKind.Skill && SkillRank(o.Index) == 0);
         bool hasReroll = rerollsLeft > 0 && !chestChoice;
         bool hasSkip = CanSkipLevelUp;
-        float replaceW = hasReplace ? 286f : 0f;
+        string replaceLabel = hasReplace ? $"교체 · {SkillCatalog[replaceVictim].Name}" : "";
+        float replaceW = hasReplace ? Mathf.Max(260f, 110f + replaceLabel.Length * 18f) : 0f;
         float rerollW = hasReroll ? 196f : 0f;
         float skipW = hasSkip ? 308f : 0f;
         int btnCount = (hasReplace ? 1 : 0) + (hasReroll ? 1 : 0) + (hasSkip ? 1 : 0);
@@ -388,7 +390,7 @@ public sealed partial class CrystalSurvivor
         float fx = (1280f - footerTotalW) * .5f;
         if (hasReplace)
         {
-            if (Button(new Rect(fx, footerY, replaceW, 44), $"교체 대상 · {SkillCatalog[RunSkillReplacementVictim()].Name} (변경)", PanelLightColor, Gold))
+            if (Button(new Rect(fx, footerY, replaceW, 44), replaceLabel, PanelLightColor, Gold))
                 replaceSkillCursor = (replaceSkillCursor + 1) % Mathf.Max(1, DynamicRunSkillLimit);
             fx += replaceW + 14f;
         }
@@ -622,7 +624,7 @@ public sealed partial class CrystalSurvivor
     {
         Rect card = new(300, 516, 680, 194);
         Card(card, PanelColor, 22);
-        Label(new Rect(card.x + 20, card.y + 8, 220, 24), "현재 빌드 · 6슬롯 액티브 & 무제한 패시브", 14, Text, true);
+        Label(new Rect(card.x + 20, card.y + 8, 250, 24), "현재 빌드", 14, Text, true);
         DrawCoreRelicHud(card.x + 294f, card.y + 7f, true);
 
         CollectActiveSkillSlots();

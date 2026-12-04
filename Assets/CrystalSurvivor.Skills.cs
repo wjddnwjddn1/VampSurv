@@ -56,7 +56,7 @@ public sealed partial class CrystalSurvivor
     private bool IsSkillAvailable(int index)
     {
         if (index < 0 || index >= SkillCatalog.Length) return false;
-        if (index >= ExclusiveSkillStartIndex && !smokeTesting && IsExclusiveSkillMastered(index)) return true;
+        if (index >= ExclusiveSkillStartIndex && !smokeTesting && !balanceTesting && IsExclusiveSkillMastered(index)) return true;
         int maps = SkillCatalog[index].Maps;
         return maps < 0 ? deepGearUnlocked : clearedChapters >= maps;
     }
@@ -138,7 +138,7 @@ public sealed partial class CrystalSurvivor
         currentDamageTags = SkillTag.None;
     }
 
-    private float SkillCooldownScale => smokeTesting ? 1f : Mathf.Max(.45f, 1f + soulCastHaste * .6f);
+    private float SkillCooldownScale => smokeTesting ? 1f : Mathf.Max(.45f, 1f + (soulCastHaste + BenchmarkCastHasteBonus) * .6f);
 
     private float RunSkillCooldown(int index) => SkillCatalog[index].Cooldown * (1f - (runSkillRanks[index] - 1) * .20f) / SkillCooldownScale;
 
@@ -214,7 +214,7 @@ public sealed partial class CrystalSurvivor
             }
             case SkillId.RepairKit:
                 if (hp > maxHp * .75f) return false;
-                hp = Mathf.Min(maxHp, hp + maxHp * .18f);
+                hp = Mathf.Min(maxHp, hp + maxHp * .18f * BenchmarkHealScale);
                 PlayEffect("heal", origin, 2.2f, () =>
                 {
                     if (FxReady) FxHeal(origin, Mint);
@@ -331,7 +331,7 @@ public sealed partial class CrystalSurvivor
             }
             case SkillId.LastStand:
                 if (hp > maxHp * .38f) return false;
-                hp = Mathf.Min(maxHp, hp + maxHp * .32f);
+                hp = Mathf.Min(maxHp, hp + maxHp * .32f * BenchmarkHealScale);
                 AreaHit(origin, 4.8f, 53f, violet, showRing: !FxReady);
                 PlayEffect("heal", origin, 2.6f, () =>
                 {

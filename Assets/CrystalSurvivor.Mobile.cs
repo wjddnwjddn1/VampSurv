@@ -174,18 +174,26 @@ public sealed partial class CrystalSurvivor
     private void UpdateMenuGamepad()
     {
         menuAxisCooldown = Mathf.Max(0f, menuAxisCooldown - Time.unscaledDeltaTime);
-        float hx = Input.GetAxisRaw("Horizontal");
-        float vy = Input.GetAxisRaw("Vertical");
-        if (Mathf.Abs(hx) > .55f || Mathf.Abs(vy) > .55f)
+        bool keyWasd = Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.D);
+        bool keyArrows = Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.DownArrow);
+        if (!keyWasd)
         {
-            gamepadActive = true;
-            touchControlsActive = false;
-            if (menuAxisCooldown <= 0f)
+            float hx = Input.GetAxisRaw("Horizontal");
+            float vy = Input.GetAxisRaw("Vertical");
+            if (Mathf.Abs(hx) > .55f || Mathf.Abs(vy) > .55f)
             {
-                int delta = Mathf.Abs(hx) >= Mathf.Abs(vy) ? (hx > 0f ? 1 : -1) : (vy < 0f ? 2 : -2);
-                int next = (MenuHeroIndex + delta + Roster.Length) % Roster.Length;
-                PreviewHero(next);
-                menuAxisCooldown = .20f;
+                if (!keyArrows)
+                {
+                    gamepadActive = true;
+                    touchControlsActive = false;
+                }
+                if (menuAxisCooldown <= 0f)
+                {
+                    int delta = Mathf.Abs(hx) >= Mathf.Abs(vy) ? (hx > 0f ? 1 : -1) : (vy < 0f ? 2 : -2);
+                    int next = (MenuHeroIndex + delta + Roster.Length) % Roster.Length;
+                    PreviewHero(next);
+                    menuAxisCooldown = .20f;
+                }
             }
         }
         if (Input.GetKeyDown(KeyCode.JoystickButton4))
