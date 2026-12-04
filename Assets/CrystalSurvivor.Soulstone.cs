@@ -1161,7 +1161,7 @@ public sealed partial class CrystalSurvivor
             RoundFill(new Rect(box.xMax - 22f, box.yMax - 15f, 20f, 13f), new Color(0f, 0f, 0f, .78f), 4f);
             Label(new Rect(box.xMax - 22f, box.yMax - 15f, 20f, 13f), rankTag, 9, rankCol, true, TextAnchor.MiddleCenter);
 
-            string shortName = entry.Name;
+            string shortName = entry.Name.Replace(" ", "");
             if (shortName.Length > 5) shortName = shortName.Substring(0, 5);
             Label(new Rect(box.x - 2f, box.yMax + 2f, slotSize + 4f, 14f), shortName, 9, Fade(Text, .90f), false, TextAnchor.MiddleCenter);
         }

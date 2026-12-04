@@ -1,7 +1,10 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.IO.Compression;
+using System.Text;
 using UnityEngine;
 
 // Polish & UX completion pass:
@@ -115,16 +118,33 @@ public sealed partial class CrystalSurvivor
     {
         settingsReturnPhase = returnPhase;
         settingsCursor = 0;
+        saveModalOpen = false;
+        saveModalMessage = null;
         submenuNavCooldown = .15f;
         phase = Phase.Settings;
     }
 
     private const string ApkDownloadUrl = "https://www.snomet.kr/static/ai/crystal-survivor/crystal-survivor.apk";
+    private bool saveModalOpen;
+    private string saveCodeBuffer = "";
+    private string saveModalMessage;
+    private bool saveModalSuccess = true;
+    private GUIStyle saveTextAreaStyle;
+
+    private void OpenSaveBackupModal()
+    {
+        saveCodeBuffer = ExportSaveCode();
+        try { GUIUtility.systemCopyBuffer = saveCodeBuffer; } catch { }
+        saveModalSuccess = true;
+        saveModalMessage = "현재 진행도 코드가 생성·복사되었습니다. 다른 기기에 붙여넣어 불러오세요.";
+        saveModalOpen = true;
+    }
 
     private void UpdateSettingsNavigation()
     {
         var (dx, dy, confirm) = PollSubmenuInput();
-        int rowCount = Application.isMobilePlatform && Application.platform != RuntimePlatform.WebGLPlayer ? 4 : 5;
+        bool showApkRow = !Application.isMobilePlatform || Application.platform == RuntimePlatform.WebGLPlayer;
+        int rowCount = showApkRow ? 6 : 5;
         if (dy != 0) settingsCursor = (settingsCursor + dy + rowCount) % rowCount;
         if (dx != 0 || confirm)
         {
@@ -160,7 +180,14 @@ public sealed partial class CrystalSurvivor
                         ToggleShake();
                     break;
                 case 4:
-                    if (confirm) Application.OpenURL(ApkDownloadUrl);
+                    if (confirm)
+                    {
+                        PlaySfx(uiClickSound, .35f, .05f);
+                        OpenSaveBackupModal();
+                    }
+                    break;
+                case 5:
+                    if (confirm && showApkRow) Application.OpenURL(ApkDownloadUrl);
                     break;
             }
         }
@@ -170,51 +197,53 @@ public sealed partial class CrystalSurvivor
     {
         bool showApkRow = !Application.isMobilePlatform || Application.platform == RuntimePlatform.WebGLPlayer;
         Fill(guiScreenBounds, new(.018f, .027f, .049f, .90f));
-        Rect panel = new(220, 46, 840, 628);
+        Rect panel = new(220, 42, 840, 636);
         Card(panel, new(.06f, .104f, .15f), 22f);
 
-        Label(new(262, 66, 420, 44), "환경 설정", 36, Text, true);
-        Label(new(264, 110, 560, 24), "주사율, 전체 화면, 사운드 및 앱 설치 옵션을 설정합니다.", 15, Muted);
+        Label(new(262, 60, 420, 42), "환경 설정", 35, Text, true);
+        Label(new(264, 104, 560, 22), "주사율, 전체 화면, 사운드, 데이터 이전 및 앱 설치를 설정합니다.", 14, Muted);
 
-        RoundFill(new(838, 74, 180, 34), new(.12f, .20f, .28f), 17f);
-        Label(new(838, 74, 180, 34), $"현재 제한 · {TargetFps} FPS", 13, TargetFps >= 120 ? Mint : Gold, true, TextAnchor.MiddleCenter);
+        RoundFill(new(838, 68, 180, 34), new(.12f, .20f, .28f), 17f);
+        Label(new(838, 68, 180, 34), $"현재 제한 · {TargetFps} FPS", 13, TargetFps >= 120 ? Mint : Gold, true, TextAnchor.MiddleCenter);
 
         // Row 0: Target FPS (30 / 60 / 120)
-        DrawSettingsRowBox(0, 148, "목표 프레임 (FPS)", "120 FPS 선택 시 전투는 120Hz로 구동되고, 메뉴·카드 화면에선 60 FPS로 자동 절전됩니다.");
+        DrawSettingsRowBox(0, 138, "목표 프레임 (FPS)", "120 FPS 선택 시 전투는 120Hz로 구동되고, 메뉴·카드 화면에선 60 FPS로 자동 절전됩니다.");
         (int Fps, string Title)[] fpsOpts = { (30, "30 FPS"), (60, "60 FPS"), (120, "120 FPS") };
         for (int i = 0; i < fpsOpts.Length; i++)
         {
             bool active = TargetFps == fpsOpts[i].Fps;
-            Rect btn = new(622 + i * 132, 163, 124, 40);
-            if (Button(btn, fpsOpts[i].Title, active ? Mint : new(.15f, .21f, .30f), active ? Ink : Text))
+            Rect btn = new(622 + i * 132, 149, 124, 40);
+            if (!saveModalOpen && Button(btn, fpsOpts[i].Title, active ? Mint : new(.15f, .21f, .30f), active ? Ink : Text))
             {
                 SetTargetFps(fpsOpts[i].Fps);
                 PlaySfx(uiClickSound, .35f, .05f);
             }
+            else if (saveModalOpen)
+                Button(btn, fpsOpts[i].Title, active ? Mint : new(.15f, .21f, .30f), active ? Ink : Text, false);
         }
 
         // Row 1: Display Mode (Fullscreen / Windowed)
         bool isFs = Screen.fullScreen;
-        DrawSettingsRowBox(1, 230, "화면 표시 모드", "웹 브라우저 및 데스크톱에서 전체 화면과 창 모드를 전환합니다.");
-        if (Button(new(754, 245, 124, 40), "전체 화면", isFs ? Mint : new(.15f, .21f, .30f), isFs ? Ink : Text))
+        DrawSettingsRowBox(1, 210, "화면 표시 모드", "웹 브라우저 및 데스크톱에서 전체 화면과 창 모드를 전환합니다.");
+        if (Button(new(754, 221, 124, 40), "전체 화면", isFs ? Mint : new(.15f, .21f, .30f), isFs ? Ink : Text, !saveModalOpen) && !saveModalOpen)
         {
             Screen.fullScreen = true;
             PlaySfx(uiClickSound, .35f, .05f);
         }
-        if (Button(new(886, 245, 124, 40), "창 모드", !isFs ? Mint : new(.15f, .21f, .30f), !isFs ? Ink : Text))
+        if (Button(new(886, 221, 124, 40), "창 모드", !isFs ? Mint : new(.15f, .21f, .30f), !isFs ? Ink : Text, !saveModalOpen) && !saveModalOpen)
         {
             Screen.fullScreen = false;
             PlaySfx(uiClickSound, .35f, .05f);
         }
 
         // Row 2: Master Volume
-        DrawSettingsRowBox(2, 312, "사운드 음량", "배경음악과 전투 효과음 크기를 조절합니다.");
+        DrawSettingsRowBox(2, 282, "사운드 음량", "배경음악과 전투 효과음 크기를 조절합니다.");
         (float Vol, string Title)[] volOpts = { (0f, "음소거"), (.15f, "15%"), (.40f, "40%"), (.70f, "70%"), (1f, "100%") };
         for (int i = 0; i < volOpts.Length; i++)
         {
             bool active = i == 0 ? !audioEnabled : audioEnabled && Mathf.Abs(MasterVolume - volOpts[i].Vol) < .05f;
-            Rect btn = new(622 + i * 79, 327, 73, 40);
-            if (Button(btn, volOpts[i].Title, active ? Gold : new(.15f, .21f, .30f), active ? Ink : Text))
+            Rect btn = new(622 + i * 79, 293, 73, 40);
+            if (Button(btn, volOpts[i].Title, active ? Gold : new(.15f, .21f, .30f), active ? Ink : Text, !saveModalOpen) && !saveModalOpen)
                 SetExactVolume(volOpts[i].Vol);
         }
 
@@ -223,35 +252,346 @@ public sealed partial class CrystalSurvivor
         bool hasBloom = view && view.TryGetComponent(out bloomComp) && bloomComp.Available;
         bool bloomOn = hasBloom && bloomComp.IsOn;
         bool shakeOn = ShakeEnabled;
-        DrawSettingsRowBox(3, 394, "그래픽 및 연출", "발광 효과(빛 번짐)와 폭발·피격 시 화면 흔들림을 설정합니다.");
-        if (Button(new(694, 409, 152, 40), bloomOn ? "빛 번짐 켜짐" : "빛 번짐 꺼짐", bloomOn ? Mint : new(.15f, .21f, .30f), bloomOn ? Ink : Text, hasBloom) && hasBloom)
+        DrawSettingsRowBox(3, 354, "그래픽 및 연출", "발광 효과(빛 번짐)와 폭발·피격 시 화면 흔들림을 설정합니다.");
+        if (Button(new(694, 365, 152, 40), bloomOn ? "빛 번짐 켜짐" : "빛 번짐 꺼짐", bloomOn ? Mint : new(.15f, .21f, .30f), bloomOn ? Ink : Text, hasBloom && !saveModalOpen) && hasBloom && !saveModalOpen)
             bloomComp.Toggle();
-        if (Button(new(858, 409, 152, 40), shakeOn ? "화면 흔들림 켜짐" : "화면 흔들림 꺼짐", shakeOn ? Mint : new(.15f, .21f, .30f), shakeOn ? Ink : Text))
+        if (Button(new(858, 365, 152, 40), shakeOn ? "화면 흔들림 켜짐" : "화면 흔들림 꺼짐", shakeOn ? Mint : new(.15f, .21f, .30f), shakeOn ? Ink : Text, !saveModalOpen) && !saveModalOpen)
             ToggleShake();
 
-        // Row 4: Android APK Download (Web / PC)
+        // Row 4: Cross-Device Save Backup / Restore
+        DrawSettingsRowBox(4, 426, "데이터 백업 · 기기 이전", "웹과 모바일 앱 간 진행도(조각·영구 강화·대원·도감)를 코드로 내보내거나 불러옵니다.");
+        if (Button(new(782, 437, 228, 40), "세이브 코드 관리", new(.20f, .31f, .44f), Mint, !saveModalOpen) && !saveModalOpen)
+        {
+            PlaySfx(uiClickSound, .35f, .05f);
+            OpenSaveBackupModal();
+        }
+
+        // Row 5: Android APK Download (Web / PC)
         if (showApkRow)
         {
-            DrawSettingsRowBox(4, 476, "모바일 앱 설치 (Android)", "안드로이드 기기에서 120FPS 네이티브 앱으로 쾌적하게 즐길 수 있는 설치 파일입니다.");
-            if (Button(new(782, 491, 228, 40), "Android APK 다운로드", Gold, Ink))
+            DrawSettingsRowBox(5, 498, "모바일 앱 설치 (Android)", "안드로이드 기기에서 120FPS 네이티브 앱으로 쾌적하게 즐길 수 있는 설치 파일입니다.");
+            if (Button(new(782, 509, 228, 40), "Android APK 다운로드", Gold, Ink, !saveModalOpen) && !saveModalOpen)
             {
                 PlaySfx(uiClickSound, .4f, .08f);
                 Application.OpenURL(ApkDownloadUrl);
             }
         }
 
-        if (Button(new(262, 608, 184, 44), "돌아가기", Mint, Ink))
+        if (Button(new(262, 614, 184, 44), "돌아가기", Mint, Ink, !saveModalOpen) && !saveModalOpen)
             phase = settingsReturnPhase;
+
+        if (saveModalOpen)
+            DrawSaveBackupModal();
     }
 
     private void DrawSettingsRowBox(int rowIndex, float y, string title, string subtitle)
     {
-        Rect box = new(262, y, 756, 70);
-        if (settingsCursor == rowIndex)
+        Rect box = new(262, y, 756, 62);
+        if (settingsCursor == rowIndex && !saveModalOpen)
             RoundFill(new(box.x - 2f, box.y - 2f, box.width + 4f, box.height + 4f), Mint, 16f);
-        RoundFill(box, settingsCursor == rowIndex ? new(.13f, .20f, .30f) : new(.09f, .14f, .22f), 14f);
-        Label(new(box.x + 18, box.y + 8, 330, 24), title, 17, Text, true);
-        Label(new(box.x + 18, box.y + 34, 336, 30), subtitle, 11, Muted, wrap: true);
+        RoundFill(box, settingsCursor == rowIndex && !saveModalOpen ? new(.13f, .20f, .30f) : new(.09f, .14f, .22f), 14f);
+        Label(new(box.x + 18, box.y + 6, 340, 22), title, 16, Text, true);
+        Label(new(box.x + 18, box.y + 29, 344, 28), subtitle, 11, Muted, wrap: true);
+    }
+
+    private void DrawSaveBackupModal()
+    {
+        Fill(guiScreenBounds, new(.01f, .016f, .032f, .82f));
+        Rect modal = new(250, 140, 780, 430);
+        RoundFill(new(modal.x - 2f, modal.y - 2f, modal.width + 4f, modal.height + 4f), Fade(Mint, .55f), 22f);
+        Card(modal, new(.055f, .092f, .145f), 20f);
+
+        Label(new(288, 164, 520, 34), "데이터 백업 · 기기 이전", 26, Text, true);
+        Label(new(288, 200, 704, 38),
+            "아래 텍스트 상자의 코드를 복사해 다른 기기(웹 ↔ 안드로이드 앱)에 붙여넣고 [입력된 코드 불러오기]를 누르세요.",
+            13, Muted, wrap: true);
+
+        Rect fieldBg = new(288, 246, 704, 132);
+        RoundFill(fieldBg, new(.03f, .05f, .09f), 12f);
+        if (saveTextAreaStyle == null)
+        {
+            saveTextAreaStyle = new GUIStyle(GUI.skin.textArea)
+            {
+                font = uiFont,
+                fontSize = 13,
+                wordWrap = true,
+                padding = new RectOffset(12, 12, 10, 10)
+            };
+            saveTextAreaStyle.normal.textColor = Mint;
+            saveTextAreaStyle.focused.textColor = Text;
+            saveTextAreaStyle.hover.textColor = Mint;
+            saveTextAreaStyle.normal.background = Texture2D.blackTexture;
+            saveTextAreaStyle.focused.background = Texture2D.blackTexture;
+            saveTextAreaStyle.hover.background = Texture2D.blackTexture;
+        }
+        saveCodeBuffer = GUI.TextArea(new(fieldBg.x + 4, fieldBg.y + 4, fieldBg.width - 8, fieldBg.height - 8), saveCodeBuffer ?? "", 16384, saveTextAreaStyle);
+
+        if (!string.IsNullOrEmpty(saveModalMessage))
+            Label(new(288, 386, 704, 24), saveModalMessage, 13, saveModalSuccess ? Mint : Coral, true);
+
+        if (Button(new(288, 420, 224, 42), "현재 코드 생성 · 복사", new(.16f, .25f, .36f), Mint))
+        {
+            saveCodeBuffer = ExportSaveCode();
+            try { GUIUtility.systemCopyBuffer = saveCodeBuffer; } catch { }
+            saveModalSuccess = true;
+            saveModalMessage = "현재 진행도 코드가 새로 생성·복사되었습니다.";
+            PlaySfx(uiClickSound, .35f, .05f);
+        }
+        if (Button(new(524, 420, 212, 42), "클립보드 붙여넣기", new(.16f, .25f, .36f), Text))
+        {
+            string clip = "";
+            try { clip = GUIUtility.systemCopyBuffer; } catch { }
+            if (!string.IsNullOrWhiteSpace(clip))
+            {
+                saveCodeBuffer = clip.Trim();
+                saveModalSuccess = true;
+                saveModalMessage = "클립보드 내용을 입력창에 붙여넣었습니다. [코드 불러오기]를 눌러 적용하세요.";
+            }
+            else
+            {
+                saveModalSuccess = false;
+                saveModalMessage = "클립보드가 비어 있거나 브라우저 권한으로 접근할 수 없습니다. 입력창에 직접 붙여넣어 주세요.";
+            }
+            PlaySfx(uiClickSound, .35f, .05f);
+        }
+        if (Button(new(748, 420, 244, 42), "입력된 코드 불러오기", Gold, Ink))
+        {
+            if (TryImportSaveCode(saveCodeBuffer, out string msg))
+            {
+                saveModalSuccess = true;
+                saveModalMessage = msg;
+                PlaySfx(buySound, .55f, .05f);
+            }
+            else
+            {
+                saveModalSuccess = false;
+                saveModalMessage = msg;
+                PlaySfx(uiClickSound, .35f, -.1f);
+            }
+        }
+
+        if (Button(new(288, 506, 160, 42), "닫기", Mint, Ink))
+        {
+            saveModalOpen = false;
+            PlaySfx(uiClickSound, .35f, 0f);
+        }
+        Label(new(464, 506, 528, 42), $"현재 기기 보유 조각 {ShardBank:N0}개  ·  스토리 {clearedChapters}/{Chapters.Length}구역 클리어", 13, Muted, false, TextAnchor.MiddleRight);
+    }
+
+    private static readonly string[] SaveIntKeys =
+    {
+        ShardKey, OriginalCampaignKey, CampaignKey, EquippedGearKey, DeepGearKey,
+        DifficultyKey, HellUnlockedKey, CollectionRewardsKey, TargetFpsKey, ShakeKey, "crystal-bloom"
+    };
+
+    private static readonly string[] SurvivalDifficultySuffixes =
+    {
+        "", "-easy", "-veryhard", "-hell1", "-hell2", "-hell3", "-hell4", "-hell5"
+    };
+
+    private static uint ComputeSaveFnv32(byte[] data)
+    {
+        uint hash = 2166136261u;
+        for (int i = 0; i < data.Length; i++)
+            hash = (hash ^ data[i]) * 16777619u;
+        return hash;
+    }
+
+    private string ExportSaveCode()
+    {
+        var sb = new StringBuilder(2048);
+        void WriteInt(string key)
+        {
+            if (PlayerPrefs.HasKey(key))
+                sb.Append("I:").Append(key).Append('=').Append(PlayerPrefs.GetInt(key)).Append('\n');
+        }
+        void WriteFloat(string key)
+        {
+            if (PlayerPrefs.HasKey(key))
+                sb.Append("F:").Append(key).Append('=').Append(PlayerPrefs.GetFloat(key).ToString("R", CultureInfo.InvariantCulture)).Append('\n');
+        }
+        void WriteString(string key)
+        {
+            if (!PlayerPrefs.HasKey(key)) return;
+            string val = PlayerPrefs.GetString(key, "");
+            if (string.IsNullOrEmpty(val)) return;
+            sb.Append("S:").Append(key).Append('=').Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(val))).Append('\n');
+        }
+
+        foreach (string k in SaveIntKeys) WriteInt(k);
+        for (int i = 0; i < MetaUpgrades.Length; i++) WriteInt(MetaLevelPrefix + i);
+        for (int i = 0; i < Roster.Length; i++)
+        {
+            WriteInt(HeroUnlockPrefix + i);
+            WriteInt(HeroBestPrefix + i);
+            WriteInt(HeroClearMaskPrefix + i);
+            WriteInt(HeroFeatPrefix + i);
+            WriteFloat(HeroTimePrefix + i);
+        }
+        for (int i = 0; i < achievementCache.Length; i++) WriteInt(AchievementPrefix + i);
+        for (int i = 0; i < equippedSkills.Length; i++) WriteInt(SkillPreferencePrefix + i);
+        for (int i = 0; i < SkillCatalog.Length; i++) WriteInt(ExclusiveUnlockPrefix + i);
+        foreach (CollectionEntry entry in CollectionCatalog)
+        {
+            string cKey = CollectionSeenKey(entry.Kind, entry.Id);
+            if (PlayerPrefs.GetInt(cKey, 0) != 0)
+                sb.Append("I:").Append(cKey).Append("=1\n");
+        }
+        WriteFloat(VolumeKey);
+        foreach (string suffix in SurvivalDifficultySuffixes)
+            WriteFloat(BestSurvivalKey + suffix);
+        WriteString(CollectionSealKey);
+        WriteString(DailyProgressKey);
+
+        byte[] raw = Encoding.UTF8.GetBytes(sb.ToString());
+        uint checksum = ComputeSaveFnv32(raw);
+        using var ms = new MemoryStream();
+        ms.WriteByte((byte)(checksum & 0xFF));
+        ms.WriteByte((byte)((checksum >> 8) & 0xFF));
+        ms.WriteByte((byte)((checksum >> 16) & 0xFF));
+        ms.WriteByte((byte)((checksum >> 24) & 0xFF));
+        using (var ds = new DeflateStream(ms, System.IO.Compression.CompressionLevel.Optimal, true))
+            ds.Write(raw, 0, raw.Length);
+        return "CS1:" + Convert.ToBase64String(ms.ToArray());
+    }
+
+    private void ClearAllProgressionPrefs()
+    {
+        foreach (string k in SaveIntKeys) PlayerPrefs.DeleteKey(k);
+        PlayerPrefs.DeleteKey("rescue-cleared");
+        for (int i = 0; i < MetaUpgrades.Length; i++) PlayerPrefs.DeleteKey(MetaLevelPrefix + i);
+        for (int i = 0; i < Roster.Length; i++)
+        {
+            PlayerPrefs.DeleteKey(HeroUnlockPrefix + i);
+            PlayerPrefs.DeleteKey(HeroBestPrefix + i);
+            PlayerPrefs.DeleteKey(HeroClearMaskPrefix + i);
+            PlayerPrefs.DeleteKey(HeroFeatPrefix + i);
+            PlayerPrefs.DeleteKey(HeroTimePrefix + i);
+        }
+        for (int i = 0; i < achievementCache.Length; i++) PlayerPrefs.DeleteKey(AchievementPrefix + i);
+        for (int i = 0; i < equippedSkills.Length; i++) PlayerPrefs.DeleteKey(SkillPreferencePrefix + i);
+        for (int i = 0; i < SkillCatalog.Length; i++) PlayerPrefs.DeleteKey(ExclusiveUnlockPrefix + i);
+        foreach (CollectionEntry entry in CollectionCatalog)
+            PlayerPrefs.DeleteKey(CollectionSeenKey(entry.Kind, entry.Id));
+        PlayerPrefs.DeleteKey(VolumeKey);
+        foreach (string suffix in SurvivalDifficultySuffixes)
+            PlayerPrefs.DeleteKey(BestSurvivalKey + suffix);
+        PlayerPrefs.DeleteKey(CollectionSealKey);
+        PlayerPrefs.DeleteKey(DailyProgressKey);
+    }
+
+    private void ReloadSavedRuntimeState()
+    {
+        shardBank = PlayerPrefs.GetInt(ShardKey, 0);
+        int priorClears = PlayerPrefs.GetInt(OriginalCampaignKey, 0);
+        legacyEndless = priorClears >= 3;
+        clearedChapters = Mathf.Clamp(PlayerPrefs.GetInt(CampaignKey, priorClears), 0, Chapters.Length);
+        deepGearUnlocked = PlayerPrefs.GetInt(DeepGearKey, 0) == 1;
+        int savedGear = PlayerPrefs.GetInt(EquippedGearKey, 0);
+        equippedGear = IsGearAvailable(savedGear) ? savedGear : 0;
+        chapter = Mathf.Min(clearedChapters, Chapters.Length - 1);
+        hellUnlocked = -1;
+        shakeSetting = PlayerPrefs.GetInt(ShakeKey, 1);
+        targetFpsSetting = -1;
+        for (int i = 0; i < bestSurvivalTimes.Length; i++) bestSurvivalTimes[i] = -1f;
+        achievementsLoaded = false;
+        LoadAchievements();
+        collectionLoaded = false;
+        collectionSeen.Clear();
+        LoadCollection();
+        sealsLoaded = false;
+        collectionSealed.Clear();
+        LoadCollectionSeals();
+        dailyProgress = null;
+        for (int i = 0; i < equippedSkills.Length; i++) equippedSkills[i] = -1;
+        LoadSkills();
+        if (!smokeTesting && !balanceTesting)
+        {
+            LoadDifficulty();
+            LoadAndApplyFrameRate();
+            if (PlayerPrefs.HasKey(VolumeKey))
+            {
+                audioEnabled = true;
+                AudioListener.volume = Mathf.Clamp01(PlayerPrefs.GetFloat(VolumeKey, 1f));
+            }
+        }
+        if (!IsHeroAvailable(selection)) Select(0);
+    }
+
+    private bool TryImportSaveCode(string rawCode, out string statusMessage)
+    {
+        if (string.IsNullOrWhiteSpace(rawCode))
+        {
+            statusMessage = "불러올 세이브 코드를 먼저 입력해 주세요.";
+            return false;
+        }
+        string clean = rawCode.Trim().Trim('"');
+        if (!clean.StartsWith("CS1:", StringComparison.Ordinal))
+        {
+            statusMessage = "올바른 세이브 코드 형식(CS1:...)이 아닙니다.";
+            return false;
+        }
+        try
+        {
+            byte[] payload = Convert.FromBase64String(clean.Substring(4).Trim());
+            if (payload.Length < 4)
+            {
+                statusMessage = "손상된 세이브 코드입니다.";
+                return false;
+            }
+            uint expected = (uint)(payload[0] | (payload[1] << 8) | (payload[2] << 16) | (payload[3] << 24));
+            using var inStream = new MemoryStream(payload, 4, payload.Length - 4);
+            using var ds = new DeflateStream(inStream, CompressionMode.Decompress);
+            using var outStream = new MemoryStream();
+            ds.CopyTo(outStream);
+            byte[] unzipped = outStream.ToArray();
+            if (ComputeSaveFnv32(unzipped) != expected)
+            {
+                statusMessage = "세이브 코드 검증(체크섬)에 실패했습니다. 빠진 글자가 없는지 확인해 주세요.";
+                return false;
+            }
+
+            var ints = new List<(string Key, int Val)>();
+            var floats = new List<(string Key, float Val)>();
+            var strings = new List<(string Key, string Val)>();
+            string text = Encoding.UTF8.GetString(unzipped);
+            foreach (string line in text.Split('\n'))
+            {
+                if (line.Length < 4 || line[1] != ':') continue;
+                int eq = line.IndexOf('=', 2);
+                if (eq <= 2) continue;
+                string key = line.Substring(2, eq - 2);
+                string valStr = line.Substring(eq + 1).TrimEnd('\r');
+                switch (line[0])
+                {
+                    case 'I':
+                        if (int.TryParse(valStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out int iv))
+                            ints.Add((key, iv));
+                        break;
+                    case 'F':
+                        if (float.TryParse(valStr, NumberStyles.Float, CultureInfo.InvariantCulture, out float fv))
+                            floats.Add((key, fv));
+                        break;
+                    case 'S':
+                        strings.Add((key, Encoding.UTF8.GetString(Convert.FromBase64String(valStr))));
+                        break;
+                }
+            }
+
+            ClearAllProgressionPrefs();
+            foreach (var (k, v) in ints) PlayerPrefs.SetInt(k, v);
+            foreach (var (k, v) in floats) PlayerPrefs.SetFloat(k, v);
+            foreach (var (k, v) in strings) PlayerPrefs.SetString(k, v);
+            PlayerPrefs.Save();
+            ReloadSavedRuntimeState();
+            statusMessage = $"진행도를 불러왔습니다! (보유 조각 {ShardBank:N0}개 · 스토리 {clearedChapters}구역 클리어)";
+            return true;
+        }
+        catch
+        {
+            statusMessage = "세이브 코드를 해독할 수 없습니다. 전체 코드를 정확히 복사했는지 확인해 주세요.";
+            return false;
+        }
     }
 
     private void OpenLoadoutMenu()
@@ -492,8 +832,9 @@ public sealed partial class CrystalSurvivor
                     if (sg) GUI.DrawTexture(ic, sg, ScaleMode.ScaleToFit, true);
                 }
                 Label(new(box.x + 41, box.y + 6, 28, 20), entry.Evolved ? "★" : $"L{entry.Rank}", 12, entry.Evolved ? new Color(1f, .55f, .82f) : Gold, true);
-                string shortN = entry.Name.Length > 4 ? entry.Name.Substring(0, 4) : entry.Name;
-                Label(new(box.x + 39, box.y + 26, 31, 20), shortN, 9, Muted);
+                string cleanN = entry.Name.Replace(" ", "");
+                string shortN = cleanN.Length > 4 ? cleanN.Substring(0, 4) : cleanN;
+                Label(new(box.x + 38, box.y + 26, 33, 20), shortN, 9, Muted);
             }
             else
             {

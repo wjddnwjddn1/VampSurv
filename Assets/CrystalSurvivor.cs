@@ -732,8 +732,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase == Phase.Settings)
         {
             if (Input.GetKeyDown(KeyCode.G) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed())
-                phase = settingsReturnPhase;
-            else UpdateSettingsNavigation();
+            {
+                if (saveModalOpen) saveModalOpen = false;
+                else phase = settingsReturnPhase;
+            }
+            else if (!saveModalOpen) UpdateSettingsNavigation();
             return;
         }
         if (phase == Phase.Collection)
@@ -1722,9 +1725,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Remove(removeAfter);
     }
 
+    private static readonly Dictionary<EntityId, string> activeLoopClip = new();
+
     private static bool PlayAction(Animation animation, string name, float startTime = 0f, float speed = 1f)
     {
         if (!animation || !animation.GetClip(name)) return false;
+        activeLoopClip.Remove(animation.GetEntityId());
         AnimationState state = animation[name];
         state.wrapMode = WrapMode.ClampForever;
         state.speed = speed;
@@ -1735,7 +1741,12 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private static void PlayLoop(Animation animation, string name)
     {
-        if (!animation || !animation.GetClip(name) || animation.IsPlaying(name)) return;
+        if (!animation || !animation.GetClip(name)) return;
+        EntityId id = animation.GetEntityId();
+        if (animation.IsPlaying(name) && activeLoopClip.TryGetValue(id, out string current) && current == name)
+            return;
+        if (activeLoopClip.Count > 512) activeLoopClip.Clear();
+        activeLoopClip[id] = name;
         animation[name].wrapMode = WrapMode.Loop;
         animation.CrossFade(name, .12f);
     }
@@ -2152,7 +2163,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             else Fill(row, background);
             Label(new(row.x + 15, row.y, 304, row.height), $"{i + 1}맵  {Chapters[i].Map}",
                 19, available ? Text : Muted, i == chapter);
-            string status = i < clearedChapters ? "클리어" : available ? $"F{i + 1}" : "잠김";
+            string status = i < clearedChapters ? "클리어" : available ? (i == chapter ? "선택됨" : "입장 가능") : "잠김";
             Label(new(row.x + 318, row.y, 103, row.height), status, 15, available ? Mint : Muted,
                 false, TextAnchor.MiddleRight);
         }

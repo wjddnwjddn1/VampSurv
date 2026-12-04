@@ -35,7 +35,7 @@ public sealed partial class CrystalSurvivor
         if (!shooterHintShown && !smokeTesting && !capturingUi)
         {
             shooterHintShown = true;
-            ShowToast("원거리 위습! Space 대시로 탄을 피하세요");
+            ShowToast("원거리 위습 출현! 대시로 탄환을 피하세요");
         }
         enemy.ShotCooldown = 1.2f + Random.value * ShooterInterval;
         enemy.Speed *= .82f;

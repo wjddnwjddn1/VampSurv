@@ -1399,6 +1399,25 @@ public sealed partial class CrystalSurvivor
             LoadAndApplyFrameRate();
         }
 
+        // 10. Verify Cross-Device Save Code Export / Import round-trip
+        string originalBackup = ExportSaveCode();
+        try
+        {
+            PlayerPrefs.SetInt(ShardKey, 7777);
+            PlayerPrefs.SetInt(CampaignKey, 4);
+            string testCode = ExportSaveCode();
+            PlayerPrefs.SetInt(ShardKey, 0);
+            PlayerPrefs.SetInt(CampaignKey, 0);
+            if (!TryImportSaveCode(testCode, out _) || ShardBank != 7777 || clearedChapters != 4)
+                throw new Exception("Cross-device save code export/import round-trip failed");
+            if (TryImportSaveCode("CS1:corrupted_payload", out _))
+                throw new Exception("Corrupted save code should be rejected");
+        }
+        finally
+        {
+            TryImportSaveCode(originalBackup, out _);
+        }
+
         ClearBenchmarkActors();
     }
 
@@ -1410,6 +1429,11 @@ public sealed partial class CrystalSurvivor
         yield return new WaitForSecondsRealtime(.4f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-settings.png");
         yield return new WaitForSecondsRealtime(.3f);
+        OpenSaveBackupModal();
+        yield return new WaitForSecondsRealtime(.3f);
+        ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-settings-backup.png");
+        yield return new WaitForSecondsRealtime(.3f);
+        saveModalOpen = false;
         SetTargetFps(60, false);
         ShowMenu();
         equippedSkills[0] = (int)SkillId.CrystalVolley;

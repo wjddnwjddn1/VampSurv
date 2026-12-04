@@ -90,7 +90,7 @@ public sealed partial class CrystalSurvivor
 
     private void DrawDifficultyPicker()
     {
-        Label(new(62, 514, 100, 36), "난이도  D", 15, Muted, true);
+        Label(new(62, 514, 100, 36), "난이도", 15, Muted, true);
         // Easy / Hard / Very Hard, then one Hell button that steps through Hell 1..5 on each click.
         for (int i = 0; i <= (int)Difficulty.VeryHard; i++)
         {
@@ -291,7 +291,7 @@ public sealed partial class CrystalSurvivor
 
         bool coreHeader = coreAwakeningChoice || milestoneCoreOfferActive;
         Color headerColor = coreHeader ? new Color(.55f, .92f, 1f) : Gold;
-        string headerTitle = coreHeader ? "코어 각성!" : chestChoice ? "보물상자!" : "LEVEL UP!";
+        string headerTitle = coreHeader ? "코어 각성!" : chestChoice ? "보물상자!" : "레벨 업!";
         string headerSub = coreHeader ? "빌드 방향을 바꾸는 광산 코어를 선택하세요 (최대 3개)"
             : chestChoice ? "보상 하나를 골라주세요" : $"레벨 {level + 1}  ·  하나를 골라주세요";
 
@@ -452,7 +452,7 @@ public sealed partial class CrystalSurvivor
         }
         RollEliteTrait(enemies[^1], EliteTrait.Rush);
         experience = 3;
-        ShowToast("원거리 위습! Space 대시로 탄을 피하세요");
+        ShowToast("원거리 위습 출현! 대시로 탄환을 피하세요");
         yield return new WaitForSecondsRealtime(1.2f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-hud.png");
         yield return new WaitForSecondsRealtime(.5f);
@@ -624,7 +624,8 @@ public sealed partial class CrystalSurvivor
     {
         Rect card = new(300, 516, 680, 194);
         Card(card, PanelColor, 22);
-        Label(new Rect(card.x + 20, card.y + 8, 250, 24), "현재 빌드", 14, Text, true);
+        float headerW = ownedCoreRelics.Count > 0 ? 270f : 440f;
+        Label(new Rect(card.x + 20, card.y + 8, headerW, 24), "현재 빌드 · 액티브 6 & 무제한 패시브", 13, Text, true);
         DrawCoreRelicHud(card.x + 294f, card.y + 7f, true);
 
         CollectActiveSkillSlots();
@@ -642,7 +643,8 @@ public sealed partial class CrystalSurvivor
                     Texture2D sg = GetSkillGlyphIcon(entry.Index);
                     if (sg) GUI.DrawTexture(ic, sg, ScaleMode.ScaleToFit, true);
                 }
-                string sName = entry.Name.Length > 4 ? entry.Name.Substring(0, 4) : entry.Name;
+                string cleanName = entry.Name.Replace(" ", "");
+                string sName = cleanName.Length > 4 ? cleanName.Substring(0, 4) : cleanName;
                 Label(new Rect(box.x + 43, box.y + 6, 54, 20), sName, 11, Text, true);
                 Label(new Rect(box.x + 43, box.y + 26, 54, 18), entry.Evolved ? "★ 진화" : $"Lv.{entry.Rank}", 11, entry.Evolved ? new Color(1f, .55f, .82f) : Gold, true);
             }
