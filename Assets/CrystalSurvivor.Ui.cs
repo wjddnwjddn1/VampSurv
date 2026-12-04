@@ -171,8 +171,8 @@ public sealed partial class CrystalSurvivor
             Card(killCounter, PanelColor, 17);
             Label(killCounter, $"처치  {kills}", 15, Text, true, TextAnchor.MiddleCenter);
             Rect pauseBtn = new(topRight - 88f, top + 42, 88, 34);
-            if (Button(pauseBtn, "일시정지", PanelColor, Mint))
-                phase = Phase.Paused;
+            if (CombatInputEnabled && Button(pauseBtn, "일시정지", PanelColor, Mint))
+                ToggleCombatPause(Phase.Playing, Time.frameCount);
         }
         else
         {
@@ -235,24 +235,36 @@ public sealed partial class CrystalSurvivor
             RoundFill(new Rect(rect.x + 5 + i * pip + 1, rect.y + rect.height - 8, pip - 2, 4), i < level ? Gold : new Color(1f, 1f, 1f, .15f), 2);
     }
 
+    private const int PassiveHudColumns = 6;
+    private const float PassiveHudStep = 40f, PassiveHudSize = 36f;
+    private float PassiveHudTop => guiSafeBounds.yMin + 112f + (ownedCoreRelics.Count > 0 ? 46f : 0f);
+    private static float PassiveHudBottom(float top, int count) => count == 0 ? top :
+        top + (count - 1) / PassiveHudColumns * PassiveHudStep + PassiveHudSize;
+    private float ArsenalHudBottom
+    {
+        get
+        {
+            int count = 0;
+            foreach (int rank in passiveRanks)
+                if (rank != 0) count++;
+            return PassiveHudBottom(PassiveHudTop, count);
+        }
+    }
+
     private void DrawArsenalHud()
     {
         float left = guiSafeBounds.xMin, top = guiSafeBounds.yMin;
-        float rowY = top + 112f;
-        if (ownedCoreRelics.Count > 0)
-        {
-            DrawCoreRelicHud(left + 16f, rowY, false);
-            rowY += 46f;
-        }
+        float rowY = PassiveHudTop;
+        if (ownedCoreRelics.Count > 0) DrawCoreRelicHud(left + 16f, top + 112f, false);
 
         int column = 0;
         for (int i = 0; i < passiveRanks.Length; i++)
         {
             if (passiveRanks[i] == 0) continue;
-            int col = column % 6;
-            int line = column / 6;
+            int col = column % PassiveHudColumns;
+            int line = column / PassiveHudColumns;
             column++;
-            Rect chip = new(left + 16f + col * 40f, rowY + line * 40f, 36f, 36f);
+            Rect chip = new(left + 16f + col * PassiveHudStep, rowY + line * PassiveHudStep, PassiveHudSize, PassiveHudSize);
             RoundFill(chip, new Color(.06f, .10f, .16f, .86f), 9f);
             if (!DrawIcon(PassiveIconId(i), new Rect(chip.x + 4f, chip.y + 3f, 28f, 24f), 1f))
                 Label(new Rect(chip.x, chip.y + 1f, 36f, 24f), PassiveShortNames[i], 10, Sky, true, TextAnchor.MiddleCenter);
@@ -284,6 +296,20 @@ public sealed partial class CrystalSurvivor
             seconds > 0f ? Muted : accent, true, TextAnchor.MiddleRight);
     }
 
+    private const float UpgradeCardStagger = .07f, UpgradeCardDuration = .28f;
+    private static bool UpgradeCardsSettled(float time, int count) =>
+        count > 0 && time >= (count - 1) * UpgradeCardStagger + UpgradeCardDuration;
+
+    private static Rect UpgradeCardRect(int count, int index, float ease)
+    {
+        float width = count >= 4 ? 268f : 300f;
+        float gap = count >= 4 ? 16f : 22f;
+        float left = (1280f - (count * width + (count - 1) * gap)) * .5f;
+        return new Rect(left + index * (width + gap), 282f + (1f - ease) * 70f, width, 250f);
+    }
+
+    private static Rect UpgradeBanishRect(Rect card) => new(card.center.x - 84f, card.yMax + 11f, 168f, 44f);
+
     private void DrawCasualUpgrades()
     {
         float t = Time.unscaledTime - upgradeShownAt;
@@ -302,10 +328,7 @@ public sealed partial class CrystalSurvivor
         GUI.matrix = saved;
         Label(new Rect(280, 228, 720, 30), headerSub, 18, Text, false, TextAnchor.MiddleCenter);
 
-        float width = offers.Count >= 4 ? 268f : 300f;
-        float gap = offers.Count >= 4 ? 16f : 22f;
-        const float top = 282f, height = 250f;
-        float left = (1280f - (offers.Count * width + (offers.Count - 1) * gap)) / 2f;
+        bool settled = UpgradeCardsSettled(t, offers.Count);
         bool showBanish = offers.Exists(CanBanishCollectionOffer);
         Vector2 pointer = Event.current.mousePosition;
         bool mouseMoved = (pointer - lastUpgradeMousePos).sqrMagnitude > 4f;
@@ -314,13 +337,13 @@ public sealed partial class CrystalSurvivor
         {
             var offer = DescribeOffer(offers[i]);
             var category = OfferCategoryBadge(offers[i]);
-            float appear = Mathf.Clamp01((t - i * .07f) / .28f);
+            float appear = settled ? 1f : Mathf.Clamp01((t - i * UpgradeCardStagger) / UpgradeCardDuration);
             float ease = 1f - (1f - appear) * (1f - appear) * (1f - appear);
-            Rect hit = new(left + i * (width + gap), top, width, height);
-            bool mouseOver = hit.Contains(pointer);
+            Rect box = UpgradeCardRect(offers.Count, i, ease);
+            float width = box.width, height = box.height;
+            bool mouseOver = settled && box.Contains(pointer);
             if (mouseOver && mouseMoved) offerCursor = -1;
             bool hover = mouseOver || i == offerCursor;
-            Rect box = new(hit.x, hit.y + (1f - ease) * 70f - (hover ? 8f : 0f), width, height);
 
             bool isLegendary = offer.Tag.StartsWith("★") || offers[i].Kind == OfferKind.Evolve;
             bool highTier = isLegendary || offer.Tag.StartsWith("◆") || offer.Tag.StartsWith("▲") || offers[i].Kind == OfferKind.CoreRelic;
@@ -364,18 +387,19 @@ public sealed partial class CrystalSurvivor
             Label(new Rect(box.x + 18, box.y + 120, width - 36, 76), offer.Detail, offers.Count >= 4 ? 13 : 14, Fade(Muted, ease), wrap: true);
             RoundFill(new Rect(box.x + 18, box.y + height - 52, width - 36, 34), Fade(hover ? offer.Color : new Color(1f, 1f, 1f, .08f), ease), 17);
             Label(new Rect(box.x + 18, box.y + height - 52, width - 36, 34), "선택하기", 15, Fade(hover ? Ink : Text, ease), true, TextAnchor.MiddleCenter);
-            if (GUI.Button(hit, GUIContent.none, GUIStyle.none))
+            if (settled && GUI.Button(box, GUIContent.none, GUIStyle.none))
             {
                 ChooseUpgrade(i);
                 return;
             }
-            if (showBanish && CanBanishCollectionOffer(offers[i]) &&
-                Button(new Rect(hit.center.x - 84, 543, 168, 44), "이번 런에서 제외", PanelLightColor, Gold))
+            if (settled && showBanish && CanBanishCollectionOffer(offers[i]) &&
+                Button(UpgradeBanishRect(box), "이번 런에서 제외", PanelLightColor, Gold))
             {
                 BanishCollectionOffer(i);
                 return;
             }
         }
+        if (!settled) return;
         float footerY = showBanish ? 602 : 558;
         int replaceVictim = RunSkillReplacementVictim();
         bool hasReplace = replaceVictim >= 0 && offers.Exists(o => o.Kind == OfferKind.Skill && SkillRank(o.Index) == 0);

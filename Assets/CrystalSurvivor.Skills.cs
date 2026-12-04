@@ -108,6 +108,18 @@ public sealed partial class CrystalSurvivor
         System.Array.Clear(runSkillReadyAt, 0, runSkillReadyAt.Length);
     }
 
+    private void ExpireShield()
+    {
+        if (elapsed >= shieldUntil) shieldCharge = 0f;
+    }
+
+    private void ApplyShield(float charge, float duration)
+    {
+        ExpireShield();
+        shieldCharge = Mathf.Max(shieldCharge, charge);
+        shieldUntil = Mathf.Max(shieldUntil, elapsed + duration);
+    }
+
     private void UpdateSkills()
     {
         for (int i = 0; i < equippedSkills.Length; i++)
@@ -274,8 +286,7 @@ public sealed partial class CrystalSurvivor
             }
             case SkillId.GuardField:
                 if (Nearest(origin, 4f) == null) return false;
-                shieldUntil = elapsed + 6f;
-                shieldCharge = 24f;
+                ApplyShield(24f, 6f);
                 PlayEffect("shield", origin, 2.6f, () =>
                 {
                     if (FxReady) FxShield(origin, Mint);

@@ -239,19 +239,20 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void Awake()
     {
+        string[] args = Environment.GetCommandLineArgs();
+        smokeTesting = Array.IndexOf(args, "--crystal-smoke-test") >= 0;
+        bool uiCaptureRequested = Array.IndexOf(args, "--crystal-ui-capture") >= 0;
+        bool skillCaptureRequested = Array.IndexOf(args, "--crystal-skill-capture") >= 0;
+        bool runTestRequested = !smokeTesting && !uiCaptureRequested && !skillCaptureRequested;
+        stressTesting = runTestRequested && Array.IndexOf(args, "--crystal-stress-test") >= 0;
+        balanceTesting = runTestRequested && !stressTesting && Array.IndexOf(args, "--crystal-balance-test") >= 0;
+        if (smokeTesting || balanceTesting) PlayerPrefs.Store = new MemorySaveStore();
         LoadAndApplyFrameRate(true);
-        int priorClears = PlayerPrefs.GetInt(OriginalCampaignKey, PlayerPrefs.GetInt("rescue-cleared"));
-        legacyEndless = priorClears >= 3;
-        clearedChapters = Mathf.Clamp(PlayerPrefs.GetInt(CampaignKey, priorClears), 0, Chapters.Length);
-        deepGearUnlocked = PlayerPrefs.GetInt(DeepGearKey) == 1;
-        int savedGear = PlayerPrefs.GetInt(EquippedGearKey);
-        equippedGear = IsGearAvailable(savedGear) ? savedGear : 0;
-        chapter = Mathf.Min(clearedChapters, Chapters.Length - 1);
-        smokeTesting = Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-smoke-test") >= 0;
+        LoadSavedCampaign();
         Random.InitState(smokeTesting ? 62167 : Environment.TickCount);
         LoadSkills();
         // Tests always run on the original (Hard) tuning, whatever the player saved.
-        if (smokeTesting) gameDifficulty = Difficulty.Hard;
+        if (smokeTesting || balanceTesting) gameDifficulty = Difficulty.Hard;
         else LoadDifficulty();
         InitMobilePlatform();
         world = new GameObject("Crystal Cavern").transform;
@@ -279,10 +280,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         experienceCrystalMesh = CreateExperienceCrystal();
         ShowMenu();
         if (smokeTesting) StartCoroutine(SmokeTest());
-        else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-ui-capture") >= 0) StartCoroutine(CaptureUi());
-        else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-skill-capture") >= 0) StartCoroutine(CaptureSkill());
-        else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-stress-test") >= 0) StartCoroutine(StressTest());
-        else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-balance-test") >= 0) StartCoroutine(BalanceTest());
+        else if (uiCaptureRequested) StartCoroutine(CaptureUi());
+        else if (skillCaptureRequested) StartCoroutine(CaptureSkill());
+        else if (stressTesting) StartCoroutine(StressTest());
+        else if (balanceTesting) StartCoroutine(BalanceTest());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-model-capture") >= 0) StartCoroutine(CaptureModels());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-carbon-capture") >= 0) StartCoroutine(CaptureCarbon());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-cartoon-capture") >= 0) StartCoroutine(CaptureCartoon());
@@ -602,7 +603,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         elapsed = hitFlash = stepClock = nextAchievementCheck = 0;
         ResetMoves();
         weaponTimer = .15f;
-        spawnTimer = .25f * SpawnIntervalScale;
+        spawnTimer = RefillSpawnSeconds * SpawnIntervalScale;
         damageMultiplier = equippedGear == 5 ? 1.2f : 1f;
         attackSpeed = equippedGear == 4 ? 1.18f : equippedGear == 6 ? 1.1f : 1f;
         collectionRange = equippedGear == 2 ? 4.15f : 2.65f;
@@ -699,6 +700,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         UpdateDynamicFrameRate();
         PollTouchControls();
         UpdateMusic();
+        if (pauseToggleFrame == Time.frameCount) return;
         if (phase == Phase.Menu)
         {
             if (TryDailyShortcut()) return;
@@ -789,10 +791,15 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         if (phase == Phase.Upgrade)
         {
+            if (!UpgradeCardsSettled(Time.unscaledTime - upgradeShownAt, offers.Count)) return;
             if (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.JoystickButton4))
                 replaceSkillCursor = (replaceSkillCursor + 1) % Mathf.Max(1, DynamicRunSkillLimit);
             for (int i = 0; i < offers.Count && i < 4; i++)
-                if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) ChooseUpgrade(i);
+            {
+                if (!Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) continue;
+                ChooseUpgrade(i);
+                return;
+            }
             if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.JoystickButton3)) Reroll();
             else if (Input.GetKeyDown(KeyCode.G) || Input.GetKeyDown(KeyCode.JoystickButton1)) SkipLevelUp();
             else UpdateOfferCursor();
@@ -822,18 +829,19 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             else if (Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed()) ShowMenu();
             return;
         }
-        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P) || GamepadPausePressed())
+        if ((phase is Phase.Playing or Phase.Paused) &&
+            (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P) || GamepadPausePressed()))
         {
-            phase = phase == Phase.Playing ? Phase.Paused : Phase.Playing;
+            ToggleCombatPause(phase, Time.frameCount);
             return;
         }
         if (phase == Phase.Paused)
         {
-            if (GamepadConfirmPressed()) phase = Phase.Playing;
+            if (GamepadConfirmPressed()) ToggleCombatPause(Phase.Paused, Time.frameCount);
             else if (GamepadBackPressed()) ShowMenu();
             return;
         }
-        if (phase != Phase.Playing) return;
+        if (!CombatInputEnabled) return;
 
         Vector3 movement = Vector3.zero;
         if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) movement.z += 1;
@@ -855,22 +863,25 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void Tick(float dt, Vector3 movement)
     {
+        float dashTime = Mathf.Clamp(dashUntil - elapsed, 0f, dt);
         elapsed += dt;
+        ExpireShield();
         if (CheckDailySurvival()) return;
         if (!dailyRun.HasValue) UpdateAchievementClock();
         hitFlash = Mathf.Max(0, hitFlash - dt);
         if (Regeneration > 0f && hp > 0f) hp = Mathf.Min(maxHp, hp + Regeneration * BenchmarkHealScale * dt);
         lastMovement = movement;
-        movement = DashMovement(movement, out float dash);
-        if (movement.sqrMagnitude > .01f)
+        if (dashTime > 0f)
         {
-            float boost = (elapsed < overdriveUntil ? 1.25f : 1f) * dash * DailyMoveScale;
-            actor.position = MoveAroundProps(actor.position, movement * (Roster[selection].Speed * MoveScale * playerWaterFactor * boost * dt), .33f);
-            actor.rotation = Quaternion.LookRotation(movement);
-            stepClock += dt * 15f;
+            MovePlayer(dashDirection, dashTime, DashSpeed);
+            KeepInsideArena();
         }
-        else stepClock += dt * 3f;
-        bool moving = movement.sqrMagnitude > .01f;
+        FinishDashIfDue();
+        if (phase != Phase.Playing) return;
+        float walkTime = dt - dashTime;
+        if (walkTime > 0f && movement.sqrMagnitude > .01f) MovePlayer(movement, walkTime, 1f);
+        else stepClock += walkTime * 3f;
+        bool moving = dashTime > 0f || movement.sqrMagnitude > .01f;
         poseLock -= dt;
         if (actorMotion)
         {
@@ -892,6 +903,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (phase != Phase.Playing) return;
         }
         RemoveDistantEnemies();
+        RetryDeferredCoreReactions();
         if (endlessMode) UpdateSurvival();
         UpdateWaves(dt);
         UpdateSupply(dt);
@@ -930,6 +942,15 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase != Phase.Playing) return;
         MovePickups(dt);
         MoveEffects(dt);
+    }
+
+    private void MovePlayer(Vector3 direction, float dt, float speedMultiplier)
+    {
+        float boost = (elapsed < overdriveUntil ? 1.25f : 1f) * speedMultiplier * DailyMoveScale;
+        float distance = Roster[selection].Speed * MoveScale * playerWaterFactor * boost * dt;
+        actor.position = MoveAroundProps(actor.position, direction * distance, .33f);
+        actor.rotation = Quaternion.LookRotation(direction);
+        stepClock += dt * 15f;
     }
 
     private bool AdvanceRescue(float dt)
@@ -1657,10 +1678,11 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void DamagePlayer(float amount)
     {
+        ExpireShield();
         if (hitFlash > .09f || phase != Phase.Playing || elapsed < dashUntil + .05f || elapsed < graceUntil) return;
         amount *= EnemyDamageScale * DailyDamageTakenScale;
         if (soulArmorReduction > 0f && !smokeTesting) amount *= 1f - soulArmorReduction;
-        if (elapsed < shieldUntil && shieldCharge > 0f)
+        if (shieldCharge > 0f)
         {
             float blocked = Mathf.Min(amount, shieldCharge);
             shieldCharge -= blocked;

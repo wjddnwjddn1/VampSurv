@@ -425,7 +425,7 @@ public sealed partial class CrystalSurvivor
         Hurt(sentinel, 1000f);
         if (sentinel.WarningRing || warning.gameObject.activeSelf || enemies.Contains(sentinel))
             throw new System.Exception("A telegraph remained after the enemy died");
-        Pickup reward = pickups[^1];
+        Pickup reward = pickups.FindLast(p => p.Kind == PickupKind.Experience); // a random loot drop may follow the crystal
         if (reward.Value != 3 || reward.Crystal.GetComponent<MeshFilter>().sharedMesh != experienceCrystalMesh)
             throw new System.Exception("The higher-value mineral drop was missing");
         if (!ramWarningSound || !sentinelWarningSound || !bossWarningSound)

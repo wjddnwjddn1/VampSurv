@@ -550,7 +550,6 @@ public sealed partial class CrystalSurvivor
                     }
                     if (g == 0) Erupt();
                     else CombatLater(.14f * g, Erupt);
-                    else Erupt();
                 }
                 return true;
             }

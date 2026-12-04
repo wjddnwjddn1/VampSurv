@@ -12,6 +12,7 @@ public sealed partial class CrystalSurvivor
     private const int MaxPassiveLevel = 99;
     private const int RerollsPerRun = 2;
     private const int EnemyLimit = 150;
+    private const float RefillSpawnSeconds = .25f;
 
     private enum OfferKind { NewWeapon, WeaponLevel, Evolve, NewPassive, PassiveLevel, Skill, Soulstone, CoreRelic, Heal }
     private enum PickupKind { Experience, Chest, Heal, Magnet }
@@ -303,6 +304,8 @@ public sealed partial class CrystalSurvivor
 
     // ---------- Level-up offers ----------
 
+    private int LevelUpOfferCount => DailyOfferCount(MetaLevel(7) > 0 ? 4 : 3);
+
     private void RollOffers()
     {
         StressMark("offers");
@@ -310,7 +313,7 @@ public sealed partial class CrystalSurvivor
         offerCursor = -1;
         lastCursorAxis = 0f;
         offers.Clear();
-        if (TryRollMilestoneCoreOffers()) return;
+        if (!smokeTesting && TryRollMilestoneCoreOffers()) return;
         var pool = new List<(Offer Offer, float Weight)>();
         bool weaponRoom = ActiveSlotRoom;
         foreach (Attack attack in Enum.GetValues(typeof(Attack)))
@@ -324,7 +327,7 @@ public sealed partial class CrystalSurvivor
             else if (!owned.Evolved && passiveRanks[(int)Evolutions[(int)attack].Partner] > 0 && (!endlessMode || elapsed >= EndlessEvolveTime))
             {
                 var evolution = new Offer(OfferKind.Evolve, (int)attack);
-                if (!IsCollectionBanned(evolution) && !IsCollectionSealed(evolution)) offers.Add(evolution);
+                if (IsRewardOfferAllowed(evolution)) offers.Add(evolution);
             }
         }
         for (int i = 0; i < passiveRanks.Length; i++)
@@ -347,10 +350,9 @@ public sealed partial class CrystalSurvivor
             pool.Add((new Offer(OfferKind.Skill, i), isHeroSignature ? 1.35f : .62f));
         }
         AddSoulstoneOffersToPool(pool);
-        if (collectionBan.HasValue) pool.RemoveAll(entry => IsCollectionBanned(entry.Offer));
-        if (CollectionSealActive) pool.RemoveAll(entry => IsCollectionSealed(entry.Offer));
+        pool.RemoveAll(entry => !IsRewardOfferAllowed(entry.Offer));
 
-        int offerCount = DailyOfferCount(MetaLevel(7) > 0 ? 4 : 3);
+        int offerCount = LevelUpOfferCount;
         while (offers.Count < offerCount && pool.Count > 0)
         {
             float total = 0f;
@@ -375,7 +377,8 @@ public sealed partial class CrystalSurvivor
         rerollsLeft--;
         if (coreAwakeningChoice || milestoneCoreOfferActive)
         {
-            if (!RollCoreRelicChoices()) RollFallbackCoreSoulstones();
+            int offerCount = milestoneCoreOfferActive ? LevelUpOfferCount : DailyOfferCount(3);
+            if (!RollCoreRelicChoices(offerCount)) FillCoreSoulstoneRewards(offerCount);
             upgradeShownAt = Time.unscaledTime;
             offerCursor = -1;
             lastCursorAxis = 0f;
@@ -545,7 +548,16 @@ public sealed partial class CrystalSurvivor
                 return (tag, SkillCatalog[offer.Index].Name, detail, sCol);
             }
             case OfferKind.Soulstone:
+            {
+                var (mod, rarity) = UnpackSoulstoneOffer(offer.Index);
+                if (mod == SoulstoneMod.BonusProjectile)
+                {
+                    var info = DescribeSoulstoneOffer(offer.Index);
+                    int extra = rarity == SoulstoneRarity.Legendary ? 3 : rarity == SoulstoneRarity.Epic ? 2 : 1;
+                    return (info.Tag, info.Name, $"일부 무기·스킬의 탄환·낙뢰·회전 수정 및 포탑 탄환 수 +{extra}", info.Color);
+                }
                 return DescribeSoulstoneOffer(offer.Index);
+            }
             case OfferKind.CoreRelic:
                 return DescribeCoreRelicOffer(offer.Index);
             default:
@@ -633,6 +645,7 @@ public sealed partial class CrystalSurvivor
 
     private void SpawnElite(Vector3 position)
     {
+        if (enemies.Count >= EnemyLimit) return;
         StressMark("elite");
         int kind = Random.value < .5f ? 0 : 1;
         SpawnEnemy(kind, position);
@@ -662,8 +675,7 @@ public sealed partial class CrystalSurvivor
         if (elapsed >= nextEliteTime)
         {
             nextEliteTime = elapsed + (endlessMode ? 45f : 55f) * EventDelayScale;
-            SpawnElite(OffscreenEntry());
-            for (int i = 1; i < DailyEliteCount && enemies.Count < EnemyLimit; i++)
+            for (int i = 0; i < DailyEliteCount && enemies.Count < EnemyLimit; i++)
                 SpawnElite(OffscreenEntry());
         }
         if (elapsed >= nextRingEventTime)
@@ -691,25 +703,69 @@ public sealed partial class CrystalSurvivor
             ShowToast("떼거리가 몰려옵니다!");
         }
 
-        spawnTimer -= dt;
-        // Refilling below the minimum bypasses the regular spawn timer, so scale the target too.
         int minimumAlive = Mathf.RoundToInt(Mathf.Min(endlessMode ? 100 : 70,
             6 + Mathf.FloorToInt(elapsed / 6f)) / SpawnIntervalScale);
-        if (enemies.Count < minimumAlive) spawnTimer = Mathf.Min(spawnTimer, 0f);
-        if (spawnTimer > 0 || enemies.Count >= EnemyLimit) return;
+        float refillInterval = RefillSpawnSeconds * SpawnIntervalScale;
+        if (enemies.Count < minimumAlive) spawnTimer = Mathf.Min(spawnTimer, refillInterval);
+        spawnTimer -= dt;
         int waveTier = endlessMode ? 3 : chapter;
-        spawnTimer = (.30f + (.95f - waveTier * .13f) / (1f + elapsed / 75f)) * SpawnIntervalScale;
+        float regularInterval = (.30f + (.95f - waveTier * .13f) / (1f + elapsed / 75f)) * SpawnIntervalScale;
         float wispChance = Mathf.Min(.6f, .24f + waveTier * .105f + elapsed / 650f);
         int group = Mathf.Min(5, 1 + Mathf.FloorToInt(elapsed / GroupGrowthSeconds));
-        Vector3 entry = OffscreenEntry();
-        for (int i = 0; i < group && enemies.Count < EnemyLimit; i++)
+        while (spawnTimer <= 0f && enemies.Count < EnemyLimit)
         {
-            Vector2 spread = Random.insideUnitCircle * 1.2f;
-            SpawnEnemy(ChooseEnemyKind(waveTier, wispChance), entry + new Vector3(spread.x, 0f, spread.y));
+            Vector3 entry = OffscreenEntry();
+            for (int i = 0; i < group && enemies.Count < EnemyLimit; i++)
+            {
+                Vector2 spread = Random.insideUnitCircle * 1.2f;
+                SpawnEnemy(ChooseEnemyKind(waveTier, wispChance), entry + new Vector3(spread.x, 0f, spread.y));
+            }
+            spawnTimer += enemies.Count < minimumAlive ? refillInterval : regularInterval;
         }
+        // Don't accumulate missed waves while the arena is full.
+        spawnTimer = Mathf.Max(0f, spawnTimer);
     }
 
     // ---------- Smoke test ----------
+
+    private void TestWaveSpawnLimits()
+    {
+        foreach (int fps in new[] { 30, 60, 120 })
+        {
+            Begin();
+            int before = enemies.Count;
+            float duration = 3.5f * spawnTimer;
+            int frames = Mathf.CeilToInt(duration * fps);
+            float dt = duration / frames;
+            for (int i = 0; i < frames; i++)
+            {
+                elapsed += dt;
+                UpdateWaves(dt);
+            }
+            if (enemies.Count != before + 3)
+                throw new Exception($"Refill spawned {enemies.Count - before} groups at {fps} FPS over {duration} seconds");
+        }
+
+        // Fill unused slots without instantiating 150 enemy models in the smoke test.
+        while (enemies.Count < EnemyLimit - 1) enemies.Add(new Enemy());
+        elapsed = nextEliteTime;
+        UpdateWaves(0f);
+        if (enemies.Count != EnemyLimit || enemies.FindAll(enemy => enemy.Elite).Count != 1)
+            throw new Exception("Periodic elite did not use the last free enemy slot");
+        elapsed = nextEliteTime;
+        UpdateWaves(0f);
+        if (enemies.Count != EnemyLimit || enemies.FindAll(enemy => enemy.Elite).Count != 1)
+            throw new Exception("Periodic elite ignored the enemy limit");
+
+        // The shrine must still give a reward when only one of its two guards fits.
+        enemies.RemoveAt(enemies.Count - 2);
+        SpawnCursedShrine(actor.position + Vector3.left * 4f);
+        CompleteCursedShrine();
+        if (enemies.Count != EnemyLimit || enemies.FindAll(enemy => enemy.Elite).Count != 2 ||
+            !coreAwakeningChoice || offers.Count == 0)
+            throw new Exception("Cursed Shrine ignored the enemy limit or withheld its reward");
+        enemies.RemoveAll(enemy => !enemy.Root);
+    }
 
     private int ProgressScore()
     {

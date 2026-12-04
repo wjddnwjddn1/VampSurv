@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &441244049
+--- !u!1 &1233996023
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 441244051}
-  - component: {fileID: 441244050}
+  - component: {fileID: 1233996025}
+  - component: {fileID: 1233996024}
   m_Layer: 0
   m_Name: Crystal Survivor
   m_TagString: Untagged
@@ -136,13 +136,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &441244050
+--- !u!114 &1233996024
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 441244049}
+  m_GameObject: {fileID: 1233996023}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0a52fa5fec2537549930bba06db58f6a, type: 3}
@@ -246,13 +246,13 @@ MonoBehaviour:
   - {fileID: 8771091787928289351, guid: b17300e3c820bd74f82c74bb4e8dfdb9, type: 3}
   - {fileID: 3593352793040926297, guid: 77804a1fc02ea2741aa3d9375ee18a52, type: 3}
   - {fileID: 4813681199406985648, guid: 7fcce68970273944281e2d39b49afee7, type: 3}
---- !u!4 &441244051
+--- !u!4 &1233996025
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 441244049}
+  m_GameObject: {fileID: 1233996023}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -265,4 +265,4 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 441244051}
+  - {fileID: 1233996025}

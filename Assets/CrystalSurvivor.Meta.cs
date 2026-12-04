@@ -49,8 +49,11 @@ public sealed partial class CrystalSurvivor
     private int smokeMetaOverrideIndex = -1, smokeMetaOverrideLevel;
     private int MetaLevel(int index)
     {
-        if (smokeTesting && smokeMetaOverrideIndex == index) return smokeMetaOverrideLevel;
-        return (smokeTesting || balanceTesting) && !metaTesting ? 0 : PlayerPrefs.GetInt(MetaLevelPrefix + index, 0);
+        if ((uint)index >= (uint)MetaUpgrades.Length) return 0;
+        if (smokeTesting && smokeMetaOverrideIndex == index)
+            return Mathf.Clamp(smokeMetaOverrideLevel, 0, MetaUpgrades[index].MaxLevel);
+        return (smokeTesting || balanceTesting) && !metaTesting ? 0 :
+            Mathf.Clamp(PlayerPrefs.GetInt(MetaLevelPrefix + index), 0, MetaUpgrades[index].MaxLevel);
     }
     private bool metaTesting;
 

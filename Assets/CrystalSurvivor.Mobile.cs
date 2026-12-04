@@ -20,6 +20,18 @@ public sealed partial class CrystalSurvivor
     private bool touchControlsActive;
     private bool gamepadActive;
     private float menuAxisCooldown;
+    private int pauseToggleFrame = -1;
+    private bool CombatInputEnabled => phase == Phase.Playing;
+
+    private bool ToggleCombatPause(Phase expectedPhase, int frame)
+    {
+        if (phase != expectedPhase || phase is not (Phase.Playing or Phase.Paused) ||
+            pauseToggleFrame == frame) return false;
+        pauseToggleFrame = frame;
+        phase = CombatInputEnabled ? Phase.Paused : Phase.Playing;
+        ResetTouchControls();
+        return true;
+    }
 
     private bool ShowTouchOverlay =>
         !smokeTesting && !capturingUi && !balanceTesting &&
@@ -59,7 +71,7 @@ public sealed partial class CrystalSurvivor
     private void PollTouchControls()
     {
         touchDashQueued = false;
-        if (phase != Phase.Playing)
+        if (!CombatInputEnabled)
         {
             if (joyFingerId != -1) ResetTouchControls();
             if (Input.touchCount > 0)
@@ -96,8 +108,7 @@ public sealed partial class CrystalSurvivor
                 if (!safe.Contains(guiPos)) continue;
                 if (pause.Contains(guiPos))
                 {
-                    phase = Phase.Paused;
-                    ResetTouchControls();
+                    ToggleCombatPause(Phase.Playing, Time.frameCount);
                     return;
                 }
                 if (dash.Contains(guiPos))
@@ -230,15 +241,14 @@ public sealed partial class CrystalSurvivor
 
     private void DrawMobileControls()
     {
-        if (phase != Phase.Playing) return;
+        if (!CombatInputEnabled) return;
 
         // Top-right pause button (always handy on touch & clickable on desktop)
         if (ShowTouchOverlay)
         {
             if (Button(TouchPauseRect(guiSafeBounds), "II", new Color(.08f, .12f, .20f, .86f), Text))
             {
-                phase = Phase.Paused;
-                ResetTouchControls();
+                ToggleCombatPause(Phase.Playing, Time.frameCount);
                 return;
             }
 
@@ -285,5 +295,53 @@ public sealed partial class CrystalSurvivor
             throw new System.Exception("Joystick clamp failed");
         if (!uiFont)
             throw new System.Exception("UI font (Pretendard / OS fallback) was not loaded");
+
+        Phase previous = phase;
+        int previousToggleFrame = pauseToggleFrame;
+        try
+        {
+            foreach (Phase overlay in new[] { Phase.Upgrade, Phase.Defeat, Phase.DailyResult, Phase.Paused })
+            {
+                phase = overlay;
+                if (CombatInputEnabled || ToggleCombatPause(Phase.Playing, 100))
+                    throw new System.Exception($"Combat HUD input stayed active during {overlay}");
+            }
+            phase = Phase.Playing;
+            pauseToggleFrame = -1;
+            if (!ToggleCombatPause(Phase.Playing, 100) || phase != Phase.Paused ||
+                ToggleCombatPause(Phase.Paused, 100) || phase != Phase.Paused ||
+                !ToggleCombatPause(Phase.Paused, 101) || phase != Phase.Playing)
+                throw new System.Exception("Pause accepted multiple input sources in one frame.");
+        }
+        finally
+        {
+            phase = previous;
+            pauseToggleFrame = previousToggleFrame;
+        }
+
+        Rect fourth = UpgradeCardRect(4, 3, 1f);
+        if (UpgradeCardsSettled(.48f, 4) || !UpgradeCardsSettled(.50f, 4) ||
+            fourth.Overlaps(UpgradeBanishRect(fourth)) ||
+            UpgradeCardRect(4, 2, 1f).Overlaps(fourth) ||
+            PassiveHudBottom(158f, 7) != 234f)
+            throw new System.Exception("Fourth offer, exclude button, or passive HUD geometry is incorrect.");
+
+        int priorFps = targetFpsSetting;
+        try
+        {
+            targetFpsSetting = 120;
+            LoadAndApplyFrameRate();
+            if (lastAppliedFps != 60 || BalanceOutcome(Phase.Playing, 599f, 600f).ExitCode != 1 ||
+                BalanceOutcome(Phase.Playing, 600f, 600f).ExitCode != 0 ||
+                BalanceOutcome(Phase.Defeat, 0f, 600f).ExitCode != 0)
+                throw new System.Exception("Fixed test frame rate or balance exit code is incorrect.");
+        }
+        finally
+        {
+            targetFpsSetting = priorFps;
+        }
+
+        TestCollectionPointer();
+        TestSaveCode();
     }
 }

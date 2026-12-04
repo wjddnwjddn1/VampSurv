@@ -35,6 +35,10 @@ public sealed partial class CrystalSurvivor
     private const float DrillWarningTime = 2.2f;
     private const float DrillBlastRadius = 2.8f;
     private const float DrillPickupRadius = 2.1f;
+    private const float DrillCacheLifetime = 35f;
+    private const float DrillClaimedModelLifetime = 6f;
+    private const float DrillDespawnDistance = 54f;
+    private const int CoreBlastLimit = 24;
 
     private sealed class FieldVein
     {
@@ -61,7 +65,7 @@ public sealed partial class CrystalSurvivor
     private static readonly (string Name, string Tag, string Detail, Color Color)[] CoreRelicCatalog =
     {
         ("도탄 프리즘", "코어 각성 · 투사체", "직사 탄환이 적중 시 주변 다른 적에게 1회 도탄 (피해 75%)", new Color(.45f, .92f, 1f)),
-        ("시즈 발진기", "코어 각성 · 진지", "정지 상태 유지 시 공격·시전 빈도 +45% 및 보호막 서서히 충전 (최대 20)", new Color(.42f, .96f, .78f)),
+        ("시즈 발진기", "코어 각성 · 진지", "정지 유지 시 무기 공격 빈도 +45%, 스킬 시전 빈도 +27% 및 보호막 충전 (최대 20)", new Color(.42f, .96f, .78f)),
         ("원소 연쇄 폭발", "코어 각성 · 반응", "빙결+화상 동시 부여 시 융해 폭발 · 침식 출혈 4중첩 시 혈류 파열 광역 피해", new Color(1f, .54f, .24f)),
         ("혈석 광전사", "코어 각성 · 광전", "잃은 체력 비례 피해 최대 +65% 증가 · 적 15마리 처치마다 체력 2 회복", new Color(1f, .38f, .48f)),
         ("중력 분쇄장", "코어 각성 · 치명", "치명타 적중 시 주변 적을 끌어당기고 비전 충격파 발생 (재사용 1.2초)", new Color(.84f, .52f, 1f)),
@@ -101,11 +105,15 @@ public sealed partial class CrystalSurvivor
     private readonly List<CoreRelic> ownedCoreRelics = new();
     private readonly SoulstoneRarity[] ownedCoreRarities = new SoulstoneRarity[6];
     private readonly List<PendingCoreBlast> pendingCoreBlasts = new();
+    private readonly List<Enemy> deferredElementalReactions = new();
+    private Enemy deferredSingularityTarget;
     private readonly HashSet<int> offeredCoreMilestones = new();
     private readonly List<FieldVein> activeFieldVeins = new();
     private readonly HashSet<(CollectionKind Kind, string Id)> collectionSealed = new();
     private CursedShrine activeShrine;
     private SupplyDrillDrop activeDrillDrop;
+    private Transform claimedDrillRoot;
+    private float claimedDrillUntil;
 
     private Phase skillsReturnPhase = Phase.Collection;
     private bool coreAwakeningChoice, milestoneCoreOfferActive, triggeringCoreReaction, sealsLoaded, sealTestingOverride;
@@ -121,11 +129,20 @@ public sealed partial class CrystalSurvivor
         SoulstoneRarity r = ownedCoreRarities[(int)relic];
         return r < SoulstoneRarity.Rare ? SoulstoneRarity.Rare : r;
     }
-    private float CoreRelicScale(CoreRelic relic) => CoreRelicRarity(relic) switch
+    private float CoreRelicScale(CoreRelic relic) => CoreRarityScale(CoreRelicRarity(relic));
+
+    private static float CoreRarityScale(SoulstoneRarity rarity) => rarity switch
     {
         SoulstoneRarity.Legendary => 1.65f,
         SoulstoneRarity.Epic => 1.30f,
         _ => 1.0f
+    };
+
+    private static int SiegeShieldCap(SoulstoneRarity rarity) => rarity switch
+    {
+        SoulstoneRarity.Legendary => 34,
+        SoulstoneRarity.Epic => 26,
+        _ => 20
     };
 
     private static int PackCoreRelicOffer(CoreRelic relic, SoulstoneRarity rarity) =>
@@ -151,13 +168,14 @@ public sealed partial class CrystalSurvivor
 
     private bool CollectionSealActive => (!smokeTesting && !balanceTesting || sealTestingOverride) && collectionSealed.Count > 0;
     private bool CanSkipLevelUp => phase == Phase.Upgrade && !chestChoice && !coreAwakeningChoice;
+    private const float SiegeAttackHaste = .45f;
 
     private float BenchmarkCastHasteBonus
     {
         get
         {
             float bonus = 0f;
-            if (HasCoreRelic(CoreRelic.SiegeOverclock) && stationaryTime >= .25f) bonus += .45f * CoreRelicScale(CoreRelic.SiegeOverclock);
+            if (HasCoreRelic(CoreRelic.SiegeOverclock) && stationaryTime >= .25f) bonus += SiegeAttackHaste * CoreRelicScale(CoreRelic.SiegeOverclock);
             if (elapsed < dashBuffUntil) bonus += dashBuffHaste;
             if (!smokeTesting && !balanceTesting && elapsed < gearOpeningHasteUntil) bonus += .25f;
             return bonus;
@@ -196,6 +214,8 @@ public sealed partial class CrystalSurvivor
         ownedCoreRelics.Clear();
         Array.Clear(ownedCoreRarities, 0, ownedCoreRarities.Length);
         pendingCoreBlasts.Clear();
+        deferredElementalReactions.Clear();
+        deferredSingularityTarget = null;
         offeredCoreMilestones.Clear();
         coreAwakeningChoice = false;
         milestoneCoreOfferActive = false;
@@ -216,8 +236,7 @@ public sealed partial class CrystalSurvivor
             switch (equippedGear)
             {
                 case 1:
-                    shieldCharge = Mathf.Max(shieldCharge, 18f);
-                    shieldUntil = Mathf.Max(shieldUntil, elapsed + 18f);
+                    ApplyShield(18f, 18f);
                     break;
                 case 4:
                     gearOpeningHasteUntil = 8f;
@@ -235,12 +254,17 @@ public sealed partial class CrystalSurvivor
             Remove(activeShrine.Root);
             activeShrine = null;
         }
-        if (activeDrillDrop != null)
-        {
-            Remove(activeDrillDrop.WarningRing);
-            Remove(activeDrillDrop.Root);
-            activeDrillDrop = null;
-        }
+        ClearActiveDrillDrop();
+        Remove(claimedDrillRoot);
+        claimedDrillRoot = null;
+    }
+
+    private void ClearActiveDrillDrop()
+    {
+        if (activeDrillDrop == null) return;
+        Remove(activeDrillDrop.WarningRing);
+        Remove(activeDrillDrop.Root);
+        activeDrillDrop = null;
     }
 
     private void AwardLiveShards(int amount)
@@ -331,15 +355,10 @@ public sealed partial class CrystalSurvivor
             stationaryTime += dt;
             if (HasCoreRelic(CoreRelic.SiegeOverclock) && stationaryTime >= .35f)
             {
-                float maxShield = CoreRelicRarity(CoreRelic.SiegeOverclock) switch
-                {
-                    SoulstoneRarity.Legendary => 34f,
-                    SoulstoneRarity.Epic => 26f,
-                    _ => 20f
-                };
-                if (shieldCharge < maxShield)
-                    shieldCharge = Mathf.Min(maxShield, shieldCharge + 4.2f * CoreRelicScale(CoreRelic.SiegeOverclock) * dt);
-                shieldUntil = Mathf.Max(shieldUntil, elapsed + 1.5f);
+                ExpireShield();
+                float maxShield = SiegeShieldCap(CoreRelicRarity(CoreRelic.SiegeOverclock));
+                float recharge = 4.2f * CoreRelicScale(CoreRelic.SiegeOverclock) * dt;
+                ApplyShield(Mathf.Min(maxShield, shieldCharge + recharge), 1.5f);
             }
         }
         else stationaryTime = 0f;
@@ -558,7 +577,8 @@ public sealed partial class CrystalSurvivor
         Remove(activeShrine.Root);
         activeShrine = null;
 
-        for (int i = 0; i < 2; i++)
+        int eliteCount = Mathf.Min(2, EnemyLimit - enemies.Count);
+        for (int i = 0; i < eliteCount; i++)
         {
             float angle = i * Mathf.PI + .4f;
             Vector3 spawnPos = FindObjectiveSpace(pos + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 4.8f);
@@ -573,12 +593,17 @@ public sealed partial class CrystalSurvivor
             FxSparkle(pos + Vector3.up * .8f, 22, GravityViolet, 1.4f);
         }
         else Ring(pos, 4.2f, GravityViolet);
-        ShowBanner("심연의 제단 해방!", "정예 수호자 출현 · 광산 코어 각성 획득", GravityViolet);
+        ShowBanner("심연의 제단 해방!", eliteCount > 0 ? "정예 수호자 출현 · 광산 코어 각성 획득" : "광산 코어 각성 획득", GravityViolet);
         OpenCoreAwakeningChoice();
     }
 
     private void UpdateSupplyDrillPod(float dt)
     {
+        if (claimedDrillRoot && elapsed >= claimedDrillUntil)
+        {
+            Remove(claimedDrillRoot);
+            claimedDrillRoot = null;
+        }
         if (activeDrillDrop == null)
         {
             if (!smokeTesting && (!balanceTesting || balanceIncludeBenchmark) && !BossFight && (endlessMode || chapter >= 1) && elapsed >= nextDrillTime)
@@ -592,6 +617,13 @@ public sealed partial class CrystalSurvivor
             return;
         }
 
+        Vector3 dist = actor.position - activeDrillDrop.Position;
+        dist.y = 0f;
+        if (dist.sqrMagnitude > DrillDespawnDistance * DrillDespawnDistance)
+        {
+            ClearActiveDrillDrop();
+            return;
+        }
         if (!activeDrillDrop.Landed)
         {
             activeDrillDrop.Timer -= dt;
@@ -606,6 +638,7 @@ public sealed partial class CrystalSurvivor
             if (activeDrillDrop.Timer > 0f) return;
 
             activeDrillDrop.Landed = true;
+            activeDrillDrop.Timer = DrillCacheLifetime;
             Remove(activeDrillDrop.WarningRing);
             activeDrillDrop.WarningRing = null;
             if (activeDrillDrop.Pod)
@@ -638,23 +671,22 @@ public sealed partial class CrystalSurvivor
             return;
         }
 
-        if (activeDrillDrop.Claimed)
+        activeDrillDrop.Timer -= dt;
+        if (activeDrillDrop.Timer <= 0f)
         {
-            if ((activeDrillDrop.Position - actor.position).sqrMagnitude > 54f * 54f)
-            {
-                Remove(activeDrillDrop.Root);
-                activeDrillDrop = null;
-            }
+            ClearActiveDrillDrop();
             return;
         }
 
-        Vector3 dist = actor.position - activeDrillDrop.Position;
-        dist.y = 0f;
         if (dist.sqrMagnitude > DrillPickupRadius * DrillPickupRadius) return;
 
-        activeDrillDrop.Claimed = true;
-        Remove(activeDrillDrop.CacheRing);
-        activeDrillDrop.CacheRing = null;
+        SupplyDrillDrop claimed = activeDrillDrop;
+        claimed.Claimed = true;
+        activeDrillDrop = null;
+        Remove(claimed.CacheRing);
+        Remove(claimedDrillRoot);
+        claimedDrillRoot = claimed.Root;
+        claimedDrillUntil = elapsed + DrillClaimedModelLifetime;
         hp = Mathf.Min(maxHp, hp + maxHp * .30f * BenchmarkHealScale);
         foreach (Pickup gem in pickups)
             if (gem.Kind == PickupKind.Experience) gem.Pulling = true;
@@ -663,7 +695,7 @@ public sealed partial class CrystalSurvivor
         if (FxReady)
         {
             FxHeal(actor.position, Mint);
-            FxShockwave(activeDrillDrop.Position, 2.6f, Mint, .32f, .24f);
+            FxShockwave(claimed.Position, 2.6f, Mint, .32f, .24f);
         }
         ShowToast("보급 드릴 회수! 체력 회복 · 자석 회수 · 수정 조각 +3");
     }
@@ -671,11 +703,7 @@ public sealed partial class CrystalSurvivor
     private void SpawnSupplyDrillPod(Vector3 position)
     {
         position.y = 0f;
-        if (activeDrillDrop != null)
-        {
-            Remove(activeDrillDrop.WarningRing);
-            Remove(activeDrillDrop.Root);
-        }
+        ClearActiveDrillDrop();
         var root = new GameObject("Orbital supply drill pod").transform;
         root.position = position;
         Transform pod = supplyDrillPodModel
@@ -711,7 +739,7 @@ public sealed partial class CrystalSurvivor
                 }
             }
         }
-        if (activeDrillDrop != null && !activeDrillDrop.Claimed)
+        if (activeDrillDrop != null)
         {
             string title = activeDrillDrop.Landed ? "보급 드릴" : "드릴 낙하!";
             Color col = activeDrillDrop.Landed ? Mint : Gold;
@@ -739,28 +767,27 @@ public sealed partial class CrystalSurvivor
     private bool TryRollMilestoneCoreOffers()
     {
         milestoneCoreOfferActive = false;
-        if (smokeTesting || (balanceTesting && !balanceIncludeBenchmark) || (capturingUi && !balanceTesting) || dailyRun.HasValue) return false;
+        if ((balanceTesting && !balanceIncludeBenchmark) || (capturingUi && !balanceTesting) || dailyRun.HasValue) return false;
         int nextLv = level + 1;
         if (nextLv is not (8 or 18) || ownedCoreRelics.Count >= MaxCoreRelics || offeredCoreMilestones.Contains(nextLv))
             return false;
         offeredCoreMilestones.Add(nextLv);
-        milestoneCoreOfferActive = RollCoreRelicChoices();
+        milestoneCoreOfferActive = RollCoreRelicChoices(LevelUpOfferCount);
         return milestoneCoreOfferActive;
     }
 
-    private bool RollCoreRelicChoices()
+    private bool RollCoreRelicChoices(int targetCount)
     {
         offers.Clear();
         var candidates = new List<CoreRelic>();
         foreach (CoreRelic relic in Enum.GetValues(typeof(CoreRelic)))
         {
             if (ownedCoreRelics.Contains(relic)) continue;
-            if (IsCollectionBanned(new Offer(OfferKind.CoreRelic, PackCoreRelicOffer(relic, SoulstoneRarity.Rare)))) continue;
+            if (!IsRewardOfferAllowed(new Offer(OfferKind.CoreRelic, PackCoreRelicOffer(relic, SoulstoneRarity.Rare)))) continue;
             candidates.Add(relic);
         }
         if (candidates.Count == 0 || ownedCoreRelics.Count >= MaxCoreRelics) return false;
 
-        int targetCount = DailyOfferCount(3);
         while (offers.Count < targetCount && candidates.Count > 0)
         {
             int idx = Random.Range(0, candidates.Count);
@@ -768,24 +795,31 @@ public sealed partial class CrystalSurvivor
             offers.Add(new Offer(OfferKind.CoreRelic, PackCoreRelicOffer(candidates[idx], rarity)));
             candidates.RemoveAt(idx);
         }
-        return offers.Count > 0;
+        FillCoreSoulstoneRewards(targetCount);
+        return true;
     }
 
-    private void RollFallbackCoreSoulstones()
+    private void FillCoreSoulstoneRewards(int targetCount)
     {
-        offers.Clear();
+        if (offers.Count >= targetCount) return;
         SoulstoneMod[] epicPool = { SoulstoneMod.Multicast, SoulstoneMod.BonusProjectile, SoulstoneMod.AreaSize, SoulstoneMod.CastHaste, SoulstoneMod.CritMastery };
         int start = Random.Range(0, epicPool.Length);
-        int targetCount = DailyOfferCount(3);
-        for (int i = 0; i < targetCount; i++)
-            offers.Add(new Offer(OfferKind.Soulstone, PackSoulstoneOffer(epicPool[(start + i) % epicPool.Length], RollSoulstoneRarity(SoulstoneRarity.Epic))));
+        for (int i = 0; i < epicPool.Length && offers.Count < targetCount; i++)
+        {
+            SoulstoneMod mod = epicPool[(start + i) % epicPool.Length];
+            var offer = new Offer(OfferKind.Soulstone, PackSoulstoneOffer(mod, SoulstoneRarity.Epic));
+            if (IsRewardOfferAllowed(offer))
+                offers.Add(new Offer(OfferKind.Soulstone, PackSoulstoneOffer(mod, RollSoulstoneRarity(SoulstoneRarity.Epic))));
+        }
+        while (offers.Count < targetCount) offers.Add(new Offer(OfferKind.Heal, offers.Count));
     }
 
     private void OpenCoreAwakeningChoice()
     {
-        if (!RollCoreRelicChoices())
+        int offerCount = DailyOfferCount(3);
+        if (!RollCoreRelicChoices(offerCount))
         {
-            RollFallbackCoreSoulstones();
+            FillCoreSoulstoneRewards(offerCount);
             hp = Mathf.Min(maxHp, hp + maxHp * .30f * BenchmarkHealScale);
             AwardLiveShards(6);
         }
@@ -819,12 +853,14 @@ public sealed partial class CrystalSurvivor
     {
         var (relic, rarity) = UnpackCoreRelicOffer(packed);
         int r = (int)rarity; // 1 = Rare, 2 = Epic, 3 = Legendary
+        float siegeHaste = SiegeAttackHaste * CoreRarityScale(rarity);
+        float siegeSkillHaste = siegeHaste * .6f; // SkillCooldownScale uses 60% of the cast haste bonus.
         Color col = SoulstoneRarityColor(rarity);
         string tag = $"{SoulstoneRarityLabel(rarity)} 코어";
         string detail = relic switch
         {
             CoreRelic.RicochetPrism => $"직사 탄환 적중 시 주변 적에게 {(r >= 3 ? 2 : 1)}회 도탄 (피해 {(r >= 3 ? 90 : r == 2 ? 82 : 75)}%)",
-            CoreRelic.SiegeOverclock => $"정지 유지 시 공격·시전 빈도 +{(r == 3 ? 74 : r == 2 ? 58 : 45)}% 및 보호막 충전 (최대 {(r == 3 ? 34 : r == 2 ? 26 : 20)})",
+            CoreRelic.SiegeOverclock => $"정지 유지 시 무기 공격 빈도 +{siegeHaste * 100f:0.#}%, 스킬 시전 빈도 +{siegeSkillHaste * 100f:0.#}% 및 보호막 충전 (최대 {SiegeShieldCap(rarity)})",
             CoreRelic.ElementalDetonator => $"빙결+화상 융해 폭발 · 출혈 4중첩 침식 파열 (위력 +{(r == 3 ? 65 : r == 2 ? 30 : 0)}%)",
             CoreRelic.BloodstoneFury => $"잃은 체력 비례 피해 최대 +{(r == 3 ? 99 : r == 2 ? 78 : 60)}% · 적 {(r >= 3 ? 11 : r == 2 ? 13 : 15)}마리 처치마다 체력 {(r >= 3 ? 3 : 2)} 회복",
             CoreRelic.SingularityCore => $"치명타 시 주변 적 흡인 및 비전 충격파 (피해 +{(r == 3 ? 46 : r == 2 ? 36 : 28)}, 재사용 {(r >= 3 ? "0.9" : "1.1")}초)",
@@ -909,30 +945,54 @@ public sealed partial class CrystalSurvivor
         // 1) Melt Blast: Frost + Burn simultaneous
         if (enemy.SlowTime > 0f && enemy.BurnTime > 0f)
         {
+            if (!TryQueueCoreBlast(enemy.Root.position, 2.6f, 68f * detScale, "융해 폭발",
+                SkillTag.Area | SkillTag.Fire | SkillTag.Frost, new Color(1f, .62f, .30f)))
+            {
+                if (!deferredElementalReactions.Contains(enemy)) deferredElementalReactions.Add(enemy);
+                return;
+            }
             enemy.SlowTime = 0f;
             enemy.BurnTime = 0f;
             enemy.BurnDps = 0f;
             enemy.ReactionCooldown = .8f;
-            Vector3 center = enemy.Root.position;
-            TriggerCoreReactionBlast(center, 2.6f, 68f * detScale, "융해 폭발", SkillTag.Area | SkillTag.Fire | SkillTag.Frost, new Color(1f, .62f, .30f));
             return;
         }
 
         // 2) Erosion Rupture: 4+ Bleed stacks
         if (enemy.BleedStacks >= 4)
         {
+            if (!TryQueueCoreBlast(enemy.Root.position, 2.4f, 56f * detScale, "침식 파열",
+                SkillTag.Area | SkillTag.Physical, new Color(1f, .32f, .44f)))
+            {
+                if (!deferredElementalReactions.Contains(enemy)) deferredElementalReactions.Add(enemy);
+                return;
+            }
             enemy.BleedStacks = 0;
             enemy.BleedTime = 0f;
             enemy.ReactionCooldown = .65f;
-            Vector3 center = enemy.Root.position;
-            TriggerCoreReactionBlast(center, 2.4f, 56f * detScale, "침식 파열", SkillTag.Area | SkillTag.Physical, new Color(1f, .32f, .44f));
         }
     }
 
-    private void TriggerCoreReactionBlast(Vector3 center, float radius, float baseDamage, string sourceName, SkillTag tags, Color color)
+    private bool TryQueueCoreBlast(Vector3 center, float radius, float baseDamage, string sourceName, SkillTag tags, Color color)
     {
-        if (pendingCoreBlasts.Count < 24)
-            pendingCoreBlasts.Add(new PendingCoreBlast(center, radius, baseDamage, sourceName, tags, color));
+        if (pendingCoreBlasts.Count >= CoreBlastLimit) return false;
+        pendingCoreBlasts.Add(new PendingCoreBlast(center, radius, baseDamage, sourceName, tags, color));
+        return true;
+    }
+
+    private void RetryDeferredCoreReactions()
+    {
+        int retried = 0;
+        while (retried < deferredElementalReactions.Count && pendingCoreBlasts.Count < CoreBlastLimit)
+        {
+            Enemy enemy = deferredElementalReactions[retried++];
+            if (enemies.Contains(enemy)) CheckElementalReactions(enemy);
+        }
+        deferredElementalReactions.RemoveRange(0, retried);
+        if (deferredSingularityTarget == null || pendingCoreBlasts.Count >= CoreBlastLimit) return;
+        Enemy target = deferredSingularityTarget;
+        deferredSingularityTarget = null;
+        if (target.Health > 0f && enemies.Contains(target) && elapsed >= singularityReadyAt) QueueSingularity(target);
     }
 
     private void FlushCoreBlasts()
@@ -941,12 +1001,13 @@ public sealed partial class CrystalSurvivor
         triggeringCoreReaction = true;
         string saved = damageSource;
         SkillTag savedTags = currentDamageTags;
+        int processed = 0;
         try
         {
-            for (int i = 0; i < pendingCoreBlasts.Count; i++)
+            while (processed < pendingCoreBlasts.Count)
             {
                 if (phase != Phase.Playing && !smokeTesting) break;
-                PendingCoreBlast blast = pendingCoreBlasts[i];
+                PendingCoreBlast blast = pendingCoreBlasts[processed++];
                 damageSource = blast.Source;
                 currentDamageTags = blast.Tags;
                 AreaHit(blast.Center, blast.Radius, blast.Damage, blast.Color, showRing: !FxReady);
@@ -960,7 +1021,7 @@ public sealed partial class CrystalSurvivor
         }
         finally
         {
-            pendingCoreBlasts.Clear();
+            pendingCoreBlasts.RemoveRange(0, processed);
             damageSource = saved;
             currentDamageTags = savedTags;
             triggeringCoreReaction = false;
@@ -973,22 +1034,30 @@ public sealed partial class CrystalSurvivor
         CheckElementalReactions(enemy);
         if (!enemies.Contains(enemy)) return;
 
-        if (critical && HasCoreRelic(CoreRelic.SingularityCore) && elapsed >= singularityReadyAt)
+        if (critical && HasCoreRelic(CoreRelic.SingularityCore) && elapsed >= singularityReadyAt && deferredSingularityTarget == null)
+            QueueSingularity(enemy);
+    }
+
+    private void QueueSingularity(Enemy enemy)
+    {
+        Vector3 center = enemy.Root.position;
+        if (!TryQueueCoreBlast(center, 2.3f, 28f * CoreRelicScale(CoreRelic.SingularityCore), "중력 분쇄장",
+            SkillTag.Area | SkillTag.Arcane, GravityViolet))
         {
-            SoulstoneRarity sTier = CoreRelicRarity(CoreRelic.SingularityCore);
-            singularityReadyAt = elapsed + (sTier == SoulstoneRarity.Legendary ? .9f : 1.1f);
-            Vector3 center = enemy.Root.position;
-            const float pullRadius = 3.6f;
-            for (int i = 0; i < enemies.Count; i++)
-            {
-                Enemy other = enemies[i];
-                if (other == enemy) continue;
-                Vector3 pull = center - other.Root.position;
-                pull.y = 0f;
-                if (pull.sqrMagnitude <= pullRadius * pullRadius && pull.sqrMagnitude > .1f)
-                    other.Root.position = MoveAroundProps(other.Root.position, Vector3.ClampMagnitude(pull, other.Kind == 2 ? .55f : 1.45f), other.Size * .68f);
-            }
-            TriggerCoreReactionBlast(center, 2.3f, 28f * CoreRelicScale(CoreRelic.SingularityCore), "중력 분쇄장", SkillTag.Area | SkillTag.Arcane, GravityViolet);
+            deferredSingularityTarget = enemy;
+            return;
+        }
+        SoulstoneRarity rarity = CoreRelicRarity(CoreRelic.SingularityCore);
+        singularityReadyAt = elapsed + (rarity == SoulstoneRarity.Legendary ? .9f : 1.1f);
+        const float pullRadius = 3.6f;
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            Enemy other = enemies[i];
+            if (other == enemy) continue;
+            Vector3 pull = center - other.Root.position;
+            pull.y = 0f;
+            if (pull.sqrMagnitude <= pullRadius * pullRadius && pull.sqrMagnitude > .1f)
+                other.Root.position = MoveAroundProps(other.Root.position, Vector3.ClampMagnitude(pull, other.Kind == 2 ? .55f : 1.45f), other.Size * .68f);
         }
     }
 
@@ -1037,7 +1106,7 @@ public sealed partial class CrystalSurvivor
         }
     }
 
-    private void OnPlayerDashed(Vector3 origin, Vector3 direction)
+    private void OnPlayerDashed(Vector3 origin)
     {
         if (dashVoltDamage > 0f)
         {
@@ -1077,9 +1146,12 @@ public sealed partial class CrystalSurvivor
             if (FxReady && actor) FxSparkle(actor.position + Vector3.up * .5f, 8, Mint, .55f);
         }
 
+    }
+
+    private void OnPlayerDashEnded(Vector3 impact)
+    {
         if (dashShockwaveDamage > 0f)
         {
-            Vector3 impact = MoveAroundProps(origin, direction * 1.9f, .33f);
             string saved = damageSource;
             SkillTag savedTags = currentDamageTags;
             damageSource = "충격 돌파";
@@ -1177,6 +1249,9 @@ public sealed partial class CrystalSurvivor
         };
     }
 
+    private bool IsRewardOfferAllowed(Offer offer) =>
+        !IsCollectionBanned(offer) && !IsCollectionSealed(offer);
+
     private void SkipLevelUp()
     {
         if (!CanSkipLevelUp) return;
@@ -1200,6 +1275,104 @@ public sealed partial class CrystalSurvivor
 
     // ---------- Comprehensive Benchmark Smoke Test ----------
 
+    private void TestRewardOfferFilters()
+    {
+        var savedSeals = new List<(CollectionKind Kind, string Id)>(collectionSealed);
+        int equippedSkill = equippedSkills[0];
+        try
+        {
+            int skill = (int)SkillId.FrostCloud;
+            int primary = (int)Roster[selection].Attack;
+            Attack otherAttack = (Attack)primary == Attack.Pulse ? Attack.Fan : Attack.Pulse;
+            collectionSealed.Clear();
+            collectionSealed.Add((CollectionKind.Weapon, primary.ToString()));
+            collectionSealed.Add((CollectionKind.Weapon, ((int)otherAttack).ToString()));
+            collectionSealed.Add((CollectionKind.Skill, skill.ToString()));
+            sealTestingOverride = true;
+            equippedSkills[0] = skill;
+            Begin();
+            if (weapons.Count != 1 || (int)weapons[0].Attack != primary || SkillRank(skill) != 1)
+                throw new Exception("Sealing removed a starting weapon or pre-equipped skill");
+
+            int partner = (int)Evolutions[(int)otherAttack].Partner;
+            int bannedPassive = (partner + 1) % passiveRanks.Length;
+            const int trials = 12;
+            collectionBan = new Offer(OfferKind.NewPassive, PackPassiveOffer(bannedPassive, SoulstoneRarity.Rare));
+            for (int trial = 0; trial < trials; trial++)
+            {
+                RollOffers();
+                if (offers.Exists(offer =>
+                    (offer.Kind == OfferKind.WeaponLevel && offer.Index == primary) ||
+                    (offer.Kind == OfferKind.NewWeapon && offer.Index == (int)otherAttack) ||
+                    (offer.Kind == OfferKind.Skill && offer.Index == skill) ||
+                    (offer.Kind == OfferKind.NewPassive && UnpackPassiveOffer(offer.Index).Index == bannedPassive)))
+                    throw new Exception("A sealed or banished card appeared in normal level-up rewards");
+            }
+
+            weapons.Add(new Weapon { Attack = otherAttack, Level = MaxWeaponLevel });
+            passiveRanks[partner] = MaxPassiveLevel;
+            passiveRanks[bannedPassive] = 1;
+            OpenChest();
+            if (!chestChoice || offers.Count != 3 || !offers.TrueForAll(offer => offer.Kind == OfferKind.Heal))
+                throw new Exception("Chest did not filter sealed weapon upgrades/evolutions and banished passives");
+            ChooseUpgrade(0);
+
+            collectionSealed.Clear();
+            foreach (SoulstoneMod mod in new[] { SoulstoneMod.Multicast, SoulstoneMod.BonusProjectile, SoulstoneMod.AreaSize, SoulstoneMod.CastHaste })
+                collectionSealed.Add((CollectionKind.Trait, ((int)mod).ToString()));
+            collectionBan = new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.CritMastery, SoulstoneRarity.Common));
+            ownedCoreRelics.Add(CoreRelic.RicochetPrism);
+            ownedCoreRelics.Add(CoreRelic.SiegeOverclock);
+            ownedCoreRelics.Add(CoreRelic.ElementalDetonator);
+            OpenCoreAwakeningChoice();
+            if (offers.Count != 3 || !offers.TrueForAll(offer => offer.Kind == OfferKind.Heal))
+                throw new Exception("Shrine rewards did not fall back to healing when all substitute soulstones were excluded");
+            collectionSealed.Remove((CollectionKind.Trait, ((int)SoulstoneMod.AreaSize).ToString()));
+            rerollsLeft = 1;
+            Reroll();
+            if (offers.Count != 3 || offers.FindAll(offer => offer.Kind == OfferKind.Heal).Count != 2 ||
+                !offers.Exists(offer => offer.Kind == OfferKind.Soulstone && UnpackSoulstoneOffer(offer.Index).Mod == SoulstoneMod.AreaSize))
+                throw new Exception("Shrine reroll did not use the one allowed substitute soulstone");
+        }
+        finally
+        {
+            collectionSealed.Clear();
+            collectionSealed.UnionWith(savedSeals);
+            collectionBan = null;
+            sealTestingOverride = false;
+            equippedSkills[0] = equippedSkill;
+        }
+    }
+
+    private void TestSharedShield()
+    {
+        Begin();
+        var siegeRare = DescribeCoreRelicOffer(PackCoreRelicOffer(CoreRelic.SiegeOverclock, SoulstoneRarity.Rare));
+        ownedCoreRelics.Add(CoreRelic.SiegeOverclock);
+        UpdateBenchmarkSystems(10f, false);
+        if (!Mathf.Approximately(BenchmarkCastHasteBonus, .45f) || shieldCharge != 20f ||
+            !siegeRare.Detail.Contains("+45%") || !siegeRare.Detail.Contains("+27%") || !siegeRare.Detail.Contains("최대 20"))
+            throw new Exception("Rare Siege haste or shield cap differs from its description");
+        var prism = DescribeOffer(new Offer(OfferKind.Soulstone, PackSoulstoneOffer(SoulstoneMod.BonusProjectile, SoulstoneRarity.Epic)));
+        if (!prism.Detail.Contains("일부 무기·스킬") || !prism.Detail.Contains("포탑") || !prism.Detail.EndsWith("+2"))
+            throw new Exception("Spectral Prism card did not describe its scope and rarity bonus");
+
+        ownedCoreRarities[(int)CoreRelic.SiegeOverclock] = SoulstoneRarity.Legendary;
+        UpdateBenchmarkSystems(10f, false);
+        ApplyShield(18f, 18f); // Opening gear shield.
+        SpawnEnemy(0, actor.position + Vector3.right * 2f);
+        if (!TryCastSkill(SkillId.GuardField) || shieldCharge != 34f || shieldUntil != elapsed + 18f)
+            throw new Exception("Guard and opening gear overwrote stronger Siege charge or shortened expiry");
+        elapsed = shieldUntil;
+        UpdateBenchmarkSystems(.1f, false);
+        if (!Mathf.Approximately(shieldCharge, 4.2f * 1.65f * .1f))
+            throw new Exception("Siege recharge reused expired shield charge");
+        elapsed = shieldUntil;
+        for (int i = 0; i < skillReadyAt.Length; i++) skillReadyAt[i] = elapsed + 10f;
+        Tick(.01f, Vector3.right);
+        if (shieldCharge != 0f) throw new Exception("Shield retained charge after expiry");
+    }
+
     private void TestBenchmarkSystems()
     {
         if (!cursedShrineModel || !supplyDrillPodModel || !goldShardVeinModel || !volatileShockNodeModel)
@@ -1218,6 +1391,15 @@ public sealed partial class CrystalSurvivor
                 throw new Exception($"4th card meta upgrade produced {offers.Count} offers instead of 4");
             if (offers[3].Kind == OfferKind.Heal && ActiveSlotRoom)
                 throw new Exception("4th card was wrongly truncated and replaced with fallback Heal");
+            foreach (int milestone in new[] { 8, 18 })
+            {
+                level = milestone - 1;
+                if (!TryRollMilestoneCoreOffers() || offers.Count != 4 || !offers.TrueForAll(o => o.Kind == OfferKind.CoreRelic))
+                    throw new Exception($"Level {milestone} core level-up did not offer four relics");
+                Reroll();
+                if (offers.Count != 4 || !offers.TrueForAll(o => o.Kind == OfferKind.CoreRelic))
+                    throw new Exception($"Level {milestone} core reroll did not keep four relics");
+            }
 
             // NarrowDeck daily rule must cap at 2 offers even when evolutions/4th card exist
             Begin(true, new DailyChallenge(new DateTime(2026, 5, 4), 0, -1, DailyRule.NarrowDeck));
@@ -1225,6 +1407,8 @@ public sealed partial class CrystalSurvivor
             RollOffers();
             if (offers.Count != 2)
                 throw new Exception($"NarrowDeck daily challenge produced {offers.Count} offers instead of 2");
+            if (!RollCoreRelicChoices(LevelUpOfferCount) || offers.Count != 2)
+                throw new Exception("NarrowDeck did not cap core rewards at two cards");
             LeaveDailyRun();
         }
         finally
@@ -1232,6 +1416,9 @@ public sealed partial class CrystalSurvivor
             smokeMetaOverrideIndex = -1;
             smokeMetaOverrideLevel = 0;
         }
+        TestWaveSpawnLimits();
+        TestSharedShield();
+        TestRewardOfferFilters();
 
         // 2. Verify Rare Field Veins (GoldShardVein & VolatileShockNode)
         Select(0);
@@ -1282,8 +1469,25 @@ public sealed partial class CrystalSurvivor
         DropExperience(actor.position + Vector3.left * 18f, 1);
         actor.position = podSpot;
         UpdateSupplyDrillPod(.1f);
-        if (!activeDrillDrop.Claimed || hp <= maxHp * .4f || !pickups[^1].Pulling)
+        if (activeDrillDrop != null || !claimedDrillRoot || hp <= maxHp * .4f || !pickups[^1].Pulling)
             throw new Exception("Claiming Orbital Supply Drill Pod did not heal and magnetize gems");
+        Transform claimedModel = claimedDrillRoot;
+        SpawnSupplyDrillPod(actor.position + Vector3.forward * 6f);
+        if (!claimedModel.gameObject.activeSelf)
+            throw new Exception("Starting a new drill removed the claimed drill model early");
+        UpdateSupplyDrillPod(DrillWarningTime + .1f);
+        Transform abandonedModel = activeDrillDrop.Root;
+        elapsed = claimedDrillUntil;
+        UpdateSupplyDrillPod(DrillCacheLifetime);
+        if (activeDrillDrop != null || claimedDrillRoot || claimedModel.gameObject.activeSelf || abandonedModel.gameObject.activeSelf)
+            throw new Exception("Claimed or abandoned drill models survived their separate lifetimes");
+        SpawnSupplyDrillPod(actor.position + Vector3.forward * 6f);
+        UpdateSupplyDrillPod(DrillWarningTime + .1f);
+        Transform distantModel = activeDrillDrop.Root;
+        actor.position = activeDrillDrop.Position + Vector3.right * (DrillDespawnDistance + 1f);
+        UpdateSupplyDrillPod(.1f);
+        if (activeDrillDrop != null || distantModel.gameObject.activeSelf)
+            throw new Exception("An out-of-range unclaimed drill kept its spawn slot or model");
 
         // 5. Verify Ricochet Prism & Elemental Detonator reactions
         Begin();
@@ -1317,41 +1521,60 @@ public sealed partial class CrystalSurvivor
         FlushCoreBlasts();
         if (first.BleedStacks != 0 || second.Health >= hpBeforeRupture)
             throw new Exception("Elemental Detonator did not trigger Erosion Rupture at 4 Bleed stacks");
+        Vector3 emptySpot = actor.position + Vector3.right * 30f;
+        for (int i = 0; i < CoreBlastLimit; i++)
+            TryQueueCoreBlast(emptySpot, .5f, 1f, "Smoke", SkillTag.Area, Gold);
+        first.ReactionCooldown = second.ReactionCooldown = 0f;
+        first.SlowTime = 2f;
+        ApplyBurn(first, 10f, 2f);
+        ApplyBleed(second, 4);
+        CheckElementalReactions(first);
+        if (first.SlowTime <= 0f || first.BurnTime <= 0f || first.ReactionCooldown != 0f ||
+            second.BleedStacks != 4 || second.ReactionCooldown != 0f || deferredElementalReactions.Count != 2)
+            throw new Exception("A full reaction queue consumed a status or duplicated a retry");
+        FlushCoreBlasts();
+        hpBeforeRupture = first.Health;
+        weaponTimer = 100f;
+        Tick(.01f, Vector3.zero);
+        if (first.SlowTime != 0f || first.BurnTime != 0f || second.BleedStacks != 0 ||
+            first.ReactionCooldown <= 0f || second.ReactionCooldown <= 0f ||
+            deferredElementalReactions.Count != 0 || pendingCoreBlasts.Count != 0 || first.Health >= hpBeforeRupture)
+            throw new Exception("The next gameplay tick did not register and apply the deferred reactions");
 
         // 6. Verify Dash Trigger Synergies
         Begin();
+        propObstacles.Clear();
         enemies.ForEach(e => Remove(e.Root));
         enemies.Clear();
         ApplySoulstoneOffer(PackSoulstoneOffer(SoulstoneMod.DashVolt, SoulstoneRarity.Rare));
         ApplySoulstoneOffer(PackSoulstoneOffer(SoulstoneMod.DashReload, SoulstoneRarity.Rare));
         ApplySoulstoneOffer(PackSoulstoneOffer(SoulstoneMod.DashShockwave, SoulstoneRarity.Rare));
-        skillReadyAt[0] = elapsed + 5f;
+        for (int i = 0; i < skillReadyAt.Length; i++) skillReadyAt[i] = elapsed + 5f;
         SpawnEnemy(0, actor.position + Vector3.right * 1.2f);
         Enemy dashVictim = enemies[^1];
         dashVictim.Health = dashVictim.MaxHealth = 500f;
+        dashVictim.Speed = 0f;
+        Vector3 dashStart = actor.position;
+        float dashDistance = Roster[selection].Speed * MoveScale * playerWaterFactor * DashSpeed * DashDuration;
+        SpawnEnemy(0, dashStart + Vector3.right * (dashDistance + 2.9f * AreaScale - .2f));
+        Enemy endpointVictim = enemies[^1];
+        endpointVictim.Health = endpointVictim.MaxHealth = 500f;
+        endpointVictim.Speed = 0f;
+        weaponTimer = 100f;
         if (!TryDash(Vector3.right) || dashVictim.Health >= 500f || dashVictim.ShockTime <= 0f || skillReadyAt[0] >= elapsed + 4f)
             throw new Exception("Dash trigger synergies did not shock, damage, and reduce skill cooldowns");
+        Tick(.1f, Vector3.zero);
+        if (damageBySource.ContainsKey("충격 돌파") || endpointVictim.Health != 500f)
+            throw new Exception("Dash Shockwave triggered before the dash ended");
+        Tick(.15f, Vector3.left);
+        if (!damageBySource.TryGetValue("충격 돌파", out float dashDamage) || endpointVictim.Health >= 500f)
+            throw new Exception("Dash Shockwave missed the actual dash endpoint");
+        Tick(.02f, Vector3.zero);
+        if (damageBySource["충격 돌파"] != dashDamage)
+            throw new Exception("Dash Shockwave triggered more than once per dash");
 
-        // 7. Verify Collection Pre-Run Seal exclusion & Level-Up Skip XP refund
+        // 7. Verify Level-Up Skip XP refund
         Begin();
-        collectionSealed.Clear();
-        collectionSealed.Add((CollectionKind.Weapon, ((int)Attack.Pulse).ToString()));
-        sealTestingOverride = true;
-        try
-        {
-            for (int trial = 0; trial < 12; trial++)
-            {
-                RollOffers();
-                if (offers.Exists(o => o.Kind == OfferKind.NewWeapon && o.Index == (int)Attack.Pulse))
-                    throw new Exception("Sealed weapon still appeared in RollOffers");
-            }
-        }
-        finally
-        {
-            sealTestingOverride = false;
-            collectionSealed.Clear();
-        }
-
         experience = nextExperience;
         int prevLevel = level;
         phase = Phase.Upgrade;
@@ -1400,25 +1623,36 @@ public sealed partial class CrystalSurvivor
         }
 
         // 10. Verify Cross-Device Save Code Export / Import round-trip
-        string originalBackup = ExportSaveCode();
-        Phase phaseBeforeSave = phase;
+        var originalStore = PlayerPrefs.Store;
+        var testObject = new GameObject("Cross-device save smoke test");
+        testObject.SetActive(false);
         try
         {
+            PlayerPrefs.Store = new MemorySaveStore();
+            var probe = testObject.AddComponent<CrystalSurvivor>();
+            probe.collectionCatalog = CollectionCatalog;
+            probe.smokeTesting = true;
+            probe.phase = phase;
             PlayerPrefs.SetInt(ShardKey, 7777);
             PlayerPrefs.SetInt(CampaignKey, 4);
-            string testCode = ExportSaveCode();
+            string testCode = probe.ExportSaveCode();
             PlayerPrefs.SetInt(ShardKey, 0);
             PlayerPrefs.SetInt(CampaignKey, 0);
-            if (!TryImportSaveCode(testCode, out _) || ShardBank != 7777 || clearedChapters != 4)
-                throw new Exception("Cross-device save code export/import round-trip failed");
-            if (phase != phaseBeforeSave)
+            if (!probe.TryImportSaveCode(testCode, out string status))
+                throw new Exception($"Cross-device save code import failed: {status}");
+            if (probe.ShardBank != 7777 || probe.clearedChapters != 4 ||
+                PlayerPrefs.GetInt(ShardKey) != 7777 || PlayerPrefs.GetInt(CampaignKey) != 4)
+                throw new Exception("Cross-device save code did not restore the exported progress");
+            if (probe.phase != phase)
                 throw new Exception("TryImportSaveCode unexpectedly changed active game phase");
-            if (TryImportSaveCode("CS1:corrupted_payload", out _))
+            if (probe.TryImportSaveCode("CS1:corrupted_payload", out _) ||
+                PlayerPrefs.GetInt(ShardKey) != 7777 || PlayerPrefs.GetInt(CampaignKey) != 4)
                 throw new Exception("Corrupted save code should be rejected");
         }
         finally
         {
-            TryImportSaveCode(originalBackup, out _);
+            PlayerPrefs.Store = originalStore;
+            Destroy(testObject);
         }
 
         ClearBenchmarkActors();

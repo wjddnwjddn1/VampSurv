@@ -11,6 +11,7 @@ public sealed partial class CrystalSurvivor
     private const float ChestTripleChance = .1f;
 
     private float dashReadyAt, dashUntil = -1f;
+    private bool dashEndPending;
     private Vector3 dashDirection, lastMovement, lookAhead;
     private Renderer[] actorRenderers;
     private Transform actorRenderersFor;
@@ -61,6 +62,7 @@ public sealed partial class CrystalSurvivor
         comboUntil = 0f;
         dashReadyAt = 0f;
         dashUntil = -1f;
+        dashEndPending = false;
         dashDirection = lastMovement = lookAhead = Vector3.zero;
         bannerShownAt = -10f;
         chestChoice = false;
@@ -73,6 +75,7 @@ public sealed partial class CrystalSurvivor
         dashDirection = movement.sqrMagnitude > .01f ? movement.normalized : actor.forward;
         dashDirection.y = 0f;
         dashUntil = elapsed + DashDuration;
+        dashEndPending = true;
         dashReadyAt = elapsed + DashCooldown * BenchmarkDashCooldownScale;
         PlaySfx(whooshSound, .55f, 0f);
         PlayEffect("dash", origin, 1.6f, () =>
@@ -80,20 +83,18 @@ public sealed partial class CrystalSurvivor
             if (FxReady) FxDash(origin, dashDirection, Sky);
             else PixelBurst(origin, Sky, 6, .6f);
         });
-        OnPlayerDashed(origin, dashDirection);
+        OnPlayerDashed(origin);
         return true;
     }
 
     private bool Dashing => elapsed < dashUntil;
     private bool BannerVisible => bannerTitle != null && Time.unscaledTime - bannerShownAt < 1.8f;
 
-    // Speed multiplier and direction for this frame; the dash overrides the player's input.
-    private Vector3 DashMovement(Vector3 movement, out float boost)
+    private void FinishDashIfDue()
     {
-        boost = 1f;
-        if (!Dashing) return movement;
-        boost = DashSpeed;
-        return dashDirection;
+        if (!dashEndPending || Dashing) return;
+        dashEndPending = false;
+        OnPlayerDashEnded(actor.position);
     }
 
     private void BlinkPlayer()
@@ -167,6 +168,7 @@ public sealed partial class CrystalSurvivor
         for (int i = 0; i < passiveRanks.Length; i++)
             if (passiveRanks[i] > 0 && passiveRanks[i] < MaxPassiveLevel)
                 choices.Add(new Offer(OfferKind.PassiveLevel, PackPassiveOffer(i, RollSoulstoneRarity())));
+        choices.RemoveAll(choice => !IsRewardOfferAllowed(choice));
         int evolutions = choices.FindAll(c => c.Kind == OfferKind.Evolve).Count;
         for (int i = choices.Count - 1; i > evolutions; i--)
         {

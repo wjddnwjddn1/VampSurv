@@ -1,7 +1,10 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -241,15 +244,15 @@ public static class BuildCrystalSurvivor
     [MenuItem("Crystal Survivor/Build Windows player")]
     public static void Windows()
     {
-        EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
+        EnsureBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
         Prepare();
-        SetTestBuild(UnityEditor.Build.NamedBuildTarget.Standalone, TestBuildRequested());
         Directory.CreateDirectory("Build");
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
             scenes = new[] { ScenePath },
             locationPathName = "Build/CrystalSurvivor.exe",
             target = BuildTarget.StandaloneWindows64,
+            extraScriptingDefines = TestBuildDefines(TestBuildRequested()),
             options = BuildOptions.CompressWithLz4HC
         });
         if (report.summary.result != BuildResult.Succeeded)
@@ -260,9 +263,8 @@ public static class BuildCrystalSurvivor
     [MenuItem("Crystal Survivor/Build WebGL player")]
     public static void WebGL()
     {
-        EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.WebGL, BuildTarget.WebGL);
+        EnsureBuildTarget(BuildTargetGroup.WebGL, BuildTarget.WebGL);
         Prepare();
-        SetTestBuild(UnityEditor.Build.NamedBuildTarget.WebGL, TestBuildRequested());
         PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
         PlayerSettings.WebGL.dataCaching = true;
         PlayerSettings.WebGL.template = "APPLICATION:Default";
@@ -272,6 +274,7 @@ public static class BuildCrystalSurvivor
             scenes = new[] { ScenePath },
             locationPathName = "Build/Web",
             target = BuildTarget.WebGL,
+            extraScriptingDefines = TestBuildDefines(TestBuildRequested()),
             options = BuildOptions.None
         });
         if (report.summary.result != BuildResult.Succeeded)
@@ -282,10 +285,9 @@ public static class BuildCrystalSurvivor
     [MenuItem("Crystal Survivor/Build macOS player")]
     public static void MacOS()
     {
-        EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneOSX);
+        EnsureBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneOSX);
         Prepare();
         Directory.CreateDirectory("Build");
-        SetTestBuild(UnityEditor.Build.NamedBuildTarget.Standalone, TestBuildRequested());
         EditorUserBuildSettings.SetPlatformSettings(
             BuildPipeline.GetBuildTargetName(BuildTarget.StandaloneOSX),
             "Architecture",
@@ -297,6 +299,7 @@ public static class BuildCrystalSurvivor
             scenes = new[] { ScenePath },
             locationPathName = "Build/CrystalSurvivor.app",
             target = BuildTarget.StandaloneOSX,
+            extraScriptingDefines = TestBuildDefines(TestBuildRequested()),
             options = BuildOptions.CompressWithLz4HC
         });
         if (report.summary.result != BuildResult.Succeeded)
@@ -304,32 +307,123 @@ public static class BuildCrystalSurvivor
         Debug.Log($"CRYSTAL_BUILD_PASS {report.summary.totalSize} bytes");
     }
 
-    // Test builds open every hero (CRYSTAL_TEST_BUILD). Release builds clear the define.
-    private static void SetTestBuild(UnityEditor.Build.NamedBuildTarget target, bool test)
+    private const string TestDefine = "CRYSTAL_TEST_BUILD";
+
+    private static string[] TestBuildDefines(bool test) => test ? new[] { TestDefine } : Array.Empty<string>();
+
+    private static string[] WithoutLegacyTestDefine(string[] defines) =>
+        defines.Where(define => !string.Equals(define.Trim(), TestDefine, StringComparison.Ordinal)).ToArray();
+
+    private static void EnsureBuildTarget(BuildTargetGroup group, BuildTarget target)
     {
-        string defines = PlayerSettings.GetScriptingDefineSymbols(target);
-        var list = new System.Collections.Generic.List<string>(defines.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
-        list.Remove("CRYSTAL_TEST_BUILD");
-        if (test) list.Add("CRYSTAL_TEST_BUILD");
-        PlayerSettings.SetScriptingDefineSymbols(target, string.Join(";", list));
+        if (!CanBuildTargetInSession(Application.isBatchMode, EditorUserBuildSettings.activeBuildTarget, target))
+            throw new InvalidOperationException($"Start a separate Unity batch process with -buildTarget {BuildTargetArgument(target)}.");
+
+        bool removed = false;
+        foreach (var named in new[] { NamedBuildTarget.Standalone, NamedBuildTarget.WebGL, NamedBuildTarget.Android })
+        {
+            string[] defines = (PlayerSettings.GetScriptingDefineSymbols(named) ?? "").Split(';');
+            string[] cleaned = WithoutLegacyTestDefine(defines);
+            if (cleaned.Length == defines.Length) continue;
+            PlayerSettings.SetScriptingDefineSymbols(named, string.Join(";", cleaned));
+            removed = true;
+        }
+        if (removed)
+        {
+            AssetDatabase.SaveAssets();
+            throw new InvalidOperationException($"Removed the legacy {TestDefine} PlayerSettings symbol. Run the build again after Unity recompiles.");
+        }
+
+        if (EditorUserBuildSettings.activeBuildTarget != target &&
+            (!EditorUserBuildSettings.SwitchActiveBuildTarget(group, target) || EditorUserBuildSettings.activeBuildTarget != target))
+            throw new InvalidOperationException($"Could not switch the active Unity build target to {target}.");
     }
+
+    private static bool CanBuildTargetInSession(bool batch, BuildTarget active, BuildTarget requested) =>
+        !batch || active == requested;
+
+    private static string BuildTargetArgument(BuildTarget target) => target switch
+    {
+        BuildTarget.StandaloneWindows64 => "Win64",
+        BuildTarget.StandaloneOSX => "OSXUniversal",
+        _ => target.ToString()
+    };
 
     private static bool TestBuildRequested() =>
         Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-test-build") >= 0;
 
+    private static (string Version, int? Code) AndroidVersionOverrides(string version, string code)
+    {
+        version = version?.Trim();
+        if (version != null && !Regex.IsMatch(version, @"\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z"))
+            throw new ArgumentException("CRYSTAL_ANDROID_VERSION must use major.minor.patch.");
+        if (code == null) return (version, null);
+        if (!int.TryParse(code.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int parsed) || parsed <= 0)
+            throw new ArgumentException("CRYSTAL_ANDROID_VERSION_CODE must be a positive integer.");
+        return (version, parsed);
+    }
+
+    private static bool RequireAndroidSigning(bool test, bool hasKeystore, string password, string alias, string aliasPassword)
+    {
+        bool complete = hasKeystore && !string.IsNullOrWhiteSpace(password) &&
+            !string.IsNullOrWhiteSpace(alias) && !string.IsNullOrWhiteSpace(aliasPassword);
+        if (!complete && !test)
+            throw new InvalidOperationException("Android release signing requires an existing CRYSTAL_ANDROID_KEYSTORE and CRYSTAL_ANDROID_KEYSTORE_PASS, CRYSTAL_ANDROID_KEYALIAS, CRYSTAL_ANDROID_KEYALIAS_PASS.");
+        return complete;
+    }
+
+    public static void SmokeBuildOptions()
+    {
+        static void ExpectFailure<T>(Action action) where T : Exception
+        {
+            try { action(); }
+            catch (T) { return; }
+            throw new InvalidOperationException($"Expected {typeof(T).Name}.");
+        }
+
+        if (AndroidVersionOverrides(null, null) != (null, (int?)null) ||
+            AndroidVersionOverrides(" 1.2.3 ", "4") != ("1.2.3", (int?)4) ||
+            AndroidVersionOverrides(null, "5") != (null, (int?)5))
+            throw new InvalidOperationException("Android version settings should be overridden only when supplied.");
+        ExpectFailure<ArgumentException>(() => AndroidVersionOverrides("1.2", null));
+        ExpectFailure<ArgumentException>(() => AndroidVersionOverrides("1.02.3", null));
+        ExpectFailure<ArgumentException>(() => AndroidVersionOverrides(null, "0"));
+        ExpectFailure<ArgumentException>(() => AndroidVersionOverrides(null, "2147483648"));
+
+        if (TestBuildDefines(false).Length != 0 ||
+            !TestBuildDefines(true).SequenceEqual(new[] { TestDefine }) ||
+            !WithoutLegacyTestDefine(new[] { "CUSTOM", TestDefine, " " + TestDefine }).SequenceEqual(new[] { "CUSTOM" }))
+            throw new InvalidOperationException("Player build defines leaked into the project symbol list.");
+
+        if (!CanBuildTargetInSession(true, BuildTarget.Android, BuildTarget.Android) ||
+            CanBuildTargetInSession(true, BuildTarget.Android, BuildTarget.WebGL) ||
+            !CanBuildTargetInSession(false, BuildTarget.Android, BuildTarget.WebGL))
+            throw new InvalidOperationException("A batch session must build only its active target.");
+
+        if (RequireAndroidSigning(true, false, null, null, null) ||
+            !RequireAndroidSigning(false, true, "test", "test", "test"))
+            throw new InvalidOperationException("Android test and release builds have different signing requirements.");
+        ExpectFailure<InvalidOperationException>(() => RequireAndroidSigning(false, true, "test", "test", null));
+        ExpectFailure<InvalidOperationException>(() => RequireAndroidSigning(false, false, "test", "test", "test"));
+        Debug.Log("CRYSTAL_BUILD_OPTIONS_SMOKE_PASS");
+    }
+
     [MenuItem("Crystal Survivor/Build Android APK")]
     public static void Android()
     {
-        EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
+        EnsureBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
+        bool test = TestBuildRequested();
+        var version = AndroidVersionOverrides(Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_VERSION"),
+            Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_VERSION_CODE"));
+        string keystore = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_KEYSTORE")?.Trim();
+        string password = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_KEYSTORE_PASS");
+        string alias = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_KEYALIAS")?.Trim();
+        string aliasPassword = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_KEYALIAS_PASS");
+        bool signed = RequireAndroidSigning(test, File.Exists(keystore), password, alias, aliasPassword);
         Prepare();
         Directory.CreateDirectory("Build");
-        SetTestBuild(UnityEditor.Build.NamedBuildTarget.Android, TestBuildRequested());
         EditorUserBuildSettings.buildAppBundle = false;
         PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.crystalcavern.crystalsurvivor");
-        string version = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_VERSION");
-        PlayerSettings.bundleVersion = string.IsNullOrWhiteSpace(version) ? "1.1.0" : version.Trim();
-        string versionCodeEnv = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_VERSION_CODE");
-        PlayerSettings.Android.bundleVersionCode = int.TryParse(versionCodeEnv, out int parsedCode) && parsedCode > 0 ? parsedCode : 2;
         PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)26;
         PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
         PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
@@ -339,20 +433,6 @@ public static class BuildCrystalSurvivor
         PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
         PlayerSettings.allowedAutorotateToLandscapeLeft = true;
         PlayerSettings.allowedAutorotateToLandscapeRight = true;
-
-        string keystore = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_KEYSTORE");
-        if (!string.IsNullOrWhiteSpace(keystore))
-        {
-            PlayerSettings.Android.useCustomKeystore = true;
-            PlayerSettings.Android.keystoreName = keystore.Trim();
-            PlayerSettings.Android.keystorePass = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_KEYSTORE_PASS") ?? "";
-            PlayerSettings.Android.keyaliasName = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_KEYALIAS") ?? "";
-            PlayerSettings.Android.keyaliasPass = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_KEYALIAS_PASS") ?? "";
-        }
-        else
-        {
-            PlayerSettings.Android.useCustomKeystore = false;
-        }
 
         var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Branding/CrystalSurvivorIcon.png");
         if (icon != null)
@@ -381,13 +461,38 @@ public static class BuildCrystalSurvivor
             AssetDatabase.SaveAssets();
         }
 
-        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+        var previousVersion = (PlayerSettings.bundleVersion, PlayerSettings.Android.bundleVersionCode);
+        var previousSigning = (PlayerSettings.Android.useCustomKeystore, PlayerSettings.Android.keystoreName,
+            PlayerSettings.Android.keystorePass, PlayerSettings.Android.keyaliasName, PlayerSettings.Android.keyaliasPass);
+        BuildReport report;
+        try
         {
-            scenes = new[] { ScenePath },
-            locationPathName = "Build/CrystalSurvivor.apk",
-            target = BuildTarget.Android,
-            options = BuildOptions.CompressWithLz4HC
-        });
+            if (version.Version != null) PlayerSettings.bundleVersion = version.Version;
+            if (version.Code.HasValue) PlayerSettings.Android.bundleVersionCode = version.Code.Value;
+            PlayerSettings.Android.useCustomKeystore = signed;
+            if (signed)
+            {
+                PlayerSettings.Android.keystoreName = keystore;
+                PlayerSettings.Android.keystorePass = password;
+                PlayerSettings.Android.keyaliasName = alias;
+                PlayerSettings.Android.keyaliasPass = aliasPassword;
+            }
+            report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath },
+                locationPathName = "Build/CrystalSurvivor.apk",
+                target = BuildTarget.Android,
+                extraScriptingDefines = TestBuildDefines(test),
+                options = BuildOptions.CompressWithLz4HC
+            });
+        }
+        finally
+        {
+            (PlayerSettings.bundleVersion, PlayerSettings.Android.bundleVersionCode) = previousVersion;
+            (PlayerSettings.Android.useCustomKeystore, PlayerSettings.Android.keystoreName,
+                PlayerSettings.Android.keystorePass, PlayerSettings.Android.keyaliasName,
+                PlayerSettings.Android.keyaliasPass) = previousSigning;
+        }
         if (report.summary.result != BuildResult.Succeeded)
             throw new InvalidOperationException($"Android build failed: {report.summary.result}");
         Debug.Log($"CRYSTAL_ANDROID_BUILD_PASS {report.summary.totalSize} bytes");
@@ -396,8 +501,20 @@ public static class BuildCrystalSurvivor
     [MenuItem("Crystal Survivor/Build Web + Android + Windows")]
     public static void ReleaseAll()
     {
-        WebGL();
-        Android();
-        Windows();
+        var builds = new (BuildTarget Target, Action Build)[]
+        {
+            (BuildTarget.WebGL, WebGL), (BuildTarget.Android, Android), (BuildTarget.StandaloneWindows64, Windows)
+        };
+        bool batch = Application.isBatchMode;
+        BuildTarget active = EditorUserBuildSettings.activeBuildTarget;
+        foreach (var build in builds)
+        {
+            if (!CanBuildTargetInSession(batch, active, build.Target))
+                Debug.Log($"Skipping {build.Target}. Run a separate batch with -buildTarget {BuildTargetArgument(build.Target)} -executeMethod BuildCrystalSurvivor.{build.Build.Method.Name}.");
+        }
+        if (batch && !builds.Any(build => build.Target == active))
+            throw new InvalidOperationException($"ReleaseAll does not include the active batch build target {active}.");
+        foreach (var build in builds)
+            if (CanBuildTargetInSession(batch, active, build.Target)) build.Build();
     }
 }

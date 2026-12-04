@@ -83,7 +83,7 @@ public sealed partial class CrystalSurvivor
         if (fps is not (30 or 60 or 120)) fps = 60;
         targetFpsSetting = fps;
         lastAppliedFps = -999;
-        if (Application.isMobilePlatform) RequestMobileRefreshRate(fps);
+        if (!smokeTesting && !balanceTesting && Application.isMobilePlatform) RequestMobileRefreshRate(fps);
         UpdateDynamicFrameRate();
         if (persist && !smokeTesting && !balanceTesting && !capturingUi)
         {
@@ -142,10 +142,29 @@ public sealed partial class CrystalSurvivor
     private string saveModalMessage;
     private bool saveModalSuccess = true;
     private GUIStyle saveTextAreaStyle;
+    private string previewedSaveCode;
+    private Dictionary<string, object> previewedSaveRecords;
 
     private void OpenSaveBackupModal()
     {
-        saveCodeBuffer = ExportSaveCode();
+        GenerateSaveCode();
+        saveModalOpen = true;
+    }
+
+    private void GenerateSaveCode()
+    {
+        previewedSaveRecords = null;
+        try
+        {
+            saveCodeBuffer = ExportSaveCode();
+        }
+        catch (InvalidDataException)
+        {
+            saveCodeBuffer = "";
+            saveModalSuccess = false;
+            saveModalMessage = "현재 진행도에 허용 범위를 벗어난 값이 있거나 백업 크기 한도를 초과했습니다.";
+            return;
+        }
         bool isWebGl = Application.platform == RuntimePlatform.WebGLPlayer;
         if (!isWebGl)
             try { GUIUtility.systemCopyBuffer = saveCodeBuffer; } catch { }
@@ -153,7 +172,6 @@ public sealed partial class CrystalSurvivor
         saveModalMessage = isWebGl
             ? "진행도 코드가 생성되었습니다. 아래 입력창을 선택해 Ctrl+C(⌘C)로 복사하세요."
             : "현재 진행도 코드가 생성·복사되었습니다. 다른 기기에 붙여넣어 불러오세요.";
-        saveModalOpen = true;
     }
 
     private void UpdateSettingsNavigation()
@@ -319,7 +337,7 @@ public sealed partial class CrystalSurvivor
 
         Label(new(288, 164, 520, 34), "데이터 백업 · 기기 이전", 26, Text, true);
         Label(new(288, 200, 704, 38),
-            "아래 텍스트 상자의 코드를 복사해 다른 기기(웹 ↔ 안드로이드 앱)에 붙여넣고 [입력된 코드 불러오기]를 누르세요.",
+            "다른 기기에서 가져온 코드를 붙여넣고 진행도를 비교한 뒤 불러오세요.",
             13, Muted, wrap: true);
 
         Rect fieldBg = new(288, 246, 704, 132);
@@ -340,21 +358,20 @@ public sealed partial class CrystalSurvivor
             saveTextAreaStyle.focused.background = Texture2D.blackTexture;
             saveTextAreaStyle.hover.background = Texture2D.blackTexture;
         }
-        saveCodeBuffer = GUI.TextArea(new(fieldBg.x + 4, fieldBg.y + 4, fieldBg.width - 8, fieldBg.height - 8), saveCodeBuffer ?? "", 16384, saveTextAreaStyle);
+        saveCodeBuffer = GUI.TextArea(new(fieldBg.x + 4, fieldBg.y + 4, fieldBg.width - 8, fieldBg.height - 8),
+            saveCodeBuffer ?? "", MaxSaveCodeChars + 1, saveTextAreaStyle);
+        if (previewedSaveRecords != null && previewedSaveCode != saveCodeBuffer)
+        {
+            previewedSaveRecords = null;
+            saveModalMessage = null;
+        }
 
         if (!string.IsNullOrEmpty(saveModalMessage))
             Label(new(288, 386, 704, 24), saveModalMessage, 13, saveModalSuccess ? Mint : Coral, true);
 
         if (Button(new(288, 420, 224, 42), "현재 코드 생성 · 복사", new(.16f, .25f, .36f), Mint))
         {
-            saveCodeBuffer = ExportSaveCode();
-            bool isWebGl = Application.platform == RuntimePlatform.WebGLPlayer;
-            if (!isWebGl)
-                try { GUIUtility.systemCopyBuffer = saveCodeBuffer; } catch { }
-            saveModalSuccess = true;
-            saveModalMessage = isWebGl
-                ? "진행도 코드가 새로 생성되었습니다. 입력창을 선택해 Ctrl+C(⌘C)로 복사하세요."
-                : "현재 진행도 코드가 새로 생성·복사되었습니다.";
+            GenerateSaveCode();
             PlaySfx(uiClickSound, .35f, .05f);
         }
         if (Button(new(524, 420, 212, 42), "클립보드 붙여넣기", new(.16f, .25f, .36f), Text))
@@ -363,9 +380,10 @@ public sealed partial class CrystalSurvivor
             try { clip = GUIUtility.systemCopyBuffer; } catch { }
             if (!string.IsNullOrWhiteSpace(clip))
             {
-                saveCodeBuffer = clip.Trim();
+                previewedSaveRecords = null;
+                saveCodeBuffer = clip.Length > MaxSaveCodeChars ? clip.Substring(0, MaxSaveCodeChars + 1) : clip;
                 saveModalSuccess = true;
-                saveModalMessage = "클립보드 내용을 입력창에 붙여넣었습니다. [코드 불러오기]를 눌러 적용하세요.";
+                saveModalMessage = "클립보드 내용을 붙여넣었습니다.";
             }
             else
             {
@@ -375,7 +393,8 @@ public sealed partial class CrystalSurvivor
             PlaySfx(uiClickSound, .35f, .05f);
         }
         bool canImportHere = settingsReturnPhase != Phase.Paused;
-        if (Button(new(748, 420, 244, 42), "입력된 코드 불러오기", canImportHere ? Gold : new(.14f, .18f, .26f), canImportHere ? Ink : Muted))
+        string importLabel = previewedSaveRecords == null ? "진행도 비교" : "이 진행도 불러오기";
+        if (Button(new(748, 420, 244, 42), importLabel, canImportHere ? Gold : new(.14f, .18f, .26f), canImportHere ? Ink : Muted))
         {
             if (!canImportHere)
             {
@@ -383,18 +402,22 @@ public sealed partial class CrystalSurvivor
                 saveModalMessage = "전투 중에는 진행도를 불러올 수 없습니다. 본부(메인 메뉴)의 환경 설정에서 불러와 주세요.";
                 PlaySfx(uiClickSound, .35f, -.1f);
             }
-            else if (TryImportSaveCode(saveCodeBuffer, out string msg))
+            else if (previewedSaveRecords == null)
             {
-                saveImportedInSettings = true;
-                saveModalSuccess = true;
-                saveModalMessage = msg;
-                PlaySfx(buySound, .55f, .05f);
+                saveModalSuccess = TryReadSaveCode(saveCodeBuffer, out previewedSaveRecords, out saveModalMessage);
+                if (saveModalSuccess)
+                {
+                    previewedSaveCode = saveCodeBuffer;
+                    var summary = SaveProgressSummary(previewedSaveRecords);
+                    saveModalMessage = $"현재 조각 {ShardBank:N0}, 스토리 {clearedChapters}맵  →  코드 조각 {summary.Shards:N0}, 스토리 {summary.Clears}맵";
+                }
             }
             else
             {
-                saveModalSuccess = false;
-                saveModalMessage = msg;
-                PlaySfx(uiClickSound, .35f, -.1f);
+                saveModalSuccess = TryApplySaveRecords(previewedSaveRecords, out saveModalMessage);
+                previewedSaveRecords = null;
+                saveImportedInSettings |= saveModalSuccess;
+                if (saveModalSuccess) PlaySfx(buySound, .55f, .05f);
             }
         }
 
@@ -406,138 +429,226 @@ public sealed partial class CrystalSurvivor
         Label(new(464, 506, 528, 42), $"현재 기기 보유 조각 {ShardBank:N0}개  ·  스토리 {clearedChapters}/{Chapters.Length}구역 클리어", 13, Muted, false, TextAnchor.MiddleRight);
     }
 
-    private static readonly string[] SaveIntKeys =
+    // Keep the save backend shared across the partial class, including the existing smoke suites.
+    private interface ISaveStore
     {
-        ShardKey, OriginalCampaignKey, "rescue-cleared", CampaignKey, EquippedGearKey, DeepGearKey,
-        DifficultyKey, HellUnlockedKey, CollectionRewardsKey, TargetFpsKey, ShakeKey, "crystal-bloom"
-    };
-
-    private static bool IsAllowedSaveKey(string key)
-    {
-        if (string.IsNullOrEmpty(key) || key.Length > 96) return false;
-        if (Array.IndexOf(SaveIntKeys, key) >= 0) return true;
-        if (key == VolumeKey || key == CollectionSealKey || key == DailyProgressKey) return true;
-        if (key.StartsWith(MetaLevelPrefix, StringComparison.Ordinal) ||
-            key.StartsWith(HeroUnlockPrefix, StringComparison.Ordinal) ||
-            key.StartsWith(HeroBestPrefix, StringComparison.Ordinal) ||
-            key.StartsWith(HeroClearMaskPrefix, StringComparison.Ordinal) ||
-            key.StartsWith(HeroFeatPrefix, StringComparison.Ordinal) ||
-            key.StartsWith(HeroTimePrefix, StringComparison.Ordinal) ||
-            key.StartsWith(AchievementPrefix, StringComparison.Ordinal) ||
-            key.StartsWith(SkillPreferencePrefix, StringComparison.Ordinal) ||
-            key.StartsWith(ExclusiveUnlockPrefix, StringComparison.Ordinal) ||
-            key.StartsWith(BestSurvivalKey, StringComparison.Ordinal) ||
-            key.StartsWith(CollectionSeenPrefix, StringComparison.Ordinal))
-            return true;
-        return false;
+        bool HasKey(string key);
+        T Get<T>(string key, T fallback);
+        void Set<T>(string key, T value);
+        void DeleteKey(string key);
+        void Save();
     }
 
-    private static readonly string[] SurvivalDifficultySuffixes =
+    private sealed class UnitySaveStore : ISaveStore
     {
-        "", "-easy", "-veryhard", "-hell1", "-hell2", "-hell3", "-hell4", "-hell5"
-    };
+        public bool HasKey(string key) => UnityEngine.PlayerPrefs.HasKey(key);
+        public T Get<T>(string key, T fallback)
+        {
+            object value = fallback switch
+            {
+                int i => UnityEngine.PlayerPrefs.GetInt(key, i),
+                float f => UnityEngine.PlayerPrefs.GetFloat(key, f),
+                string s => UnityEngine.PlayerPrefs.GetString(key, s),
+                _ => throw new ArgumentException(nameof(fallback))
+            };
+            return (T)value;
+        }
+
+        public void Set<T>(string key, T value)
+        {
+            switch (value)
+            {
+                case int i: UnityEngine.PlayerPrefs.SetInt(key, i); break;
+                case float f: UnityEngine.PlayerPrefs.SetFloat(key, f); break;
+                case string s: UnityEngine.PlayerPrefs.SetString(key, s); break;
+                default: throw new ArgumentException(nameof(value));
+            }
+        }
+
+        public void DeleteKey(string key) => UnityEngine.PlayerPrefs.DeleteKey(key);
+        public void Save() => UnityEngine.PlayerPrefs.Save();
+    }
+
+    private sealed class MemorySaveStore : ISaveStore
+    {
+        private readonly Dictionary<string, object> values = new();
+        public bool FailNextSave;
+        public bool HasKey(string key) => values.ContainsKey(key);
+        public T Get<T>(string key, T fallback) =>
+            values.TryGetValue(key, out object value) && value is T typed ? typed : fallback;
+        public void Set<T>(string key, T value) => values[key] = value;
+        public void DeleteKey(string key) => values.Remove(key);
+        public void Save()
+        {
+            if (!FailNextSave) return;
+            FailNextSave = false;
+            throw new IOException("Injected save failure");
+        }
+    }
+
+    private static class PlayerPrefs
+    {
+        public static ISaveStore Store = new UnitySaveStore();
+        public static bool HasKey(string key) => Store.HasKey(key);
+        public static int GetInt(string key, int fallback = 0) => Store.Get(key, fallback);
+        public static float GetFloat(string key, float fallback = 0f) => Store.Get(key, fallback);
+        public static string GetString(string key, string fallback = "") => Store.Get(key, fallback);
+        public static void SetInt(string key, int value) => Store.Set(key, value);
+        public static void SetFloat(string key, float value) => Store.Set(key, value);
+        public static void SetString(string key, string value) => Store.Set(key, value);
+        public static void Save() => Store.Save();
+    }
+
+    private const string LegacyRescueKey = "rescue-cleared";
+    private const int MaxSaveCodeChars = 96 * 1024;
+    private static readonly UTF8Encoding SaveEncoding = new(false, true);
+    private Dictionary<string, (char Type, Func<object, bool> Valid)> saveSchema;
+
+    private Dictionary<string, (char Type, Func<object, bool> Valid)> SaveSchema
+    {
+        get
+        {
+            if (saveSchema != null) return saveSchema;
+            var schema = new Dictionary<string, (char, Func<object, bool>)>(StringComparer.Ordinal);
+            void IntRange(string key, int min, int max) =>
+                schema.Add(key, ('I', value => (int)value >= min && (int)value <= max));
+            void FloatRange(string key, double max) =>
+                schema.Add(key, ('F', value => (float)value >= 0f && (float)value <= max));
+
+            IntRange(ShardKey, 0, int.MaxValue);
+            IntRange(CampaignKey, 0, Chapters.Length);
+            IntRange(OriginalCampaignKey, 0, Chapters.Length);
+            IntRange(LegacyRescueKey, 0, Chapters.Length);
+            IntRange(EquippedGearKey, 0, Gear.Length - 1);
+            IntRange(DeepGearKey, 0, 1);
+            IntRange(DifficultyKey, 0, DifficultyNames.Length - 1);
+            IntRange(HellUnlockedKey, 0, HellTiers);
+            IntRange(CollectionRewardsKey, 0, (1 << CollectionRewards.Length) - 1);
+            IntRange(ShakeKey, 0, 1);
+            IntRange("crystal-bloom", 0, 1);
+            schema.Add(TargetFpsKey, ('I', value => Array.IndexOf(FpsChoices, (int)value) >= 0));
+
+            for (int i = 0; i < MetaUpgrades.Length; i++) IntRange(MetaLevelPrefix + i, 0, MetaUpgrades[i].MaxLevel);
+            for (int i = 0; i < Roster.Length; i++)
+            {
+                IntRange(HeroUnlockPrefix + i, 0, 1);
+                IntRange(HeroBestPrefix + i, 0, DifficultyNames.Length);
+                IntRange(HeroClearMaskPrefix + i, 0, (1 << DifficultyNames.Length) - 1);
+                IntRange(HeroFeatPrefix + i, 0, (1 << HeroFeatCount) - 1);
+                FloatRange(HeroTimePrefix + i, int.MaxValue);
+            }
+            for (int i = 0; i < achievementCache.Length; i++) IntRange(AchievementPrefix + i, 0, 1);
+            for (int i = 0; i < equippedSkills.Length; i++) IntRange(SkillPreferencePrefix + i, -1, SkillCatalog.Length - 1);
+            for (int i = 0; i < SkillCatalog.Length; i++) IntRange(ExclusiveUnlockPrefix + i, 0, 1);
+            foreach (CollectionEntry entry in CollectionCatalog)
+                IntRange(CollectionSeenKey(entry.Kind, entry.Id), 0, 1);
+
+            FloatRange(VolumeKey, 1f);
+            foreach (string suffix in new[] { "", "-easy", "-veryhard", "-hell1", "-hell2", "-hell3", "-hell4", "-hell5" })
+                FloatRange(BestSurvivalKey + suffix, int.MaxValue);
+            schema.Add(CollectionSealKey, ('S', value => ValidCollectionSeals((string)value)));
+            schema.Add(DailyProgressKey, ('S', value => TryReadDailyProgress((string)value, out _)));
+            saveSchema = schema;
+            return saveSchema;
+        }
+    }
+
+    private bool ValidCollectionSeals(string raw)
+    {
+        if (raw.Length == 0) return true;
+        string[] seals = raw.Split(';');
+        if (seals.Length > MaxSealedEntries) return false;
+        var unique = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string seal in seals)
+        {
+            if (!unique.Add(seal) ||
+                !CollectionCatalog.Exists(entry => seal == $"{entry.Kind}:{entry.Id}" && CanSealCollectionEntry(entry)))
+                return false;
+        }
+        return true;
+    }
 
     private static uint ComputeSaveFnv32(byte[] data)
     {
         uint hash = 2166136261u;
         for (int i = 0; i < data.Length; i++)
-            hash = (hash ^ data[i]) * 16777619u;
+            hash = unchecked((hash ^ data[i]) * 16777619u);
         return hash;
     }
 
-    private string ExportSaveCode()
+    private static string EncodeSaveCode(string records)
     {
-        var sb = new StringBuilder(2048);
-        void WriteInt(string key)
-        {
-            if (PlayerPrefs.HasKey(key))
-                sb.Append("I:").Append(key).Append('=').Append(PlayerPrefs.GetInt(key)).Append('\n');
-        }
-        void WriteFloat(string key)
-        {
-            if (PlayerPrefs.HasKey(key))
-                sb.Append("F:").Append(key).Append('=').Append(PlayerPrefs.GetFloat(key).ToString("R", CultureInfo.InvariantCulture)).Append('\n');
-        }
-        void WriteString(string key)
-        {
-            if (!PlayerPrefs.HasKey(key)) return;
-            string val = PlayerPrefs.GetString(key, "");
-            if (string.IsNullOrEmpty(val)) return;
-            sb.Append("S:").Append(key).Append('=').Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(val))).Append('\n');
-        }
-
-        foreach (string k in SaveIntKeys) WriteInt(k);
-        for (int i = 0; i < MetaUpgrades.Length; i++) WriteInt(MetaLevelPrefix + i);
-        for (int i = 0; i < Roster.Length; i++)
-        {
-            WriteInt(HeroUnlockPrefix + i);
-            WriteInt(HeroBestPrefix + i);
-            WriteInt(HeroClearMaskPrefix + i);
-            WriteInt(HeroFeatPrefix + i);
-            WriteFloat(HeroTimePrefix + i);
-        }
-        for (int i = 0; i < achievementCache.Length; i++) WriteInt(AchievementPrefix + i);
-        for (int i = 0; i < equippedSkills.Length; i++) WriteInt(SkillPreferencePrefix + i);
-        for (int i = 0; i < SkillCatalog.Length; i++) WriteInt(ExclusiveUnlockPrefix + i);
-        foreach (CollectionEntry entry in CollectionCatalog)
-        {
-            string cKey = CollectionSeenKey(entry.Kind, entry.Id);
-            if (PlayerPrefs.GetInt(cKey, 0) != 0)
-                sb.Append("I:").Append(cKey).Append("=1\n");
-        }
-        WriteFloat(VolumeKey);
-        foreach (string suffix in SurvivalDifficultySuffixes)
-            WriteFloat(BestSurvivalKey + suffix);
-        WriteString(CollectionSealKey);
-        WriteString(DailyProgressKey);
-
-        byte[] raw = Encoding.UTF8.GetBytes(sb.ToString());
+        byte[] raw = SaveEncoding.GetBytes(records);
+        if (raw.Length > MaxSavePayloadBytes) throw new InvalidDataException("Save payload exceeds its limit.");
         uint checksum = ComputeSaveFnv32(raw);
         using var ms = new MemoryStream();
-        ms.WriteByte((byte)(checksum & 0xFF));
-        ms.WriteByte((byte)((checksum >> 8) & 0xFF));
-        ms.WriteByte((byte)((checksum >> 16) & 0xFF));
-        ms.WriteByte((byte)((checksum >> 24) & 0xFF));
+        for (int i = 0; i < 4; i++) ms.WriteByte((byte)(checksum >> (i * 8)));
         using (var ds = new DeflateStream(ms, System.IO.Compression.CompressionLevel.Optimal, true))
             ds.Write(raw, 0, raw.Length);
         return "CS1:" + Convert.ToBase64String(ms.ToArray());
     }
 
-    private void ClearAllProgressionPrefs()
+    private Dictionary<string, object> SnapshotSave()
     {
-        foreach (string k in SaveIntKeys) PlayerPrefs.DeleteKey(k);
-        PlayerPrefs.DeleteKey("rescue-cleared");
-        for (int i = 0; i < MetaUpgrades.Length; i++) PlayerPrefs.DeleteKey(MetaLevelPrefix + i);
-        for (int i = 0; i < Roster.Length; i++)
+        var snapshot = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach (var entry in SaveSchema)
         {
-            PlayerPrefs.DeleteKey(HeroUnlockPrefix + i);
-            PlayerPrefs.DeleteKey(HeroBestPrefix + i);
-            PlayerPrefs.DeleteKey(HeroClearMaskPrefix + i);
-            PlayerPrefs.DeleteKey(HeroFeatPrefix + i);
-            PlayerPrefs.DeleteKey(HeroTimePrefix + i);
+            string key = entry.Key;
+            if (!PlayerPrefs.HasKey(key)) continue;
+            snapshot.Add(key, entry.Value.Type switch
+            {
+                'I' => PlayerPrefs.GetInt(key),
+                'F' => PlayerPrefs.GetFloat(key),
+                _ => PlayerPrefs.GetString(key)
+            });
         }
-        for (int i = 0; i < achievementCache.Length; i++) PlayerPrefs.DeleteKey(AchievementPrefix + i);
-        for (int i = 0; i < equippedSkills.Length; i++) PlayerPrefs.DeleteKey(SkillPreferencePrefix + i);
-        for (int i = 0; i < SkillCatalog.Length; i++) PlayerPrefs.DeleteKey(ExclusiveUnlockPrefix + i);
-        foreach (CollectionEntry entry in CollectionCatalog)
-            PlayerPrefs.DeleteKey(CollectionSeenKey(entry.Kind, entry.Id));
-        PlayerPrefs.DeleteKey(VolumeKey);
-        foreach (string suffix in SurvivalDifficultySuffixes)
-            PlayerPrefs.DeleteKey(BestSurvivalKey + suffix);
-        PlayerPrefs.DeleteKey(CollectionSealKey);
-        PlayerPrefs.DeleteKey(DailyProgressKey);
+        return snapshot;
+    }
+
+    private string ExportSaveCode()
+    {
+        var records = new StringBuilder(2048);
+        foreach (var entry in SnapshotSave())
+        {
+            var rule = SaveSchema[entry.Key];
+            if (!rule.Valid(entry.Value)) throw new InvalidDataException($"Invalid saved value for {entry.Key}.");
+            string value = entry.Value switch
+            {
+                float f => f.ToString("R", CultureInfo.InvariantCulture),
+                string s => Convert.ToBase64String(SaveEncoding.GetBytes(s)),
+                _ => ((int)entry.Value).ToString(CultureInfo.InvariantCulture)
+            };
+            records.Append(rule.Type).Append(':').Append(entry.Key).Append('=').Append(value).Append('\n');
+        }
+        if (records.Length == 0) records.Append("I:").Append(ShardKey).Append("=0\n");
+        return EncodeSaveCode(records.ToString());
+    }
+
+    private static (int Clears, bool LegacyEndless) CampaignProgress(Func<string, int, int> read)
+    {
+        int prior = read(OriginalCampaignKey, read(LegacyRescueKey, 0));
+        return (Mathf.Clamp(read(CampaignKey, prior), 0, Chapters.Length), prior >= 3);
+    }
+
+    private static (int Shards, int Clears) SaveProgressSummary(Dictionary<string, object> records)
+    {
+        int ReadInt(string key, int fallback) => records.TryGetValue(key, out object value) ? (int)value : fallback;
+        return (ReadInt(ShardKey, 0), CampaignProgress(ReadInt).Clears);
+    }
+
+    private void LoadSavedCampaign()
+    {
+        (clearedChapters, legacyEndless) = CampaignProgress(PlayerPrefs.GetInt);
+        deepGearUnlocked = PlayerPrefs.GetInt(DeepGearKey) == 1;
+        int savedGear = PlayerPrefs.GetInt(EquippedGearKey);
+        equippedGear = IsGearAvailable(savedGear) ? savedGear : 0;
+        chapter = Mathf.Min(clearedChapters, Chapters.Length - 1);
     }
 
     private void ReloadSavedRuntimeState()
     {
-        shardBank = PlayerPrefs.GetInt(ShardKey, 0);
-        int priorClears = PlayerPrefs.GetInt(OriginalCampaignKey, 0);
-        legacyEndless = priorClears >= 3;
-        clearedChapters = Mathf.Clamp(PlayerPrefs.GetInt(CampaignKey, priorClears), 0, Chapters.Length);
-        deepGearUnlocked = PlayerPrefs.GetInt(DeepGearKey, 0) == 1;
-        int savedGear = PlayerPrefs.GetInt(EquippedGearKey, 0);
-        equippedGear = IsGearAvailable(savedGear) ? savedGear : 0;
-        chapter = Mathf.Min(clearedChapters, Chapters.Length - 1);
+        shardBank = PlayerPrefs.GetInt(ShardKey);
+        LoadSavedCampaign();
         hellUnlocked = -1;
         shakeSetting = PlayerPrefs.GetInt(ShakeKey, 1);
         targetFpsSetting = -1;
@@ -551,6 +662,8 @@ public sealed partial class CrystalSurvivor
         collectionSealed.Clear();
         LoadCollectionSeals();
         dailyProgress = null;
+        if ((uint)selection >= (uint)Roster.Length || !IsHeroAvailable(selection)) selection = 0;
+        lockedHeroPreview = -1;
         for (int i = 0; i < equippedSkills.Length; i++) equippedSkills[i] = -1;
         LoadSkills();
         if (!smokeTesting && !balanceTesting)
@@ -559,109 +672,229 @@ public sealed partial class CrystalSurvivor
             LoadAndApplyFrameRate();
             if (view && view.TryGetComponent<CrystalBloom>(out var bloom))
                 bloom.ReloadPreference();
-            if (PlayerPrefs.HasKey(VolumeKey))
-            {
-                audioEnabled = true;
-                AudioListener.volume = Mathf.Clamp01(PlayerPrefs.GetFloat(VolumeKey, 1f));
-            }
-            else
-            {
-                audioEnabled = true;
-                AudioListener.volume = 1f;
-            }
-        }
-        if (!IsHeroAvailable(selection))
-        {
-            selection = 0;
-            lockedHeroPreview = -1;
+            audioEnabled = true;
+            AudioListener.volume = Mathf.Clamp01(PlayerPrefs.GetFloat(VolumeKey, 1f));
         }
     }
 
-    private bool TryImportSaveCode(string rawCode, out string statusMessage)
+    private bool TryReadSaveCode(string rawCode, out Dictionary<string, object> records, out string message)
     {
+        records = null;
+        if (rawCode != null && rawCode.Length > MaxSaveCodeChars)
+        {
+            message = "세이브 코드 길이가 허용 한도를 초과했습니다.";
+            return false;
+        }
         if (string.IsNullOrWhiteSpace(rawCode))
         {
-            statusMessage = "불러올 세이브 코드를 먼저 입력해 주세요.";
+            message = "불러올 세이브 코드를 먼저 입력해 주세요.";
             return false;
         }
         string clean = rawCode.Trim().Trim('"');
         if (!clean.StartsWith("CS1:", StringComparison.Ordinal))
         {
-            statusMessage = "올바른 세이브 코드 형식(CS1:...)이 아닙니다.";
+            message = "올바른 세이브 코드 형식(CS1:...)이 아닙니다.";
             return false;
         }
+
         try
         {
-            byte[] payload = Convert.FromBase64String(clean.Substring(4).Trim());
-            if (payload.Length < 4)
-            {
-                statusMessage = "손상된 세이브 코드입니다.";
-                return false;
-            }
+            byte[] payload = Convert.FromBase64String(clean.Substring(4));
+            if (payload.Length <= 4) throw new InvalidDataException();
             uint expected = (uint)(payload[0] | (payload[1] << 8) | (payload[2] << 16) | (payload[3] << 24));
-            using var inStream = new MemoryStream(payload, 4, payload.Length - 4);
-            using var ds = new DeflateStream(inStream, CompressionMode.Decompress);
-            using var outStream = new MemoryStream();
-            byte[] buf = new byte[4096];
-            int totalRead = 0, read;
-            while ((read = ds.Read(buf, 0, buf.Length)) > 0)
+            using var input = new MemoryStream(payload, 4, payload.Length - 4);
+            using var compressed = new DeflateStream(input, CompressionMode.Decompress);
+            using var output = new MemoryStream();
+            byte[] buffer = new byte[4096];
+            int read;
+            while ((read = compressed.Read(buffer, 0, buffer.Length)) > 0)
             {
-                totalRead += read;
-                if (totalRead > MaxSavePayloadBytes)
-                {
-                    statusMessage = "세이브 코드 크기가 허용 한도를 초과했습니다.";
-                    return false;
-                }
-                outStream.Write(buf, 0, read);
+                if (output.Length + read > MaxSavePayloadBytes) throw new InvalidDataException();
+                output.Write(buffer, 0, read);
             }
-            byte[] unzipped = outStream.ToArray();
-            if (ComputeSaveFnv32(unzipped) != expected)
-            {
-                statusMessage = "세이브 코드 검증(체크섬)에 실패했습니다. 빠진 글자가 없는지 확인해 주세요.";
-                return false;
-            }
+            byte[] raw = output.ToArray();
+            if (ComputeSaveFnv32(raw) != expected) throw new InvalidDataException();
 
-            var ints = new List<(string Key, int Val)>();
-            var floats = new List<(string Key, float Val)>();
-            var strings = new List<(string Key, string Val)>();
-            string text = Encoding.UTF8.GetString(unzipped);
-            foreach (string line in text.Split('\n'))
+            var parsed = new Dictionary<string, object>(StringComparer.Ordinal);
+            using var reader = new StringReader(SaveEncoding.GetString(raw));
+            string line;
+            while ((line = reader.ReadLine()) != null)
             {
-                if (line.Length < 4 || line[1] != ':') continue;
-                int eq = line.IndexOf('=', 2);
-                if (eq <= 2) continue;
-                string key = line.Substring(2, eq - 2);
-                if (!IsAllowedSaveKey(key)) continue;
-                string valStr = line.Substring(eq + 1).TrimEnd('\r');
-                switch (line[0])
-                {
-                    case 'I':
-                        if (int.TryParse(valStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out int iv))
-                            ints.Add((key, iv));
-                        break;
-                    case 'F':
-                        if (float.TryParse(valStr, NumberStyles.Float, CultureInfo.InvariantCulture, out float fv))
-                            floats.Add((key, fv));
-                        break;
-                    case 'S':
-                        strings.Add((key, Encoding.UTF8.GetString(Convert.FromBase64String(valStr))));
-                        break;
-                }
-            }
+                int equals = line.IndexOf('=');
+                if (equals <= 2 || line[1] != ':') throw new InvalidDataException();
+                string key = line.Substring(2, equals - 2);
+                if (!SaveSchema.TryGetValue(key, out var rule) || rule.Type != line[0] || parsed.ContainsKey(key))
+                    throw new InvalidDataException();
 
-            ClearAllProgressionPrefs();
-            foreach (var (k, v) in ints) PlayerPrefs.SetInt(k, v);
-            foreach (var (k, v) in floats) PlayerPrefs.SetFloat(k, v);
-            foreach (var (k, v) in strings) PlayerPrefs.SetString(k, v);
-            PlayerPrefs.Save();
-            ReloadSavedRuntimeState();
-            statusMessage = $"진행도를 불러왔습니다! (보유 조각 {ShardBank:N0}개 · 스토리 {clearedChapters}구역 클리어)";
+                string text = line.Substring(equals + 1);
+                foreach (char character in text)
+                    if (char.IsControl(character)) throw new InvalidDataException();
+                object value = rule.Type switch
+                {
+                    'I' => int.Parse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture),
+                    'F' => float.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture),
+                    _ => SaveEncoding.GetString(Convert.FromBase64String(text))
+                };
+                if (!rule.Valid(value)) throw new InvalidDataException();
+                parsed.Add(key, value);
+            }
+            if (parsed.Count == 0) throw new InvalidDataException();
+            records = parsed;
+            message = null;
             return true;
         }
-        catch
+        catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is FormatException ||
+            ex is OverflowException || ex is DecoderFallbackException)
         {
-            statusMessage = "세이브 코드를 해독할 수 없습니다. 전체 코드를 정확히 복사했는지 확인해 주세요.";
+            message = "세이브 코드가 손상되었거나 허용되지 않는 진행도 값이 있습니다.";
             return false;
+        }
+    }
+
+    private void ReplaceSaveRecords(Dictionary<string, object> records)
+    {
+        foreach (string key in SaveSchema.Keys)
+        {
+            if (records.TryGetValue(key, out object value)) PlayerPrefs.Store.Set(key, value);
+            else PlayerPrefs.Store.DeleteKey(key);
+        }
+    }
+
+    private bool TryApplySaveRecords(Dictionary<string, object> records, out string message)
+    {
+        Dictionary<string, object> snapshot = null;
+        var previous = (selection, lockedHeroPreview, chapter, equippedGear, audioEnabled, gameDifficulty);
+        bool reloading = false;
+        try
+        {
+            snapshot = SnapshotSave();
+            ReplaceSaveRecords(records);
+            PlayerPrefs.Save();
+            reloading = true;
+            ReloadSavedRuntimeState();
+            message = $"진행도를 불러왔습니다! (조각 {ShardBank:N0} · 스토리 {clearedChapters}맵)";
+            return true;
+        }
+        catch (Exception)
+        {
+            if (snapshot == null)
+            {
+                message = "현재 저장 데이터를 읽을 수 없어 불러오기를 중단했습니다.";
+                return false;
+            }
+            try
+            {
+                ReplaceSaveRecords(snapshot);
+                PlayerPrefs.Save();
+                if (reloading)
+                {
+                    ReloadSavedRuntimeState();
+                    (selection, lockedHeroPreview, chapter, equippedGear, audioEnabled, gameDifficulty) = previous;
+                }
+                message = "진행도를 불러오지 못했습니다. 이전 저장 데이터를 복원했습니다.";
+            }
+            catch (Exception restoreError)
+            {
+                Debug.LogException(restoreError);
+                message = "진행도를 불러오지 못했고 이전 저장 데이터를 복원하는 중에도 오류가 발생했습니다.";
+            }
+            return false;
+        }
+    }
+
+    private bool TryImportSaveCode(string rawCode, out string statusMessage) =>
+        TryReadSaveCode(rawCode, out var records, out statusMessage) && TryApplySaveRecords(records, out statusMessage);
+
+    private void TestSaveCode()
+    {
+        var originalStore = PlayerPrefs.Store;
+        var memory = new MemorySaveStore();
+        var testObject = new GameObject("Save-code smoke test");
+        testObject.SetActive(false);
+        try
+        {
+            PlayerPrefs.Store = memory;
+            var probe = testObject.AddComponent<CrystalSurvivor>();
+            probe.collectionCatalog = CollectionCatalog;
+            probe.smokeTesting = true;
+            probe.phase = Phase.Settings;
+            probe.selection = Roster.Length;
+            probe.lockedHeroPreview = 4;
+
+            string StringRecord(string key, string value) =>
+                $"S:{key}={Convert.ToBase64String(SaveEncoding.GetBytes(value))}\n";
+            var seals = new List<string>();
+            foreach (var entry in CollectionCatalog)
+            {
+                if (CanSealCollectionEntry(entry)) seals.Add($"{entry.Kind}:{entry.Id}");
+                if (seals.Count > MaxSealedEntries) break;
+            }
+            const string validDaily = "{\"CompletedDates\":[20240229,20240301],\"LastDate\":20240301,\"Streak\":2}";
+            string goodCode = EncodeSaveCode($"I:{ShardKey}=321\nI:{LegacyRescueKey}=3\nF:{VolumeKey}=0.7\n" +
+                StringRecord(DailyProgressKey, validDaily) +
+                StringRecord(CollectionSealKey, string.Join(";", seals.GetRange(0, MaxSealedEntries))));
+
+            PlayerPrefs.SetInt(ShardKey, 7);
+            PlayerPrefs.SetInt(CampaignKey, 1);
+            probe.LoadSavedCampaign();
+            if (!probe.TryReadSaveCode(goodCode, out var records, out _) || SaveProgressSummary(records) != (321, 3) ||
+                PlayerPrefs.GetInt(ShardKey) != 7 || probe.clearedChapters != 1)
+                throw new Exception("Save comparison changed the active save or missed the legacy campaign.");
+
+            memory.FailNextSave = true;
+            if (probe.TryImportSaveCode(goodCode, out _) || PlayerPrefs.GetInt(ShardKey) != 7 ||
+                PlayerPrefs.GetInt(CampaignKey) != 1 || PlayerPrefs.HasKey(LegacyRescueKey) ||
+                PlayerPrefs.HasKey(VolumeKey) || probe.clearedChapters != 1)
+                throw new Exception("A failed save import did not restore its snapshot.");
+
+            foreach (string bad in new[]
+            {
+                "",
+                $"I:{ShardKey}=1\nI:{ShardKey}=2\n",
+                $"I:{ShardKey}=1\ninvalid record\n",
+                $"I:{ShardKey}=1\n\n",
+                $"I:{MetaLevelPrefix}{MetaUpgrades.Length}=1\n",
+                $"I:{MetaLevelPrefix}0={MetaUpgrades[0].MaxLevel + 1}\n",
+                $"I:{HeroUnlockPrefix}-1=1\n",
+                $"I:{TargetFpsKey}=90\n",
+                $"F:{ShardKey}=1\n",
+                $"F:{VolumeKey}=NaN\n",
+                $"F:{HeroTimePrefix}0=Infinity\n",
+                $"F:{BestSurvivalKey}=-1\n",
+                StringRecord(DailyProgressKey, "{}"),
+                StringRecord(DailyProgressKey, validDaily.Replace("20240229", "20240230")),
+                StringRecord(DailyProgressKey, validDaily.Replace("20240229", "20240301")),
+                StringRecord(DailyProgressKey, validDaily.Replace("20240229", "20240228")),
+                StringRecord(DailyProgressKey, validDaily.Replace("\"Streak\":2", "\"Streak\":2,")),
+                StringRecord(CollectionSealKey, string.Join(";", seals)),
+                StringRecord(CollectionSealKey, $"{seals[0]};{seals[0]}")
+            })
+            {
+                if (probe.TryImportSaveCode(EncodeSaveCode(bad), out _) ||
+                    PlayerPrefs.GetInt(ShardKey) != 7 || PlayerPrefs.GetInt(CampaignKey) != 1)
+                    throw new Exception($"An invalid record replaced saved data: {bad}");
+            }
+            if (probe.TryImportSaveCode("CS1:" + new string('A', MaxSaveCodeChars), out _))
+                throw new Exception("An oversized save code was accepted.");
+
+            if (!probe.TryImportSaveCode(goodCode, out _) || probe.ShardBank != 321 ||
+                !probe.legacyEndless || probe.clearedChapters != 3 || probe.selection != 0 ||
+                probe.lockedHeroPreview != -1 || probe.phase != Phase.Settings || PlayerPrefs.HasKey(CampaignKey) ||
+                probe.ExpeditionProgress.Streak != 2 || probe.collectionSealed.Count != MaxSealedEntries ||
+                !probe.TryReadSaveCode(probe.ExportSaveCode(), out var roundTrip, out _) || roundTrip.Count != records.Count)
+                throw new Exception("Save import did not reload and round-trip the validated progress.");
+
+            probe.metaTesting = true;
+            PlayerPrefs.SetInt(MetaLevelPrefix + 0, -1);
+            PlayerPrefs.SetInt(MetaLevelPrefix + 1, int.MaxValue);
+            if (probe.MetaLevel(-1) != 0 || probe.MetaLevel(MetaUpgrades.Length) != 0 ||
+                probe.MetaLevel(0) != 0 || probe.MetaLevel(1) != MetaUpgrades[1].MaxLevel)
+                throw new Exception("Meta level range enforcement failed.");
+        }
+        finally
+        {
+            PlayerPrefs.Store = originalStore;
+            Destroy(testObject);
         }
     }
 
