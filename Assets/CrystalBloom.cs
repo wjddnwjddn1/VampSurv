@@ -32,6 +32,12 @@ public sealed class CrystalBloom : MonoBehaviour
         PlayerPrefs.Save();
     }
 
+    public void ReloadPreference()
+    {
+        if (!Available) return;
+        IsOn = PlayerPrefs.GetInt(PreferenceKey, 1) != 0;
+    }
+
     private static RenderTexture RentTexture(int width, int height)
     {
         return RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);

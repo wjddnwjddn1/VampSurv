@@ -1401,6 +1401,7 @@ public sealed partial class CrystalSurvivor
 
         // 10. Verify Cross-Device Save Code Export / Import round-trip
         string originalBackup = ExportSaveCode();
+        Phase phaseBeforeSave = phase;
         try
         {
             PlayerPrefs.SetInt(ShardKey, 7777);
@@ -1410,6 +1411,8 @@ public sealed partial class CrystalSurvivor
             PlayerPrefs.SetInt(CampaignKey, 0);
             if (!TryImportSaveCode(testCode, out _) || ShardBank != 7777 || clearedChapters != 4)
                 throw new Exception("Cross-device save code export/import round-trip failed");
+            if (phase != phaseBeforeSave)
+                throw new Exception("TryImportSaveCode unexpectedly changed active game phase");
             if (TryImportSaveCode("CS1:corrupted_payload", out _))
                 throw new Exception("Corrupted save code should be rejected");
         }

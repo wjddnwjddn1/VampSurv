@@ -120,12 +120,24 @@ public sealed partial class CrystalSurvivor
         settingsCursor = 0;
         saveModalOpen = false;
         saveModalMessage = null;
+        saveImportedInSettings = false;
         submenuNavCooldown = .15f;
         phase = Phase.Settings;
     }
 
+    private void CloseSettingsScreen()
+    {
+        saveModalOpen = false;
+        Phase dest = settingsReturnPhase;
+        bool refreshMenu = saveImportedInSettings && dest == Phase.Menu;
+        saveImportedInSettings = false;
+        if (refreshMenu) ShowMenu();
+        else phase = dest;
+    }
+
     private const string ApkDownloadUrl = "https://www.snomet.kr/static/ai/crystal-survivor/crystal-survivor.apk";
-    private bool saveModalOpen;
+    private const int MaxSavePayloadBytes = 65536;
+    private bool saveModalOpen, saveImportedInSettings;
     private string saveCodeBuffer = "";
     private string saveModalMessage;
     private bool saveModalSuccess = true;
@@ -134,9 +146,13 @@ public sealed partial class CrystalSurvivor
     private void OpenSaveBackupModal()
     {
         saveCodeBuffer = ExportSaveCode();
-        try { GUIUtility.systemCopyBuffer = saveCodeBuffer; } catch { }
+        bool isWebGl = Application.platform == RuntimePlatform.WebGLPlayer;
+        if (!isWebGl)
+            try { GUIUtility.systemCopyBuffer = saveCodeBuffer; } catch { }
         saveModalSuccess = true;
-        saveModalMessage = "현재 진행도 코드가 생성·복사되었습니다. 다른 기기에 붙여넣어 불러오세요.";
+        saveModalMessage = isWebGl
+            ? "진행도 코드가 생성되었습니다. 아래 입력창을 선택해 Ctrl+C(⌘C)로 복사하세요."
+            : "현재 진행도 코드가 생성·복사되었습니다. 다른 기기에 붙여넣어 불러오세요.";
         saveModalOpen = true;
     }
 
@@ -278,7 +294,7 @@ public sealed partial class CrystalSurvivor
         }
 
         if (Button(new(262, 614, 184, 44), "돌아가기", Mint, Ink, !saveModalOpen) && !saveModalOpen)
-            phase = settingsReturnPhase;
+            CloseSettingsScreen();
 
         if (saveModalOpen)
             DrawSaveBackupModal();
@@ -332,9 +348,13 @@ public sealed partial class CrystalSurvivor
         if (Button(new(288, 420, 224, 42), "현재 코드 생성 · 복사", new(.16f, .25f, .36f), Mint))
         {
             saveCodeBuffer = ExportSaveCode();
-            try { GUIUtility.systemCopyBuffer = saveCodeBuffer; } catch { }
+            bool isWebGl = Application.platform == RuntimePlatform.WebGLPlayer;
+            if (!isWebGl)
+                try { GUIUtility.systemCopyBuffer = saveCodeBuffer; } catch { }
             saveModalSuccess = true;
-            saveModalMessage = "현재 진행도 코드가 새로 생성·복사되었습니다.";
+            saveModalMessage = isWebGl
+                ? "진행도 코드가 새로 생성되었습니다. 입력창을 선택해 Ctrl+C(⌘C)로 복사하세요."
+                : "현재 진행도 코드가 새로 생성·복사되었습니다.";
             PlaySfx(uiClickSound, .35f, .05f);
         }
         if (Button(new(524, 420, 212, 42), "클립보드 붙여넣기", new(.16f, .25f, .36f), Text))
@@ -354,10 +374,18 @@ public sealed partial class CrystalSurvivor
             }
             PlaySfx(uiClickSound, .35f, .05f);
         }
-        if (Button(new(748, 420, 244, 42), "입력된 코드 불러오기", Gold, Ink))
+        bool canImportHere = settingsReturnPhase != Phase.Paused;
+        if (Button(new(748, 420, 244, 42), "입력된 코드 불러오기", canImportHere ? Gold : new(.14f, .18f, .26f), canImportHere ? Ink : Muted))
         {
-            if (TryImportSaveCode(saveCodeBuffer, out string msg))
+            if (!canImportHere)
             {
+                saveModalSuccess = false;
+                saveModalMessage = "전투 중에는 진행도를 불러올 수 없습니다. 본부(메인 메뉴)의 환경 설정에서 불러와 주세요.";
+                PlaySfx(uiClickSound, .35f, -.1f);
+            }
+            else if (TryImportSaveCode(saveCodeBuffer, out string msg))
+            {
+                saveImportedInSettings = true;
                 saveModalSuccess = true;
                 saveModalMessage = msg;
                 PlaySfx(buySound, .55f, .05f);
@@ -380,9 +408,29 @@ public sealed partial class CrystalSurvivor
 
     private static readonly string[] SaveIntKeys =
     {
-        ShardKey, OriginalCampaignKey, CampaignKey, EquippedGearKey, DeepGearKey,
+        ShardKey, OriginalCampaignKey, "rescue-cleared", CampaignKey, EquippedGearKey, DeepGearKey,
         DifficultyKey, HellUnlockedKey, CollectionRewardsKey, TargetFpsKey, ShakeKey, "crystal-bloom"
     };
+
+    private static bool IsAllowedSaveKey(string key)
+    {
+        if (string.IsNullOrEmpty(key) || key.Length > 96) return false;
+        if (Array.IndexOf(SaveIntKeys, key) >= 0) return true;
+        if (key == VolumeKey || key == CollectionSealKey || key == DailyProgressKey) return true;
+        if (key.StartsWith(MetaLevelPrefix, StringComparison.Ordinal) ||
+            key.StartsWith(HeroUnlockPrefix, StringComparison.Ordinal) ||
+            key.StartsWith(HeroBestPrefix, StringComparison.Ordinal) ||
+            key.StartsWith(HeroClearMaskPrefix, StringComparison.Ordinal) ||
+            key.StartsWith(HeroFeatPrefix, StringComparison.Ordinal) ||
+            key.StartsWith(HeroTimePrefix, StringComparison.Ordinal) ||
+            key.StartsWith(AchievementPrefix, StringComparison.Ordinal) ||
+            key.StartsWith(SkillPreferencePrefix, StringComparison.Ordinal) ||
+            key.StartsWith(ExclusiveUnlockPrefix, StringComparison.Ordinal) ||
+            key.StartsWith(BestSurvivalKey, StringComparison.Ordinal) ||
+            key.StartsWith(CollectionSeenPrefix, StringComparison.Ordinal))
+            return true;
+        return false;
+    }
 
     private static readonly string[] SurvivalDifficultySuffixes =
     {
@@ -509,13 +557,24 @@ public sealed partial class CrystalSurvivor
         {
             LoadDifficulty();
             LoadAndApplyFrameRate();
+            if (view && view.TryGetComponent<CrystalBloom>(out var bloom))
+                bloom.ReloadPreference();
             if (PlayerPrefs.HasKey(VolumeKey))
             {
                 audioEnabled = true;
                 AudioListener.volume = Mathf.Clamp01(PlayerPrefs.GetFloat(VolumeKey, 1f));
             }
+            else
+            {
+                audioEnabled = true;
+                AudioListener.volume = 1f;
+            }
         }
-        if (!IsHeroAvailable(selection)) Select(0);
+        if (!IsHeroAvailable(selection))
+        {
+            selection = 0;
+            lockedHeroPreview = -1;
+        }
     }
 
     private bool TryImportSaveCode(string rawCode, out string statusMessage)
@@ -543,7 +602,18 @@ public sealed partial class CrystalSurvivor
             using var inStream = new MemoryStream(payload, 4, payload.Length - 4);
             using var ds = new DeflateStream(inStream, CompressionMode.Decompress);
             using var outStream = new MemoryStream();
-            ds.CopyTo(outStream);
+            byte[] buf = new byte[4096];
+            int totalRead = 0, read;
+            while ((read = ds.Read(buf, 0, buf.Length)) > 0)
+            {
+                totalRead += read;
+                if (totalRead > MaxSavePayloadBytes)
+                {
+                    statusMessage = "세이브 코드 크기가 허용 한도를 초과했습니다.";
+                    return false;
+                }
+                outStream.Write(buf, 0, read);
+            }
             byte[] unzipped = outStream.ToArray();
             if (ComputeSaveFnv32(unzipped) != expected)
             {
@@ -561,6 +631,7 @@ public sealed partial class CrystalSurvivor
                 int eq = line.IndexOf('=', 2);
                 if (eq <= 2) continue;
                 string key = line.Substring(2, eq - 2);
+                if (!IsAllowedSaveKey(key)) continue;
                 string valStr = line.Substring(eq + 1).TrimEnd('\r');
                 switch (line[0])
                 {

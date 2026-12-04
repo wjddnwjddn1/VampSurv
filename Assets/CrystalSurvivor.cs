@@ -695,7 +695,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         bool paused = phase is Phase.Paused or Phase.Upgrade or Phase.Victory || (phase == Phase.Settings && settingsReturnPhase == Phase.Paused);
         Time.timeScale = paused ? 0f : Time.unscaledTime < hitStopUntil ? .06f : 1f;
         view.orthographicSize = Mathf.Max(9.9f, 14.6f / view.aspect);
-        if (Input.GetKeyDown(KeyCode.M)) audioEnabled = !audioEnabled;
+        if (Input.GetKeyDown(KeyCode.M) && !saveModalOpen) audioEnabled = !audioEnabled;
         UpdateDynamicFrameRate();
         PollTouchControls();
         UpdateMusic();
@@ -731,12 +731,14 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         if (phase == Phase.Settings)
         {
-            if (Input.GetKeyDown(KeyCode.G) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed())
+            if (saveModalOpen)
             {
-                if (saveModalOpen) saveModalOpen = false;
-                else phase = settingsReturnPhase;
+                if (Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed())
+                    saveModalOpen = false;
             }
-            else if (!saveModalOpen) UpdateSettingsNavigation();
+            else if (Input.GetKeyDown(KeyCode.G) || Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed())
+                CloseSettingsScreen();
+            else UpdateSettingsNavigation();
             return;
         }
         if (phase == Phase.Collection)

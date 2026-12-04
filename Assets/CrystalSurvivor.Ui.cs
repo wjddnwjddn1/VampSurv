@@ -624,8 +624,9 @@ public sealed partial class CrystalSurvivor
     {
         Rect card = new(300, 516, 680, 194);
         Card(card, PanelColor, 22);
-        float headerW = ownedCoreRelics.Count > 0 ? 270f : 440f;
-        Label(new Rect(card.x + 20, card.y + 8, headerW, 24), "현재 빌드 · 액티브 6 & 무제한 패시브", 13, Text, true);
+        bool hasCore = ownedCoreRelics.Count > 0;
+        Label(new Rect(card.x + 20, card.y + 8, hasCore ? 250f : 440f, 24),
+            hasCore ? "현재 빌드" : "현재 빌드 · 액티브 6 & 무제한 패시브", 13, Text, true);
         DrawCoreRelicHud(card.x + 294f, card.y + 7f, true);
 
         CollectActiveSkillSlots();
