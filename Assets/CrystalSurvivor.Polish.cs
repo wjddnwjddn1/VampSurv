@@ -119,10 +119,12 @@ public sealed partial class CrystalSurvivor
         phase = Phase.Settings;
     }
 
+    private const string ApkDownloadUrl = "https://www.snomet.kr/static/ai/crystal-survivor/crystal-survivor.apk";
+
     private void UpdateSettingsNavigation()
     {
         var (dx, dy, confirm) = PollSubmenuInput();
-        const int rowCount = 4;
+        int rowCount = Application.isMobilePlatform && Application.platform != RuntimePlatform.WebGLPlayer ? 4 : 5;
         if (dy != 0) settingsCursor = (settingsCursor + dy + rowCount) % rowCount;
         if (dx != 0 || confirm)
         {
@@ -137,6 +139,10 @@ public sealed partial class CrystalSurvivor
                     break;
                 }
                 case 1:
+                    Screen.fullScreen = !Screen.fullScreen;
+                    PlaySfx(uiClickSound, .35f, .05f);
+                    break;
+                case 2:
                 {
                     float[] vols = { 0f, .15f, .4f, .7f, 1f };
                     int cur = !audioEnabled ? 0 : 4;
@@ -147,12 +153,14 @@ public sealed partial class CrystalSurvivor
                     SetExactVolume(vols[next]);
                     break;
                 }
-                case 2:
-                    if (view && view.TryGetComponent<CrystalBloom>(out var bloom) && bloom.Available)
-                        bloom.Toggle();
-                    break;
                 case 3:
-                    ToggleShake();
+                    if (dir < 0 && view && view.TryGetComponent<CrystalBloom>(out var bloom) && bloom.Available)
+                        bloom.Toggle();
+                    else
+                        ToggleShake();
+                    break;
+                case 4:
+                    if (confirm) Application.OpenURL(ApkDownloadUrl);
                     break;
             }
         }
@@ -160,23 +168,24 @@ public sealed partial class CrystalSurvivor
 
     private void DrawSettingsScreen()
     {
+        bool showApkRow = !Application.isMobilePlatform || Application.platform == RuntimePlatform.WebGLPlayer;
         Fill(guiScreenBounds, new(.018f, .027f, .049f, .90f));
-        Rect panel = new(230, 74, 820, 572);
+        Rect panel = new(220, 46, 840, 628);
         Card(panel, new(.06f, .104f, .15f), 22f);
 
-        Label(new(270, 96, 420, 48), "게임 설정", 38, Text, true);
-        Label(new(272, 144, 680, 26), "주사율(FPS), 사운드, 화면 효과를 기기 환경에 맞게 선택하세요.", 16, Muted);
+        Label(new(262, 66, 420, 44), "환경 설정", 36, Text, true);
+        Label(new(264, 110, 560, 24), "주사율, 전체 화면, 사운드 및 앱 설치 옵션을 설정합니다.", 15, Muted);
 
-        RoundFill(new(836, 104, 174, 36), new(.12f, .20f, .28f), 18f);
-        Label(new(836, 104, 174, 36), $"현재 제한 · {TargetFps} FPS", 14, TargetFps >= 120 ? Mint : Gold, true, TextAnchor.MiddleCenter);
+        RoundFill(new(838, 74, 180, 34), new(.12f, .20f, .28f), 17f);
+        Label(new(838, 74, 180, 34), $"현재 제한 · {TargetFps} FPS", 13, TargetFps >= 120 ? Mint : Gold, true, TextAnchor.MiddleCenter);
 
         // Row 0: Target FPS (30 / 60 / 120)
-        DrawSettingsRowBox(0, 188, "목표 프레임 (주사율)", "120 FPS 선택 시 전투는 120Hz로 구동되고, 메뉴·카드 화면에선 발열 방지를 위해 60 FPS로 자동 절전됩니다.");
+        DrawSettingsRowBox(0, 148, "목표 프레임 (FPS)", "120 FPS 선택 시 전투는 120Hz로 구동되고, 메뉴·카드 화면에선 60 FPS로 자동 절전됩니다.");
         (int Fps, string Title)[] fpsOpts = { (30, "30 FPS"), (60, "60 FPS"), (120, "120 FPS") };
         for (int i = 0; i < fpsOpts.Length; i++)
         {
             bool active = TargetFps == fpsOpts[i].Fps;
-            Rect btn = new(618 + i * 130, 204, 122, 42);
+            Rect btn = new(622 + i * 132, 163, 124, 40);
             if (Button(btn, fpsOpts[i].Title, active ? Mint : new(.15f, .21f, .30f), active ? Ink : Text))
             {
                 SetTargetFps(fpsOpts[i].Fps);
@@ -184,47 +193,65 @@ public sealed partial class CrystalSurvivor
             }
         }
 
-        // Row 1: Master Volume
-        DrawSettingsRowBox(1, 282, "마스터 음량", "배경음악과 전투 효과음 크기를 조절합니다. (단축키 M 음소거 토글)");
+        // Row 1: Display Mode (Fullscreen / Windowed)
+        bool isFs = Screen.fullScreen;
+        DrawSettingsRowBox(1, 230, "화면 표시 모드", "웹 브라우저 및 데스크톱에서 전체 화면과 창 모드를 전환합니다.");
+        if (Button(new(754, 245, 124, 40), "전체 화면", isFs ? Mint : new(.15f, .21f, .30f), isFs ? Ink : Text))
+        {
+            Screen.fullScreen = true;
+            PlaySfx(uiClickSound, .35f, .05f);
+        }
+        if (Button(new(886, 245, 124, 40), "창 모드", !isFs ? Mint : new(.15f, .21f, .30f), !isFs ? Ink : Text))
+        {
+            Screen.fullScreen = false;
+            PlaySfx(uiClickSound, .35f, .05f);
+        }
+
+        // Row 2: Master Volume
+        DrawSettingsRowBox(2, 312, "사운드 음량", "배경음악과 전투 효과음 크기를 조절합니다.");
         (float Vol, string Title)[] volOpts = { (0f, "음소거"), (.15f, "15%"), (.40f, "40%"), (.70f, "70%"), (1f, "100%") };
         for (int i = 0; i < volOpts.Length; i++)
         {
             bool active = i == 0 ? !audioEnabled : audioEnabled && Mathf.Abs(MasterVolume - volOpts[i].Vol) < .05f;
-            Rect btn = new(618 + i * 78, 298, 72, 42);
+            Rect btn = new(622 + i * 79, 327, 73, 40);
             if (Button(btn, volOpts[i].Title, active ? Gold : new(.15f, .21f, .30f), active ? Ink : Text))
                 SetExactVolume(volOpts[i].Vol);
         }
 
-        // Row 2: Bloom Post-Processing
+        // Row 3: Graphics & Shake
         CrystalBloom bloomComp = null;
         bool hasBloom = view && view.TryGetComponent(out bloomComp) && bloomComp.Available;
         bool bloomOn = hasBloom && bloomComp.IsOn;
-        DrawSettingsRowBox(2, 376, "빛 번짐 효과 (Bloom)", "수정·스킬 이펙트의 발광 후처리 효과입니다. (보급형 모바일 기기는 OFF 시 발열 감소)");
-        if (Button(new(750, 392, 122, 42), "켜짐  ON", bloomOn ? Mint : new(.15f, .21f, .30f), bloomOn ? Ink : Text, hasBloom) && hasBloom && !bloomOn)
-            bloomComp.Toggle();
-        if (Button(new(882, 392, 122, 42), "꺼짐  OFF", !bloomOn ? Coral : new(.15f, .21f, .30f), !bloomOn ? Ink : Text, hasBloom) && hasBloom && bloomOn)
-            bloomComp.Toggle();
-
-        // Row 3: Screen Shake
         bool shakeOn = ShakeEnabled;
-        DrawSettingsRowBox(3, 470, "타격 화면 흔들림", "폭발·보스 강타·피격 순간의 카메라 진동 연출을 켜거나 끕니다.");
-        if (Button(new(750, 486, 122, 42), "켜짐  ON", shakeOn ? Mint : new(.15f, .21f, .30f), shakeOn ? Ink : Text) && !shakeOn)
-            ToggleShake();
-        if (Button(new(882, 486, 122, 42), "꺼짐  OFF", !shakeOn ? Coral : new(.15f, .21f, .30f), !shakeOn ? Ink : Text) && shakeOn)
+        DrawSettingsRowBox(3, 394, "그래픽 및 연출", "발광 효과(빛 번짐)와 폭발·피격 시 화면 흔들림을 설정합니다.");
+        if (Button(new(694, 409, 152, 40), bloomOn ? "빛 번짐 켜짐" : "빛 번짐 꺼짐", bloomOn ? Mint : new(.15f, .21f, .30f), bloomOn ? Ink : Text, hasBloom) && hasBloom)
+            bloomComp.Toggle();
+        if (Button(new(858, 409, 152, 40), shakeOn ? "화면 흔들림 켜짐" : "화면 흔들림 꺼짐", shakeOn ? Mint : new(.15f, .21f, .30f), shakeOn ? Ink : Text))
             ToggleShake();
 
-        if (Button(new(270, 574, 196, 46), "돌아가기   G / Esc", Mint, Ink))
+        // Row 4: Android APK Download (Web / PC)
+        if (showApkRow)
+        {
+            DrawSettingsRowBox(4, 476, "모바일 앱 설치 (Android)", "안드로이드 기기에서 120FPS 네이티브 앱으로 쾌적하게 즐길 수 있는 설치 파일입니다.");
+            if (Button(new(782, 491, 228, 40), "Android APK 다운로드", Gold, Ink))
+            {
+                PlaySfx(uiClickSound, .4f, .08f);
+                Application.OpenURL(ApkDownloadUrl);
+            }
+        }
+
+        if (Button(new(262, 608, 184, 44), "돌아가기", Mint, Ink))
             phase = settingsReturnPhase;
     }
 
     private void DrawSettingsRowBox(int rowIndex, float y, string title, string subtitle)
     {
-        Rect box = new(270, y, 740, 76);
+        Rect box = new(262, y, 756, 70);
         if (settingsCursor == rowIndex)
             RoundFill(new(box.x - 2f, box.y - 2f, box.width + 4f, box.height + 4f), Mint, 16f);
         RoundFill(box, settingsCursor == rowIndex ? new(.13f, .20f, .30f) : new(.09f, .14f, .22f), 14f);
-        Label(new(box.x + 18, box.y + 10, 320, 26), title, 18, Text, true);
-        Label(new(box.x + 18, box.y + 38, 326, 32), subtitle, 11, Muted, wrap: true);
+        Label(new(box.x + 18, box.y + 8, 330, 24), title, 17, Text, true);
+        Label(new(box.x + 18, box.y + 34, 336, 30), subtitle, 11, Muted, wrap: true);
     }
 
     private void OpenLoadoutMenu()
@@ -377,13 +404,13 @@ public sealed partial class CrystalSurvivor
         if (runShardsPaid)
             Label(new(topCard.x + 20, topCard.y + 146, topCard.width - 40, 22), ShardLine, 15, Gold, true, TextAnchor.MiddleCenter);
 
-        if (Button(new(topCard.center.x - 208, topCard.y + 174, 198, 40), victory ? "계속 싸우기  Enter" : "다시 도전  Enter", Mint, Ink))
+        if (Button(new(topCard.center.x - 208, topCard.y + 174, 198, 40), victory ? "계속 탐색" : "다시 출격", Mint, Ink))
         {
             if (victory) ContinueAfterVictory();
             else Begin(endlessMode);
             return;
         }
-        if (Button(new(topCard.center.x + 10, topCard.y + 174, 198, 40), "캐릭터 선택  Esc", new(.19f, .24f, .33f), Text))
+        if (Button(new(topCard.center.x + 10, topCard.y + 174, 198, 40), "본부로 귀환", new(.19f, .24f, .33f), Text))
         {
             ShowMenu();
             return;
@@ -443,78 +470,26 @@ public sealed partial class CrystalSurvivor
         Label(new(buildCard.x + 220, buildCard.y + 15, buildCard.width - 242, 24),
             $"장비: {Gear[equippedGear].Name}", 13, Mint, true, TextAnchor.MiddleRight);
 
-        // Weapons (4) & Passives (4)
-        Label(new(buildCard.x + 22, buildCard.y + 48, 220, 20), "무기 및 장신구", 13, Muted, true);
-        for (int i = 0; i < WeaponLimit; i++)
-        {
-            Rect slot = new(buildCard.x + 22 + i * 54, buildCard.y + 72, 46, 46);
-            if (i < weapons.Count)
-            {
-                Weapon w = weapons[i];
-                string wName = w.Evolved ? Evolutions[(int)w.Attack].Name : WeaponName(w.Attack);
-                DrawSlot(slot, wName.Substring(0, Mathf.Min(2, wName.Length)), WeaponColor(w), w.Level, MaxWeaponLevel, w.Evolved,
-                    w.Evolved ? EvolvedIconId(w.Attack) : WeaponIconId(w.Attack));
-            }
-            else RoundFill(slot, new Color(1f, 1f, 1f, .05f), 11f);
-        }
-        int pCol = 0;
-        for (int i = 0; i < passiveRanks.Length; i++)
-        {
-            if (passiveRanks[i] == 0) continue;
-            Rect slot = new(buildCard.x + 266 + pCol++ * 54, buildCard.y + 74, 46, 42);
-            DrawSlot(slot, PassiveShortNames[i], Sky, passiveRanks[i], MaxPassiveLevel, false, PassiveIconId(i));
-        }
-        for (; pCol < PassiveLimit; pCol++)
-            RoundFill(new Rect(buildCard.x + 266 + pCol * 54, buildCard.y + 74, 46, 42), new Color(1f, 1f, 1f, .05f), 11f);
-
-        // Keystone Core Relics (3)
-        Label(new(buildCard.x + 22, buildCard.y + 128, 300, 20), "광산 코어 각성", 13, Muted, true);
-        for (int i = 0; i < MaxCoreRelics; i++)
-        {
-            Rect pill = new(buildCard.x + 22 + i * 164, buildCard.y + 152, 156, 42);
-            if (i < ownedCoreRelics.Count)
-            {
-                int cIdx = (int)ownedCoreRelics[i];
-                var cInfo = CoreRelicCatalog[cIdx];
-                RoundFill(new(pill.x - 1.5f, pill.y - 1.5f, pill.width + 3f, pill.height + 3f), Fade(cInfo.Color, .7f), 12f);
-                RoundFill(pill, new Color(.09f, .14f, .22f), 11f);
-                Rect cIcon = new(pill.x + 6, pill.y + 5, 32, 32);
-                if (!DrawIcon($"core_{cIdx}", cIcon, 1f))
-                {
-                    Texture2D cg = GetCoreRelicIcon(cIdx);
-                    if (cg) GUI.DrawTexture(cIcon, cg, ScaleMode.ScaleToFit, true);
-                }
-                Label(new(pill.x + 42, pill.y, 108, 42), cInfo.Name, 13, cInfo.Color, true);
-            }
-            else
-            {
-                RoundFill(pill, new Color(1f, 1f, 1f, .04f), 11f);
-                Label(pill, "빈 코어 슬롯", 12, Fade(Muted, .55f), false, TextAnchor.MiddleCenter);
-            }
-        }
-
-        // Active Skills (6)
-        Label(new(buildCard.x + 22, buildCard.y + 206, 300, 20), "액티브 스킬 6슬롯", 13, Muted, true);
+        // Unified Active 6-Slots
+        Label(new(buildCard.x + 22, buildCard.y + 46, 300, 20), "액티브 6슬롯 (무기 · 스킬 통합)", 13, Muted, true);
         CollectActiveSkillSlots();
-        for (int s = 0; s < 6; s++)
+        for (int s = 0; s < MaxActiveSlots; s++)
         {
-            Rect box = new(buildCard.x + 22 + s * 81, buildCard.y + 230, 72, 54);
+            Rect box = new(buildCard.x + 22 + s * 81, buildCard.y + 68, 72, 54);
             if (s < activeBarCache.Count)
             {
                 var entry = activeBarCache[s];
-                Color sAcc = SkillAccentColor(entry.SkillIndex);
-                RoundFill(new(box.x - 1.5f, box.y - 1.5f, box.width + 3f, box.height + 3f), Fade(sAcc, .75f), 11f);
+                RoundFill(new(box.x - 1.5f, box.y - 1.5f, box.width + 3f, box.height + 3f), Fade(entry.Accent, .78f), 11f);
                 RoundFill(box, new Color(.08f, .13f, .21f), 10f);
-                Rect ic = new(box.x + 6, box.y + 9, 34, 34);
-                if (!DrawIcon(SkillIconId(entry.SkillIndex), ic, 1f))
+                Rect ic = new(box.x + 5, box.y + 9, 34, 34);
+                if (!DrawIcon(entry.IconId, ic, 1f) && !entry.IsWeapon)
                 {
-                    Texture2D sg = GetSkillGlyphIcon(entry.SkillIndex);
+                    Texture2D sg = GetSkillGlyphIcon(entry.Index);
                     if (sg) GUI.DrawTexture(ic, sg, ScaleMode.ScaleToFit, true);
                 }
-                Label(new(box.x + 42, box.y + 6, 26, 20), $"L{entry.Rank}", 12, Gold, true);
-                string shortN = SkillCatalog[entry.SkillIndex].Name;
-                if (shortN.Length > 4) shortN = shortN.Substring(0, 4);
-                Label(new(box.x + 40, box.y + 26, 30, 20), shortN, 9, Muted);
+                Label(new(box.x + 41, box.y + 6, 28, 20), entry.Evolved ? "★" : $"L{entry.Rank}", 12, entry.Evolved ? new Color(1f, .55f, .82f) : Gold, true);
+                string shortN = entry.Name.Length > 4 ? entry.Name.Substring(0, 4) : entry.Name;
+                Label(new(box.x + 39, box.y + 26, 31, 20), shortN, 9, Muted);
             }
             else
             {
@@ -522,6 +497,49 @@ public sealed partial class CrystalSurvivor
                 Label(box, "-", 14, Fade(Muted, .4f), false, TextAnchor.MiddleCenter);
             }
         }
+
+        // Keystone Core Relics (3)
+        Label(new(buildCard.x + 22, buildCard.y + 132, 300, 20), "광산 코어 각성", 13, Muted, true);
+        for (int i = 0; i < MaxCoreRelics; i++)
+        {
+            Rect pill = new(buildCard.x + 22 + i * 164, buildCard.y + 154, 156, 40);
+            if (i < ownedCoreRelics.Count)
+            {
+                CoreRelic cRelic = ownedCoreRelics[i];
+                int cIdx = (int)cRelic;
+                var cInfo = CoreRelicCatalog[cIdx];
+                Color cCol = SoulstoneRarityColor(CoreRelicRarity(cRelic));
+                RoundFill(new(pill.x - 1.5f, pill.y - 1.5f, pill.width + 3f, pill.height + 3f), Fade(cCol, .78f), 12f);
+                RoundFill(pill, new Color(.09f, .14f, .22f), 11f);
+                Rect cIcon = new(pill.x + 6, pill.y + 4, 32, 32);
+                if (!DrawIcon($"core_{cIdx}", cIcon, 1f))
+                {
+                    Texture2D cg = GetCoreRelicIcon(cIdx);
+                    if (cg) GUI.DrawTexture(cIcon, cg, ScaleMode.ScaleToFit, true);
+                }
+                Label(new(pill.x + 42, pill.y, 108, 40), cInfo.Name, 13, cCol, true);
+            }
+            else
+            {
+                RoundFill(pill, new Color(1f, 1f, 1f, .04f), 11f);
+                Label(pill, "미획득", 12, Fade(Muted, .55f), false, TextAnchor.MiddleCenter);
+            }
+        }
+        // Unlimited Passives & Trinkets Summary
+        Label(new(buildCard.x + 22, buildCard.y + 204, 340, 20), $"무제한 패시브 누적 ({soulCardsTaken + OwnedPassives}회)", 13, Muted, true);
+        int pCol = 0;
+        for (int i = 0; i < passiveRanks.Length; i++)
+        {
+            if (passiveRanks[i] == 0) continue;
+            Rect pChip = new(buildCard.x + 22 + (pCol % 4) * 122f, buildCard.y + 226 + (pCol / 4) * 32f, 114f, 28f);
+            pCol++;
+            RoundFill(pChip, new Color(.08f, .13f, .21f), 9f);
+            DrawIcon(PassiveIconId(i), new Rect(pChip.x + 5, pChip.y + 3, 22, 22), 1f);
+            Label(new(pChip.x + 30, pChip.y, 54, 28), PassiveShortNames[i], 11, Text, true);
+            Label(new(pChip.x + 80, pChip.y, 28, 28), $"L{passiveRanks[i]}", 11, Gold, true, TextAnchor.MiddleRight);
+        }
+        if (pCol == 0)
+            Label(new(buildCard.x + 22, buildCard.y + 232, 420, 28), $"특성 패시브 {soulCardsTaken}회 누적 적용됨", 12, Fade(Text, .75f));
 
         // Soulstone & Final Stat Strip
         Rect statBox = new(buildCard.x + 22, buildCard.y + 302, buildCard.width - 44, 64);

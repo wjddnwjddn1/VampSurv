@@ -49,7 +49,7 @@ public sealed partial class CrystalSurvivor
     private readonly float[] runSkillReadyAt = new float[SkillCatalog.Length];
     private const int RunSkillLimit = 4;
     private int EquippedSkillCount => (equippedSkills[0] >= 0 ? 1 : 0) + (equippedSkills[1] >= 0 ? 1 : 0);
-    private int DynamicRunSkillLimit => Mathf.Max(RunSkillLimit, 6 - EquippedSkillCount);
+    private int DynamicRunSkillLimit => Mathf.Max(0, MaxActiveSlots - weapons.Count - EquippedSkillCount);
     private float shieldUntil, shieldCharge, overdriveUntil;
     private string skillLoadoutMessage;
 
@@ -158,7 +158,7 @@ public sealed partial class CrystalSurvivor
         int learned = 0;
         for (int i = 0; i < runSkillRanks.Length; i++)
             if (runSkillRanks[i] > 0) learned++;
-        if (learned < limit) return -1;
+        if (learned == 0 || learned < limit) return -1;
         int pick = replaceSkillCursor % learned;
         int seen = 0;
         for (int i = 0; i < runSkillRanks.Length; i++)
@@ -424,8 +424,8 @@ public sealed partial class CrystalSurvivor
             Label(new(row.x + 48f, row.y + 23f, 294f, 20f), skill.Effect, 11, Muted);
         }
 
-        string backLabel = skillsReturnPhase == Phase.Loadout ? "장비 화면으로   G / Esc" : "도감으로   T";
-        if (Button(new(108, 636, 212, 36), backLabel, Mint, Ink))
+        string backLabel = skillsReturnPhase == Phase.Loadout ? "장비 화면으로" : "도감으로";
+        if (Button(new(108, 636, 184, 38), backLabel, Mint, Ink))
         {
             skillLoadoutMessage = null;
             phase = skillsReturnPhase;

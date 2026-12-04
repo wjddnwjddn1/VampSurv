@@ -170,7 +170,7 @@ public sealed partial class CrystalSurvivor
             else if (Button(buy, $"{MetaCost(i)}", Gold, Ink, affordable))
                 BuyMeta(i);
         }
-        if (Button(new(250, 594, 177, 48), "돌아가기   U", Mint, Ink)) phase = Phase.Menu;
+        if (Button(new(250, 594, 177, 48), "돌아가기", Mint, Ink)) phase = Phase.Menu;
     }
 
     private void TestMeta()

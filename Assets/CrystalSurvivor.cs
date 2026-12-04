@@ -1345,7 +1345,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         var root = SpawnStyledShot(shotStyle, actor.position + direction * .35f + Vector3.up * .48f, direction, burst, tint);
         shots.Add(new Projectile { Root = root, Direction = direction, Life = .85f, Hit = damage, Explosive = burst, Radius = radius, Color = tint,
             Source = damageSource, Style = shotStyle, Evolved = shotEvolved, Tags = currentDamageTags,
-            RicochetsLeft = !burst && HasCoreRelic(CoreRelic.RicochetPrism) ? 1 : 0 });
+            RicochetsLeft = !burst && HasCoreRelic(CoreRelic.RicochetPrism)
+                ? (CoreRelicRarity(CoreRelic.RicochetPrism) == SoulstoneRarity.Legendary ? 2 : 1) : 0 });
     }
 
     private void MoveShots(float dt)
@@ -2055,13 +2056,14 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase == Phase.Upgrade) DrawCasualUpgrades();
         if (phase == Phase.Paused)
         {
-            Panel("일시 정지", "준비되면 다시 광산으로 돌아가세요.");
-            if (Button(new(444, 364, 192, 52), "계속하기", Mint, Ink)) phase = Phase.Playing;
-            if (Button(new(644, 364, 192, 52), "캐릭터 선택", new(.19f,.24f,.33f), Text)) ShowMenu();
+            Panel("일시 정지", "전열을 가다듬고 다시 광산으로 복귀하세요.");
+            if (Button(new(432, 364, 132, 50), "계속하기", Mint, Ink)) phase = Phase.Playing;
+            if (Button(new(574, 364, 132, 50), "환경 설정", new(.19f, .24f, .33f), Gold)) OpenSettingsMenu(Phase.Paused);
+            if (Button(new(716, 364, 132, 50), "본부로 귀환", new(.19f, .24f, .33f), Text)) ShowMenu();
             if (view.TryGetComponent<CrystalBloom>(out var bloom) && bloom.Available &&
-                Button(new(340, 466, 141, 40), bloom.IsOn ? "빛 번짐 ON" : "빛 번짐 OFF", new(.19f,.24f,.33f), Text))
+                Button(new(340, 466, 141, 40), bloom.IsOn ? "빛 번짐 켜짐" : "빛 번짐 꺼짐", new(.19f,.24f,.33f), Text))
                 bloom.Toggle();
-            if (Button(new(493, 466, 141, 40), ShakeEnabled ? "흔들림 ON" : "흔들림 OFF", new(.19f,.24f,.33f), Text))
+            if (Button(new(493, 466, 141, 40), ShakeEnabled ? "흔들림 켜짐" : "흔들림 꺼짐", new(.19f,.24f,.33f), Text))
                 ToggleShake();
             if (Button(new(646, 466, 141, 40), audioEnabled ? $"음량 {Mathf.RoundToInt(MasterVolume * 100)}%" : "음소거", new(.19f,.24f,.33f), Text))
             {
@@ -2084,7 +2086,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         float titleX = menuLogo ? 158f : 62f;
         Label(new(titleX, 31, 500, 24), "CRYSTAL SURVIVOR  ·  SOULSTONE EDITION", 18, Mint, true);
         Label(new(titleX - 4f, 56, 510, 76), "수정 광산", 62, Text, true);
-        Label(new(62, 138, 606, 26), "14인의 광산 대원과 6슬롯 스킬·코어 각성 빌드로 심층을 돌파하세요.", 16, Muted);
+        Label(new(62, 138, 606, 26), "14인의 탐사대원 · 6슬롯 액티브와 무제한 패시브로 심연을 돌파하세요.", 16, Muted);
         for (int i = 0; i < Roster.Length; i++)
         {
             Hero h = Roster[i];
@@ -2117,22 +2119,22 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         }
         DrawDifficultyPicker();
         bool canDeploy = CanDeployMenuHero;
-        if (Button(new(62, 565, 250, 59), "스토리 시작   Enter", Mint, Ink, canDeploy)) phase = Phase.Briefing;
+        if (Button(new(62, 565, 250, 59), "스토리 출격", Mint, Ink, canDeploy)) phase = Phase.Briefing;
         if (Button(new(330, 565, 170, 59), "", Gold, Ink)) OpenMetaMenu();
-        Label(new(330, 571, 170, 25), "영구 강화   U", 18, Ink, true, TextAnchor.MiddleCenter);
+        Label(new(330, 571, 170, 25), "영구 강화", 18, Ink, true, TextAnchor.MiddleCenter);
         Label(new(330, 596, 170, 20), $"수정 조각 {ShardBank:N0}", 13, Ink, false, TextAnchor.MiddleCenter);
-        if (Button(new(510, 565, 106, 59), "업적   A", new(.19f,.24f,.33f), Text)) OpenAchievements();
+        if (Button(new(510, 565, 106, 59), "업적", new(.19f,.24f,.33f), Text)) OpenAchievements();
         if (EndlessUnlocked)
         {
-            if (Button(new(62, 638, 250, 44), "무한 생존   E", new(.19f,.24f,.33f), Text, canDeploy)) Begin(true);
+            if (Button(new(62, 638, 250, 44), "심층 무한 모드", new(.19f,.24f,.33f), Text, canDeploy)) Begin(true);
             if (BestSurvival > 0f) Label(new(62, 688, 250, 22), $"{DifficultyName}  ·  최고 생존 {Clock(BestSurvival)}", 13, Mint, true, TextAnchor.MiddleCenter);
         }
-        else Label(new(62, 638, 265, 44), "5맵 클리어 후 무한 생존 해금", 16, Muted);
-        if (Button(new(330, 638, 90, 44), "장비  R", new(.19f,.24f,.33f), Text))
+        else Label(new(62, 638, 265, 44), "5구역 클리어 후 심층 무한 모드 해금", 15, Muted);
+        if (Button(new(330, 638, 90, 44), "장비", new(.19f,.24f,.33f), Text))
             OpenLoadoutMenu();
-        if (!smokeTesting && !balanceTesting && Button(new(428, 638, 90, 44), "도감  T", new(.19f,.24f,.33f), Text))
+        if (!smokeTesting && !balanceTesting && Button(new(428, 638, 90, 44), "도감", new(.19f,.24f,.33f), Text))
             OpenCollection();
-        if (Button(new(526, 638, 90, 44), "설정  G", new(.19f,.24f,.33f), TargetFps >= 120 ? Mint : Text))
+        if (Button(new(526, 638, 90, 44), "설정", new(.19f,.24f,.33f), TargetFps >= 120 ? Mint : Text))
             OpenSettingsMenu(Phase.Menu);
         Card(new(744, 298, 480, 402), new(.035f,.055f,.09f,.95f), 20f);
         DrawMenuHeroDetails(MenuHeroIndex);
@@ -2160,16 +2162,19 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
 
     private void DrawBriefing()
     {
-        Fill(guiScreenBounds, new(.018f,.027f,.049f,.84f));
-        Fill(new(260, 168, 760, 379), new(.06f,.104f,.15f));
-        Label(new(302, 192, 520, 34), $"{chapter + 1}맵  {CurrentChapter.Map}   ·   관제 무전", 19, Mint, true);
-        Label(new(832, 192, 146, 34), DifficultyName, 15, Mint, true, TextAnchor.MiddleRight);
-        Label(new(300, 224, 680, 66), CurrentChapter.Title, 46, Text, true);
-        Label(new(302, 304, 676, 48), CurrentChapter.Opening, 22, Text, wrap: true);
-        Label(new(302, 360, 676, 50), CurrentChapter.Reply, 21, Muted, wrap: true);
-        Label(new(302, 410, 676, 38), HazardBriefing(chapter), 16, Gold, wrap: true);
-        if (Button(new(302, 454, 250, 56), "갱도 진입   Enter", Mint, Ink)) Begin();
-        if (Button(new(570, 454, 160, 56), "돌아가기", new(.19f,.24f,.33f), Text)) phase = Phase.Menu;
+        Fill(guiScreenBounds, new(.018f,.027f,.049f,.86f));
+        Card(new(256, 162, 768, 392), new(.06f,.104f,.15f), 24f);
+        RoundFill(new(298, 192, 184, 30), new(.11f, .22f, .27f), 15f);
+        Label(new(298, 192, 184, 30), $"{chapter + 1}구역 · {CurrentChapter.Map}", 14, Mint, true, TextAnchor.MiddleCenter);
+        Label(new(492, 192, 220, 30), "지상 관제소 브리핑", 14, Fade(Text, .7f), true);
+        Label(new(832, 192, 148, 30), DifficultyName, 15, Gold, true, TextAnchor.MiddleRight);
+        Label(new(298, 232, 684, 58), CurrentChapter.Title, 42, Text, true);
+        Label(new(298, 300, 684, 52), CurrentChapter.Opening, 20, Text, wrap: true);
+        Label(new(298, 356, 684, 50), CurrentChapter.Reply, 18, Muted, wrap: true);
+        RoundFill(new(298, 412, 684, 34), new(.12f, .17f, .24f), 10f);
+        Label(new(312, 412, 656, 34), HazardBriefing(chapter), 14, Gold);
+        if (Button(new(298, 468, 240, 54), "작전 시작", Mint, Ink)) Begin();
+        if (Button(new(552, 468, 168, 54), "대원 선택으로", new(.19f,.24f,.33f), Text)) phase = Phase.Menu;
     }
 
     private void DrawRescueObjective()
@@ -2265,19 +2270,19 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Label(new(332, 404, 616, 26), final ? $"{reward}   ·   {ShardLine}" : $"클리어 보상   {reward}{skillReward}   ·   {ShardLine}", 14, Mint, true);
         if (final)
         {
-            if (Button(new(332, 435, 266, 54), "심층 무한 생존   E", Mint, Ink)) Begin(true);
-            if (Button(new(614, 435, 242, 54), "맵 선택   Enter·Esc", new(.19f,.24f,.33f), Text)) ShowMenu();
+            if (Button(new(332, 435, 266, 54), "심층 무한 모드", Mint, Ink)) Begin(true);
+            if (Button(new(614, 435, 242, 54), "본부로 귀환", new(.19f,.24f,.33f), Text)) ShowMenu();
         }
         else if (chapter == RiftChapter)
         {
-            if (Button(new(332, 435, 174, 54), "다음 맵   Enter", Mint, Ink)) NextAfterEnding();
-            if (Button(new(518, 435, 198, 54), "심층 무한 생존   E", Mint, Ink)) Begin(true);
-            if (Button(new(728, 435, 150, 54), "맵 선택   Esc", new(.19f,.24f,.33f), Text)) ShowMenu();
+            if (Button(new(332, 435, 174, 54), "다음 구역으로", Mint, Ink)) NextAfterEnding();
+            if (Button(new(518, 435, 198, 54), "심층 무한 모드", Mint, Ink)) Begin(true);
+            if (Button(new(728, 435, 150, 54), "본부로 귀환", new(.19f,.24f,.33f), Text)) ShowMenu();
         }
         else
         {
-            if (Button(new(332, 435, 266, 54), $"다음 맵   Enter", Mint, Ink)) NextAfterEnding();
-            if (Button(new(614, 435, 242, 54), "맵 선택   Esc", new(.19f,.24f,.33f), Text)) ShowMenu();
+            if (Button(new(332, 435, 266, 54), "다음 구역으로", Mint, Ink)) NextAfterEnding();
+            if (Button(new(614, 435, 242, 54), "본부로 귀환", new(.19f,.24f,.33f), Text)) ShowMenu();
         }
     }
 

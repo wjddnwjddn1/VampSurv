@@ -146,4 +146,37 @@ public sealed partial class CrystalSurvivor
         foreach (SpriteEffect effect in spriteEffects) Release("fx", effect.Root);
         spriteEffects.Clear();
     }
+
+    private Renderer AttachGroundEffectSheet(string name, Transform parent, float diameter)
+    {
+        if (string.IsNullOrEmpty(name) || !effectSheets.TryGetValue(name, out EffectSheet sheet)) return null;
+        var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        quad.name = $"PixelFX Ground {name}";
+        if (quad.TryGetComponent<Collider>(out var col)) Destroy(col);
+        Transform t = quad.transform;
+        t.SetParent(parent, false);
+        t.localPosition = new Vector3(0f, .034f, 0f);
+        t.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        t.localScale = new Vector3(diameter, diameter, 1f);
+        var renderer = quad.GetComponent<Renderer>();
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        renderer.sharedMaterial = sheet.Material;
+        UpdateGroundEffectSheet(renderer, name, 0f);
+        return renderer;
+    }
+
+    private void UpdateGroundEffectSheet(Renderer renderer, string name, float age, float fps = 14f)
+    {
+        if (!renderer || string.IsNullOrEmpty(name) || !effectSheets.TryGetValue(name, out EffectSheet sheet)) return;
+        int total = Mathf.Max(1, sheet.Columns * sheet.Rows);
+        int frame = Mathf.FloorToInt(age * fps) % total;
+        int column = frame % sheet.Columns;
+        int row = frame / sheet.Columns;
+        float width = 1f / sheet.Columns, height = 1f / sheet.Rows;
+        spriteBlock.Clear();
+        spriteBlock.SetTexture("_MainTex", sheet.Texture);
+        spriteBlock.SetVector("_MainTex_ST", new Vector4(width, height, column * width, 1f - (row + 1) * height));
+        renderer.SetPropertyBlock(spriteBlock);
+    }
 }

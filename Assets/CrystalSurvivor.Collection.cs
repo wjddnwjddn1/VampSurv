@@ -181,8 +181,9 @@ public sealed partial class CrystalSurvivor
     private static (OfferKind Kind, int Index) CollectionBanKey(Offer offer) => offer.Kind switch
     {
         OfferKind.WeaponLevel => (OfferKind.NewWeapon, offer.Index),
-        OfferKind.PassiveLevel => (OfferKind.NewPassive, offer.Index),
+        OfferKind.NewPassive or OfferKind.PassiveLevel => (OfferKind.NewPassive, UnpackPassiveOffer(offer.Index).Index),
         OfferKind.Soulstone => (OfferKind.Soulstone, (int)UnpackSoulstoneOffer(offer.Index).Mod),
+        OfferKind.CoreRelic => (OfferKind.CoreRelic, (int)UnpackCoreRelicOffer(offer.Index).Relic),
         _ => (offer.Kind, offer.Index)
     };
 
@@ -277,7 +278,7 @@ public sealed partial class CrystalSurvivor
         Card(new(78, 34, 1124, 654), new(.06f, .104f, .15f), 20f);
         Label(new(110, 51, 280, 52), "도감", 38, Text, true);
         if (Button(new(831, 56, 182, 44), "출격 스킬 장착", PanelLightColor, Mint)) OpenSkillsFrom(Phase.Collection);
-        if (Button(new(1023, 56, 147, 44), "돌아가기  T", PanelLightColor, Text)) phase = Phase.Menu;
+        if (Button(new(1023, 56, 147, 44), "돌아가기", PanelLightColor, Text)) phase = Phase.Menu;
         Label(new(110, 105, 1060, 27),
             $"전체 수집  {seen.Count}/{total}  ·  {percent}%   |   사전 봉인  {collectionSealed.Count}/{MaxSealedEntries}  (발견 항목 클릭 시 런 등장 제외)",
             16, Mint, true);

@@ -99,6 +99,7 @@ public sealed partial class CrystalSurvivor
     }
 
     private readonly List<CoreRelic> ownedCoreRelics = new();
+    private readonly SoulstoneRarity[] ownedCoreRarities = new SoulstoneRarity[6];
     private readonly List<PendingCoreBlast> pendingCoreBlasts = new();
     private readonly HashSet<int> offeredCoreMilestones = new();
     private readonly List<FieldVein> activeFieldVeins = new();
@@ -115,6 +116,39 @@ public sealed partial class CrystalSurvivor
     private int bloodstoneKillCounter;
 
     private bool HasCoreRelic(CoreRelic relic) => ownedCoreRelics.Contains(relic);
+    private SoulstoneRarity CoreRelicRarity(CoreRelic relic)
+    {
+        SoulstoneRarity r = ownedCoreRarities[(int)relic];
+        return r < SoulstoneRarity.Rare ? SoulstoneRarity.Rare : r;
+    }
+    private float CoreRelicScale(CoreRelic relic) => CoreRelicRarity(relic) switch
+    {
+        SoulstoneRarity.Legendary => 1.65f,
+        SoulstoneRarity.Epic => 1.30f,
+        _ => 1.0f
+    };
+
+    private static int PackCoreRelicOffer(CoreRelic relic, SoulstoneRarity rarity) =>
+        ((int)relic & 0xFF) | ((int)rarity << 8);
+
+    private static (CoreRelic Relic, SoulstoneRarity Rarity) UnpackCoreRelicOffer(int packed)
+    {
+        int idx = Mathf.Clamp(packed & 0xFF, 0, CoreRelicCatalog.Length - 1);
+        int r = packed >> 8;
+        SoulstoneRarity rarity = r <= 0 ? SoulstoneRarity.Rare : (SoulstoneRarity)Mathf.Clamp(r, 1, 3);
+        return ((CoreRelic)idx, rarity);
+    }
+
+    private static (string Label, Color Color) CoreRelicCategory(CoreRelic relic) => relic switch
+    {
+        CoreRelic.RicochetPrism => ("투사체", new Color(.45f, .92f, 1f)),
+        CoreRelic.SiegeOverclock => ("진지", new Color(.42f, .96f, .78f)),
+        CoreRelic.ElementalDetonator => ("원소반응", new Color(1f, .54f, .24f)),
+        CoreRelic.BloodstoneFury => ("광전", new Color(1f, .40f, .50f)),
+        CoreRelic.SingularityCore => ("치명", new Color(.84f, .52f, 1f)),
+        _ => ("자원", new Color(1f, .82f, .34f))
+    };
+
     private bool CollectionSealActive => (!smokeTesting && !balanceTesting || sealTestingOverride) && collectionSealed.Count > 0;
     private bool CanSkipLevelUp => phase == Phase.Upgrade && !chestChoice && !coreAwakeningChoice;
 
@@ -123,14 +157,14 @@ public sealed partial class CrystalSurvivor
         get
         {
             float bonus = 0f;
-            if (HasCoreRelic(CoreRelic.SiegeOverclock) && stationaryTime >= .25f) bonus += .45f;
+            if (HasCoreRelic(CoreRelic.SiegeOverclock) && stationaryTime >= .25f) bonus += .45f * CoreRelicScale(CoreRelic.SiegeOverclock);
             if (elapsed < dashBuffUntil) bonus += dashBuffHaste;
             if (!smokeTesting && !balanceTesting && elapsed < gearOpeningHasteUntil) bonus += .25f;
             return bonus;
         }
     }
 
-    private float BenchmarkMagnetMultiplier => HasCoreRelic(CoreRelic.MidasExtractor) ? 1.35f : 1f;
+    private float BenchmarkMagnetMultiplier => HasCoreRelic(CoreRelic.MidasExtractor) ? 1f + .35f * CoreRelicScale(CoreRelic.MidasExtractor) : 1f;
     private float BenchmarkCritChanceBonus => elapsed < dashBuffUntil ? dashBuffCrit : 0f;
     private float BenchmarkDashCooldownScale => !smokeTesting && !balanceTesting && equippedGear == 3 ? .80f : 1f;
     private float BenchmarkExtraInvuln => !smokeTesting && !balanceTesting && equippedGear == 1 ? .25f : 0f;
@@ -141,7 +175,7 @@ public sealed partial class CrystalSurvivor
         if (HasCoreRelic(CoreRelic.BloodstoneFury) && maxHp > 1f)
         {
             float missing = Mathf.Clamp01(1f - hp / maxHp);
-            mult *= 1f + missing * .65f;
+            mult *= 1f + missing * .60f * CoreRelicScale(CoreRelic.BloodstoneFury);
         }
         if (!smokeTesting && !balanceTesting && equippedGear == 5 && target != null && (target.Elite || target.Kind == 2))
             mult *= 1.15f;
@@ -158,6 +192,7 @@ public sealed partial class CrystalSurvivor
     private void ResetBenchmarkRun()
     {
         ownedCoreRelics.Clear();
+        Array.Clear(ownedCoreRarities, 0, ownedCoreRarities.Length);
         pendingCoreBlasts.Clear();
         offeredCoreMilestones.Clear();
         coreAwakeningChoice = false;
@@ -249,7 +284,7 @@ public sealed partial class CrystalSurvivor
             }
             else Label(chip, $"슬롯 {s + 1} 비어있음", 11, Muted, false, TextAnchor.MiddleCenter);
         }
-        if (Button(new(skillPanel.x + 244, skillPanel.y + 16, 120, 44), "스킬 변경  G", Mint, Ink))
+        if (Button(new(skillPanel.x + 244, skillPanel.y + 16, 120, 44), "스킬 변경", Mint, Ink))
             OpenSkillsFrom(Phase.Loadout);
 
         for (int i = 0; i < Gear.Length; i++)
@@ -278,7 +313,7 @@ public sealed partial class CrystalSurvivor
             Label(new(row.x + 630, row.y, 236, row.height), status, 14, equipped ? Gold : available ? Mint : Muted,
                 equipped, TextAnchor.MiddleRight);
         }
-        if (Button(new(198, 612, 184, 44), "돌아가기   R", Mint, Ink)) phase = Phase.Menu;
+        if (Button(new(198, 612, 184, 44), "돌아가기", Mint, Ink)) phase = Phase.Menu;
     }
 
     // ---------- Field Objectives: Rare Veins, Cursed Shrine, Orbital Supply Drill ----------
@@ -294,7 +329,13 @@ public sealed partial class CrystalSurvivor
             stationaryTime += dt;
             if (HasCoreRelic(CoreRelic.SiegeOverclock) && stationaryTime >= .35f)
             {
-                shieldCharge = Mathf.Min(20f, shieldCharge + 3.5f * dt);
+                float maxShield = CoreRelicRarity(CoreRelic.SiegeOverclock) switch
+                {
+                    SoulstoneRarity.Legendary => 34f,
+                    SoulstoneRarity.Epic => 26f,
+                    _ => 20f
+                };
+                shieldCharge = Mathf.Min(maxShield, shieldCharge + 4.2f * CoreRelicScale(CoreRelic.SiegeOverclock) * dt);
                 shieldUntil = Mathf.Max(shieldUntil, elapsed + 1.5f);
             }
         }
@@ -718,7 +759,8 @@ public sealed partial class CrystalSurvivor
         while (offers.Count < targetCount && candidates.Count > 0)
         {
             int idx = Random.Range(0, candidates.Count);
-            offers.Add(new Offer(OfferKind.CoreRelic, (int)candidates[idx]));
+            SoulstoneRarity rarity = RollSoulstoneRarity(SoulstoneRarity.Rare);
+            offers.Add(new Offer(OfferKind.CoreRelic, PackCoreRelicOffer(candidates[idx], rarity)));
             candidates.RemoveAt(idx);
         }
         return offers.Count > 0;
@@ -731,7 +773,7 @@ public sealed partial class CrystalSurvivor
             offers.Clear();
             SoulstoneMod[] epicPool = { SoulstoneMod.Multicast, SoulstoneMod.BonusProjectile, SoulstoneMod.AreaSize, SoulstoneMod.CastHaste, SoulstoneMod.CritMastery };
             for (int i = 0; i < 3; i++)
-                offers.Add(new Offer(OfferKind.Soulstone, PackSoulstoneOffer(epicPool[(kills + i) % epicPool.Length], SoulstoneRarity.Epic)));
+                offers.Add(new Offer(OfferKind.Soulstone, PackSoulstoneOffer(epicPool[(kills + i) % epicPool.Length], RollSoulstoneRarity(SoulstoneRarity.Epic))));
             hp = Mathf.Min(maxHp, hp + maxHp * .30f);
             AwardLiveShards(6);
         }
@@ -743,27 +785,40 @@ public sealed partial class CrystalSurvivor
         phase = Phase.Upgrade;
     }
 
-    private void ApplyCoreRelicOffer(int index)
+    private void ApplyCoreRelicOffer(int packed)
     {
-        if (index < 0 || index >= CoreRelicCatalog.Length) return;
-        var relic = (CoreRelic)index;
+        var (relic, rarity) = UnpackCoreRelicOffer(packed);
+        int index = (int)relic;
         if (ownedCoreRelics.Contains(relic) || ownedCoreRelics.Count >= MaxCoreRelics) return;
         ownedCoreRelics.Add(relic);
+        ownedCoreRarities[index] = rarity;
         var info = CoreRelicCatalog[index];
+        Color col = SoulstoneRarityColor(rarity);
         PlayJingle(evolveJingle, .55f);
         if (actor && FxReady)
         {
-            FxSparkle(actor.position + Vector3.up * .5f, 18, info.Color, 1.2f);
-            FxShockwave(actor.position, 2.8f, info.Color, .35f, .28f);
+            FxSparkle(actor.position + Vector3.up * .5f, 18, col, 1.2f);
+            FxShockwave(actor.position, 2.8f, col, .35f, .28f);
         }
-        ShowToast($"코어 각성 장착 · {info.Name}!");
+        ShowToast($"{SoulstoneRarityLabel(rarity)} 코어 장착 · {info.Name}!");
     }
 
-    private (string Tag, string Name, string Detail, Color Color) DescribeCoreRelicOffer(int index)
+    private (string Tag, string Name, string Detail, Color Color) DescribeCoreRelicOffer(int packed)
     {
-        int clamped = Mathf.Clamp(index, 0, CoreRelicCatalog.Length - 1);
-        var item = CoreRelicCatalog[clamped];
-        return (item.Tag, item.Name, item.Detail, item.Color);
+        var (relic, rarity) = UnpackCoreRelicOffer(packed);
+        int r = (int)rarity; // 1 = Rare, 2 = Epic, 3 = Legendary
+        Color col = SoulstoneRarityColor(rarity);
+        string tag = $"{SoulstoneRarityLabel(rarity)} 코어";
+        string detail = relic switch
+        {
+            CoreRelic.RicochetPrism => $"직사 탄환 적중 시 주변 적에게 {(r >= 3 ? 2 : 1)}회 도탄 (피해 {(r >= 3 ? 90 : r == 2 ? 82 : 75)}%)",
+            CoreRelic.SiegeOverclock => $"정지 유지 시 공격·시전 빈도 +{(r == 3 ? 74 : r == 2 ? 58 : 45)}% 및 보호막 충전 (최대 {(r == 3 ? 34 : r == 2 ? 26 : 20)})",
+            CoreRelic.ElementalDetonator => $"빙결+화상 융해 폭발 · 출혈 4중첩 침식 파열 (위력 +{(r == 3 ? 65 : r == 2 ? 30 : 0)}%)",
+            CoreRelic.BloodstoneFury => $"잃은 체력 비례 피해 최대 +{(r == 3 ? 99 : r == 2 ? 78 : 60)}% · 적 {(r >= 3 ? 11 : r == 2 ? 13 : 15)}마리 처치마다 체력 {(r >= 3 ? 3 : 2)} 회복",
+            CoreRelic.SingularityCore => $"치명타 시 주변 적 흡인 및 비전 충격파 (피해 +{(r == 3 ? 46 : r == 2 ? 36 : 28)}, 재사용 {(r >= 3 ? "0.9" : "1.1")}초)",
+            _ => $"수집 반경 +{(r == 3 ? 58 : r == 2 ? 45 : 35)}% · 광맥·보스 조각 보너스 · 상자 3보상 대박 확률 {(r == 3 ? "3.5" : r == 2 ? "3.0" : "2.5")}배"
+        };
+        return (tag, CoreRelicCatalog[(int)relic].Name, detail, col);
     }
 
     private void DrawCoreRelicHud(float x, float y, bool compact)
@@ -771,23 +826,25 @@ public sealed partial class CrystalSurvivor
         if (ownedCoreRelics.Count == 0) return;
         for (int i = 0; i < ownedCoreRelics.Count; i++)
         {
-            int idx = (int)ownedCoreRelics[i];
+            CoreRelic relic = ownedCoreRelics[i];
+            int idx = (int)relic;
             var info = CoreRelicCatalog[idx];
+            Color rCol = SoulstoneRarityColor(CoreRelicRarity(relic));
             if (compact)
             {
                 Rect pill = new(x + i * 148f, y, 142f, 24f);
-                RoundFill(pill, Fade(info.Color, .22f), 12f);
+                RoundFill(pill, Fade(rCol, .22f), 12f);
                 Texture2D icon = GetCoreRelicIcon(idx);
                 if (icon) GUI.DrawTexture(new Rect(pill.x + 4f, pill.y + 2f, 20f, 20f), icon, ScaleMode.ScaleToFit, true);
-                Label(new Rect(pill.x + 27f, pill.y, 111f, 24f), info.Name, 11, info.Color, true);
+                Label(new Rect(pill.x + 27f, pill.y, 111f, 24f), info.Name, 11, rCol, true);
             }
             else
             {
-                Rect slot = new(x + i * 52f, y, 42f, 42f);
-                RoundFill(new Rect(slot.x - 2f, slot.y - 2f, slot.width + 4f, slot.height + 4f), Fade(info.Color, .75f), 12f);
-                Card(slot, PanelLightColor, 10f);
+                Rect slot = new(x + i * 44f, y, 38f, 38f);
+                RoundFill(new Rect(slot.x - 2f, slot.y - 2f, slot.width + 4f, slot.height + 4f), Fade(rCol, .85f), 11f);
+                Card(slot, PanelLightColor, 9f);
                 Texture2D icon = GetCoreRelicIcon(idx);
-                if (icon) GUI.DrawTexture(new Rect(slot.x + 4f, slot.y + 4f, 34f, 34f), icon, ScaleMode.ScaleToFit, true);
+                if (icon) GUI.DrawTexture(new Rect(slot.x + 4f, slot.y + 4f, 30f, 30f), icon, ScaleMode.ScaleToFit, true);
             }
         }
     }
@@ -816,7 +873,13 @@ public sealed partial class CrystalSurvivor
         Vector3 dir = nextTarget.Root.position - struckPos;
         dir.y = 0f;
         shot.Direction = dir.normalized;
-        shot.Hit *= .75f;
+        float bounceMult = CoreRelicRarity(CoreRelic.RicochetPrism) switch
+        {
+            SoulstoneRarity.Legendary => .90f,
+            SoulstoneRarity.Epic => .82f,
+            _ => .75f
+        };
+        shot.Hit *= bounceMult;
         shot.Life = Mathf.Max(shot.Life, .55f);
         shot.Root.position = struckPos + shot.Direction * .42f + Vector3.up * .48f;
         shot.Root.rotation = Quaternion.LookRotation(shot.Direction);
@@ -830,6 +893,7 @@ public sealed partial class CrystalSurvivor
         if (triggeringCoreReaction || enemy == null || enemy.Health <= 0f || enemy.ReactionCooldown > 0f) return;
         if (!HasCoreRelic(CoreRelic.ElementalDetonator)) return;
 
+        float detScale = CoreRelicScale(CoreRelic.ElementalDetonator);
         // 1) Melt Blast: Frost + Burn simultaneous
         if (enemy.SlowTime > 0f && enemy.BurnTime > 0f)
         {
@@ -838,7 +902,7 @@ public sealed partial class CrystalSurvivor
             enemy.BurnDps = 0f;
             enemy.ReactionCooldown = .8f;
             Vector3 center = enemy.Root.position;
-            TriggerCoreReactionBlast(center, 2.6f, 68f, "융해 폭발", SkillTag.Area | SkillTag.Fire | SkillTag.Frost, new Color(1f, .62f, .30f));
+            TriggerCoreReactionBlast(center, 2.6f, 68f * detScale, "융해 폭발", SkillTag.Area | SkillTag.Fire | SkillTag.Frost, new Color(1f, .62f, .30f));
             return;
         }
 
@@ -849,7 +913,7 @@ public sealed partial class CrystalSurvivor
             enemy.BleedTime = 0f;
             enemy.ReactionCooldown = .65f;
             Vector3 center = enemy.Root.position;
-            TriggerCoreReactionBlast(center, 2.4f, 56f, "침식 파열", SkillTag.Area | SkillTag.Physical, new Color(1f, .32f, .44f));
+            TriggerCoreReactionBlast(center, 2.4f, 56f * detScale, "침식 파열", SkillTag.Area | SkillTag.Physical, new Color(1f, .32f, .44f));
         }
     }
 
@@ -899,7 +963,8 @@ public sealed partial class CrystalSurvivor
 
         if (critical && HasCoreRelic(CoreRelic.SingularityCore) && elapsed >= singularityReadyAt)
         {
-            singularityReadyAt = elapsed + 1.2f;
+            SoulstoneRarity sTier = CoreRelicRarity(CoreRelic.SingularityCore);
+            singularityReadyAt = elapsed + (sTier == SoulstoneRarity.Legendary ? .9f : 1.1f);
             Vector3 center = enemy.Root.position;
             const float pullRadius = 3.6f;
             for (int i = 0; i < enemies.Count; i++)
@@ -911,7 +976,7 @@ public sealed partial class CrystalSurvivor
                 if (pull.sqrMagnitude <= pullRadius * pullRadius && pull.sqrMagnitude > .1f)
                     other.Root.position = MoveAroundProps(other.Root.position, Vector3.ClampMagnitude(pull, other.Kind == 2 ? .55f : 1.45f), other.Size * .68f);
             }
-            TriggerCoreReactionBlast(center, 2.3f, 28f, "중력 분쇄장", SkillTag.Area | SkillTag.Arcane, GravityViolet);
+            TriggerCoreReactionBlast(center, 2.3f, 28f * CoreRelicScale(CoreRelic.SingularityCore), "중력 분쇄장", SkillTag.Area | SkillTag.Arcane, GravityViolet);
         }
     }
 
@@ -919,11 +984,13 @@ public sealed partial class CrystalSurvivor
     {
         if (HasCoreRelic(CoreRelic.BloodstoneFury))
         {
+            SoulstoneRarity bTier = CoreRelicRarity(CoreRelic.BloodstoneFury);
+            int needed = bTier == SoulstoneRarity.Legendary ? 11 : bTier == SoulstoneRarity.Epic ? 13 : 15;
             bloodstoneKillCounter++;
-            if (bloodstoneKillCounter >= 15)
+            if (bloodstoneKillCounter >= needed)
             {
                 bloodstoneKillCounter = 0;
-                hp = Mathf.Min(maxHp, hp + 2f);
+                hp = Mathf.Min(maxHp, hp + (bTier == SoulstoneRarity.Legendary ? 3f : 2f));
                 if (FxReady && actor) FxSparkle(actor.position + Vector3.up * .4f, 4, Coral, .4f);
             }
         }
@@ -946,14 +1013,14 @@ public sealed partial class CrystalSurvivor
         switch (mod)
         {
             case SoulstoneMod.DashVolt:
-                dashVoltDamage += rarity == 2 ? 54f : rarity == 1 ? 38f : 26f;
+                dashVoltDamage += rarity == 3 ? 78f : rarity == 2 ? 54f : rarity == 1 ? 38f : 26f;
                 break;
             case SoulstoneMod.DashReload:
-                dashReloadSeconds += rarity == 2 ? 2.6f : rarity == 1 ? 1.8f : 1.2f;
-                dashReloadHaste = Mathf.Max(dashReloadHaste, rarity == 2 ? .50f : rarity == 1 ? .35f : .25f);
+                dashReloadSeconds += rarity == 3 ? 3.6f : rarity == 2 ? 2.6f : rarity == 1 ? 1.8f : 1.2f;
+                dashReloadHaste = Mathf.Max(dashReloadHaste, rarity == 3 ? .65f : rarity == 2 ? .50f : rarity == 1 ? .35f : .25f);
                 break;
             case SoulstoneMod.DashShockwave:
-                dashShockwaveDamage += rarity == 2 ? 64f : rarity == 1 ? 46f : 32f;
+                dashShockwaveDamage += rarity == 3 ? 92f : rarity == 2 ? 64f : rarity == 1 ? 46f : 32f;
                 break;
         }
     }
@@ -1089,7 +1156,7 @@ public sealed partial class CrystalSurvivor
             OfferKind.NewWeapon or OfferKind.WeaponLevel or OfferKind.Evolve =>
                 collectionSealed.Contains((CollectionKind.Weapon, offer.Index.ToString())),
             OfferKind.NewPassive or OfferKind.PassiveLevel =>
-                collectionSealed.Contains((CollectionKind.Passive, offer.Index.ToString())),
+                collectionSealed.Contains((CollectionKind.Passive, UnpackPassiveOffer(offer.Index).Index.ToString())),
             OfferKind.Skill =>
                 collectionSealed.Contains((CollectionKind.Skill, offer.Index.ToString())),
             OfferKind.Soulstone =>
@@ -1139,7 +1206,7 @@ public sealed partial class CrystalSurvivor
             RollOffers();
             if (offers.Count != 4)
                 throw new Exception($"4th card meta upgrade produced {offers.Count} offers instead of 4");
-            if (offers[3].Kind == OfferKind.Heal && weapons.Count < WeaponLimit)
+            if (offers[3].Kind == OfferKind.Heal && ActiveSlotRoom)
                 throw new Exception("4th card was wrongly truncated and replaced with fallback Heal");
 
             // NarrowDeck daily rule must cap at 2 offers even when evolutions/4th card exist

@@ -203,6 +203,7 @@ public sealed partial class CrystalSurvivor
                 OfferKind.Heal => hp < maxHp * .5f ? 40 : 1,
                 OfferKind.Soulstone => UnpackSoulstoneOffer(offers[i].Index).Rarity switch
                 {
+                    SoulstoneRarity.Legendary => 34,
                     SoulstoneRarity.Epic => 24,
                     SoulstoneRarity.Rare => 17,
                     _ => 12

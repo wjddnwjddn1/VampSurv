@@ -148,7 +148,7 @@ public sealed partial class CrystalSurvivor
         Card(chip, PanelColor, 17);
         RoundFill(new Rect(chip.x + 14, chip.y + chip.height - 6, chip.width - 28, 3), new Color(1f, 1f, 1f, .1f), 1.5f);
         RoundFill(new Rect(chip.x + 14, chip.y + chip.height - 6, (chip.width - 28) * progress, 3), Sky, 1.5f);
-        Label(new Rect(chip.x, chip.y - 2, chip.width, chip.height), left > 0f ? $"대시  {left:0.0}초" : "SPACE 대시", 13,
+        Label(new Rect(chip.x, chip.y - 2, chip.width, chip.height), left > 0f ? $"대시  {left:0.0}초" : "대시 준비", 13,
             left > 0f ? Muted : Sky, true, TextAnchor.MiddleCenter);
     }
 
@@ -181,7 +181,10 @@ public sealed partial class CrystalSurvivor
         });
         PlayJingle(chestJingle, .6f);
 
-        float tripleChance = ChestTripleChance * (HasCoreRelic(CoreRelic.MidasExtractor) ? 2.5f : 1f);
+        float midasMult = !HasCoreRelic(CoreRelic.MidasExtractor) ? 1f
+            : CoreRelicRarity(CoreRelic.MidasExtractor) == SoulstoneRarity.Legendary ? 3.5f
+            : CoreRelicRarity(CoreRelic.MidasExtractor) == SoulstoneRarity.Epic ? 3.0f : 2.5f;
+        float tripleChance = ChestTripleChance * midasMult;
         if (Random.value < tripleChance && choices.TrueForAll(c => c.Kind != OfferKind.Heal))
         {
             // Applied one by one so a weapon can take two levels from one chest.

@@ -215,7 +215,7 @@ public sealed partial class CrystalSurvivor
         if (completed && progress.LastDate == DailyDateId(today.Date) && progress.Streak > 1)
             status = $"달성 완료 · {progress.Streak}일 연속";
         bool clicked = Button(rect, "", PanelColor, Text);
-        Label(new(rect.x + 20, rect.y + 11, 265, 25), "오늘의 원정   O", 22, Mint, true);
+        Label(new(rect.x + 20, rect.y + 11, 265, 25), "오늘의 변칙 원정", 22, Mint, true);
         Label(new(rect.x + 280, rect.y + 12, rect.width - 300, 23), status,
             14, completed ? Mint : Muted, true, TextAnchor.MiddleRight);
         Label(new(rect.x + 20, rect.y + 39, rect.width - 40, 20),

@@ -7,10 +7,9 @@ using Random = UnityEngine.Random;
 // weapon evolutions, chests, healing and magnet drops, elite enemies and wave events.
 public sealed partial class CrystalSurvivor
 {
-    private const int WeaponLimit = 4;
-    private const int PassiveLimit = 4;
+    private const int MaxActiveSlots = 6;
     private const int MaxWeaponLevel = 5;
-    private const int MaxPassiveLevel = 5;
+    private const int MaxPassiveLevel = 99;
     private const int RerollsPerRun = 2;
     private const int EnemyLimit = 150;
 
@@ -70,12 +69,32 @@ public sealed partial class CrystalSurvivor
 
     private float DamageScale => damageMultiplier * (1f + .10f * passiveRanks[(int)Passive.Might]);
     private float SpeedScale => attackSpeed * (1f + .08f * passiveRanks[(int)Passive.Gears] + soulCastHaste + BenchmarkCastHasteBonus);
-    private float MoveScale => movementMultiplier * (1f + .07f * passiveRanks[(int)Passive.Boots] + soulMoveBonus);
+    private float MoveScale => movementMultiplier * (1f + Mathf.Min(.70f, .07f * passiveRanks[(int)Passive.Boots]) + soulMoveBonus);
     private float MagnetScale => (1f + .20f * passiveRanks[(int)Passive.Lantern]) * BenchmarkMagnetMultiplier;
     private float AreaScale => 1f + .10f * passiveRanks[(int)Passive.Lens] + soulAreaBonus;
     private float CritChance => CriticalChance + .04f * passiveRanks[(int)Passive.Luck] + soulCritChanceBonus + BenchmarkCritChanceBonus;
     private float Regeneration => .3f * passiveRanks[(int)Passive.Moss] + soulRegenBonus;
     private int OwnedPassives => Array.FindAll(passiveRanks, rank => rank > 0).Length;
+
+    private int LearnedRunSkillCount
+    {
+        get
+        {
+            int count = 0;
+            for (int i = 0; i < runSkillRanks.Length; i++)
+                if (runSkillRanks[i] > 0) count++;
+            return count;
+        }
+    }
+
+    private int TotalActiveCount => weapons.Count + EquippedSkillCount + LearnedRunSkillCount;
+    private bool ActiveSlotRoom => TotalActiveCount < MaxActiveSlots;
+
+    private static int PackPassiveOffer(int passiveIndex, SoulstoneRarity rarity) =>
+        (Mathf.Clamp(passiveIndex, 0, PassiveCatalog.Length - 1) & 0xFF) | ((int)rarity << 8);
+
+    private static (int Index, SoulstoneRarity Rarity) UnpackPassiveOffer(int packed) =>
+        (Mathf.Clamp(packed & 0xFF, 0, PassiveCatalog.Length - 1), (SoulstoneRarity)Mathf.Clamp(packed >> 8, 0, 3));
 
     // A second line "수정 탄환 진화 재료" when this passive evolves a weapon the player owns.
     private string EvolutionHint(int passive)
@@ -89,6 +108,10 @@ public sealed partial class CrystalSurvivor
     private static string WeaponName(Attack attack) => Array.Find(Roster, hero => hero.Attack == attack).Power;
     private static string WeaponDescription(Attack attack) => Array.Find(Roster, hero => hero.Attack == attack).Description;
     private static float WeaponInterval(Attack attack) => Array.Find(Roster, hero => hero.Attack == attack).Interval;
+    private float WeaponInterval(Weapon weapon) =>
+        ((weapon.Primary ? Roster[selection].Interval : WeaponInterval(weapon.Attack))
+        * (1f - .06f * (weapon.Level - 1)) * (weapon.Evolved && weapon.Attack == Attack.Bolt ? .7f : 1f))
+        / Mathf.Max(.1f, SpeedScale);
     private static float WeaponRange(Attack attack) => attack switch
     {
         Attack.Pulse => 3.4f, Attack.Pierce => 14f, Attack.Mine => 8f, Attack.Whip => 4.4f, Attack.Orbit => 6f, _ => 12f
@@ -289,29 +312,30 @@ public sealed partial class CrystalSurvivor
         offers.Clear();
         if (TryRollMilestoneCoreOffers()) return;
         var pool = new List<(Offer Offer, float Weight)>();
-        bool weaponRoom = weapons.Count < WeaponLimit;
+        bool weaponRoom = ActiveSlotRoom;
         foreach (Attack attack in Enum.GetValues(typeof(Attack)))
         {
             Weapon owned = weapons.Find(w => w.Attack == attack);
             if (owned == null)
             {
-                if (weaponRoom && IsWeaponUnlocked(attack)) pool.Add((new Offer(OfferKind.NewWeapon, (int)attack), 1f));
+                if (weaponRoom && IsWeaponUnlocked(attack)) pool.Add((new Offer(OfferKind.NewWeapon, (int)attack), .9f));
             }
-            else if (owned.Level < MaxWeaponLevel) pool.Add((new Offer(OfferKind.WeaponLevel, (int)attack), 2.2f));
+            else if (owned.Level < MaxWeaponLevel) pool.Add((new Offer(OfferKind.WeaponLevel, (int)attack), 2.1f));
             else if (!owned.Evolved && passiveRanks[(int)Evolutions[(int)attack].Partner] > 0 && (!endlessMode || elapsed >= EndlessEvolveTime))
             {
                 var evolution = new Offer(OfferKind.Evolve, (int)attack);
                 if (!IsCollectionBanned(evolution) && !IsCollectionSealed(evolution)) offers.Add(evolution);
             }
         }
-        bool passiveRoom = OwnedPassives < PassiveLimit;
         for (int i = 0; i < passiveRanks.Length; i++)
         {
-            if (passiveRanks[i] == 0 && passiveRoom) pool.Add((new Offer(OfferKind.NewPassive, i), 1f));
-            else if (passiveRanks[i] > 0 && passiveRanks[i] < MaxPassiveLevel) pool.Add((new Offer(OfferKind.PassiveLevel, i), 1.6f));
+            if (passiveRanks[i] >= MaxPassiveLevel) continue;
+            SoulstoneRarity pRarity = RollSoulstoneRarity();
+            OfferKind pKind = passiveRanks[i] == 0 ? OfferKind.NewPassive : OfferKind.PassiveLevel;
+            float pWeight = passiveRanks[i] == 0 ? .88f : 1.18f;
+            pool.Add((new Offer(pKind, PackPassiveOffer(i, pRarity)), pWeight));
         }
-        int learned = 0;
-        foreach (byte rank in runSkillRanks) if (rank > 0) learned++;
+        int learned = LearnedRunSkillCount;
         int exclusiveIdx = (int)CurrentClassSpec.ExclusiveSkill;
         for (int i = 0; i < SkillCatalog.Length; i++)
         {
@@ -319,8 +343,8 @@ public sealed partial class CrystalSurvivor
             if (rank >= 3) continue;
             bool isHeroSignature = i == exclusiveIdx;
             if (!isHeroSignature && i >= 4 && !IsSkillAvailable(i)) continue;
-            if (rank == 0 && learned >= DynamicRunSkillLimit && !isHeroSignature) continue;
-            pool.Add((new Offer(OfferKind.Skill, i), isHeroSignature ? 1.35f : .55f));
+            if (rank == 0 && !ActiveSlotRoom && !(isHeroSignature && learned > 0)) continue;
+            pool.Add((new Offer(OfferKind.Skill, i), isHeroSignature ? 1.35f : .62f));
         }
         AddSoulstoneOffersToPool(pool);
         if (collectionBan.HasValue) pool.RemoveAll(entry => IsCollectionBanned(entry.Offer));
@@ -363,7 +387,7 @@ public sealed partial class CrystalSurvivor
         switch (offer.Kind)
         {
             case OfferKind.NewWeapon:
-                if (weapons.Count < WeaponLimit && weapons.Find(w => w.Attack == (Attack)offer.Index) == null)
+                if (ActiveSlotRoom && weapons.Find(w => w.Attack == (Attack)offer.Index) == null)
                 {
                     weapons.Add(new Weapon { Attack = (Attack)offer.Index, Timer = .2f });
                     MarkSeen(CollectionKind.Weapon, offer.Index);
@@ -394,14 +418,20 @@ public sealed partial class CrystalSurvivor
             }
             case OfferKind.NewPassive:
             case OfferKind.PassiveLevel:
-                passiveRanks[offer.Index] = Mathf.Min(MaxPassiveLevel, passiveRanks[offer.Index] + 1);
-                MarkSeen(CollectionKind.Passive, offer.Index);
-                if (offer.Index == (int)Passive.Armor)
+            {
+                var (pIdx, pRarity) = UnpackPassiveOffer(offer.Index);
+                int prev = passiveRanks[pIdx];
+                int step = 1 + (int)pRarity;
+                passiveRanks[pIdx] = Mathf.Min(MaxPassiveLevel, prev + step);
+                int added = passiveRanks[pIdx] - prev;
+                MarkSeen(CollectionKind.Passive, pIdx);
+                if (pIdx == (int)Passive.Armor && added > 0)
                 {
-                    maxHp += 15f;
-                    hp += 15f;
+                    maxHp += 15f * added;
+                    hp += 15f * added;
                 }
                 break;
+            }
             case OfferKind.Skill:
                 ApplySkillUpgrade(offer.Index);
                 break;
@@ -417,49 +447,104 @@ public sealed partial class CrystalSurvivor
         }
     }
 
+    private (string Label, Color Color) OfferCategoryBadge(Offer offer)
+    {
+        switch (offer.Kind)
+        {
+            case OfferKind.NewWeapon:
+            case OfferKind.WeaponLevel:
+            case OfferKind.Evolve:
+                return TagCategoryBadge(AttackTags((Attack)offer.Index));
+            case OfferKind.Skill:
+                return TagCategoryBadge(SkillTagsFor((SkillId)offer.Index));
+            case OfferKind.NewPassive:
+            case OfferKind.PassiveLevel:
+            {
+                int pIdx = UnpackPassiveOffer(offer.Index).Index;
+                return (Passive)pIdx switch
+                {
+                    Passive.Might => ("공격", new Color(1f, .54f, .46f)),
+                    Passive.Gears => ("가속", new Color(.52f, .96f, .68f)),
+                    Passive.Boots => ("기동", new Color(.64f, .96f, .46f)),
+                    Passive.Lantern => ("자원", new Color(1f, .84f, .36f)),
+                    Passive.Armor or Passive.Moss => ("생존", new Color(.56f, .92f, .62f)),
+                    Passive.Lens => ("광역", new Color(1f, .70f, .28f)),
+                    _ => ("행운", new Color(1f, .86f, .42f))
+                };
+            }
+            case OfferKind.Soulstone:
+                return SoulstoneModCategory(UnpackSoulstoneOffer(offer.Index).Mod);
+            case OfferKind.CoreRelic:
+                return CoreRelicCategory(UnpackCoreRelicOffer(offer.Index).Relic);
+            default:
+                return ("회복", new Color(1f, .52f, .56f));
+        }
+    }
+
+    private static (string Label, Color Color) TagCategoryBadge(SkillTag tags)
+    {
+        if ((tags & SkillTag.Fire) != 0) return ("화염", new Color(1f, .52f, .24f));
+        if ((tags & SkillTag.Frost) != 0) return ("냉기", new Color(.48f, .88f, 1f));
+        if ((tags & SkillTag.Shock) != 0) return ("전격", new Color(.44f, .80f, 1f));
+        if ((tags & SkillTag.Arcane) != 0) return ("비전", new Color(.84f, .58f, 1f));
+        if ((tags & SkillTag.Melee) != 0) return ("근접", new Color(.56f, .94f, .68f));
+        if ((tags & SkillTag.Projectile) != 0) return ("투사체", new Color(.42f, .92f, 1f));
+        return ("전술", Mint);
+    }
+
     private (string Tag, string Name, string Detail, Color Color) DescribeOffer(Offer offer)
     {
         switch (offer.Kind)
         {
             case OfferKind.NewWeapon:
-                return ("새 무기", WeaponName((Attack)offer.Index), WeaponDescription((Attack)offer.Index), Mint);
+                return ("▲ 액티브 습득", WeaponName((Attack)offer.Index), WeaponDescription((Attack)offer.Index), SoulstoneRarityColor(SoulstoneRarity.Rare));
             case OfferKind.WeaponLevel:
             {
                 Weapon weapon = weapons.Find(w => w.Attack == (Attack)offer.Index);
                 int next = (weapon?.Level ?? 0) + 1;
-                string extra = next == MaxWeaponLevel ? " · 최대 레벨" : "";
-                return ($"무기 Lv.{next - 1} → {next}", WeaponName((Attack)offer.Index), $"피해와 범위 증가, 더 빠른 공격{extra}", Mint);
+                string extra = next == MaxWeaponLevel ? " · 최대 레벨(진화 준비)" : "";
+                Color wCol = next >= MaxWeaponLevel ? SoulstoneRarityColor(SoulstoneRarity.Epic)
+                    : next >= 3 ? SoulstoneRarityColor(SoulstoneRarity.Rare)
+                    : SoulstoneRarityColor(SoulstoneRarity.Common);
+                return ($"액티브 Lv.{next - 1}→{next}", WeaponName((Attack)offer.Index), $"공격 피해·범위·연사 속도 강화{extra}", wCol);
             }
             case OfferKind.Evolve:
-                return ("진화", Evolutions[offer.Index].Name,
-                    $"{WeaponName((Attack)offer.Index)}이(가) 강력한 형태로 진화합니다.", new Color(1f, .45f, .75f));
+                return ("✦ 최종 진화", Evolutions[offer.Index].Name,
+                    $"{WeaponName((Attack)offer.Index)}이(가) 궁극 형태로 각성합니다.", new Color(1f, .45f, .75f));
             case OfferKind.NewPassive:
-                return ("새 장신구", PassiveCatalog[offer.Index].Name, PassiveCatalog[offer.Index].Effect + EvolutionHint(offer.Index), new Color(.55f, .8f, 1f));
             case OfferKind.PassiveLevel:
-                return ($"장신구 Lv.{passiveRanks[offer.Index]} → {passiveRanks[offer.Index] + 1}", PassiveCatalog[offer.Index].Name,
-                    PassiveCatalog[offer.Index].Effect, new Color(.55f, .8f, 1f));
+            {
+                var (pIdx, pRarity) = UnpackPassiveOffer(offer.Index);
+                int cur = passiveRanks[pIdx];
+                int step = 1 + (int)pRarity;
+                string stepText = step > 1 ? $" (+{step}단 도약!)" : "";
+                string lvLine = cur == 0 ? $"Lv.1{stepText} 습득" : $"Lv.{cur} → {cur + step}{stepText}";
+                return (SoulstoneRarityLabel(pRarity), PassiveCatalog[pIdx].Name,
+                    $"{lvLine} · {PassiveCatalog[pIdx].Effect}{EvolutionHint(pIdx)}", SoulstoneRarityColor(pRarity));
+            }
             case OfferKind.Skill:
             {
                 int rank = SkillRank(offer.Index);
                 bool exclusive = offer.Index == (int)CurrentClassSpec.ExclusiveSkill;
-                string tag = rank == 0 ? (exclusive ? "전용 액티브" : "새 자동 스킬") : $"스킬 Lv.{rank} → {rank + 1}";
+                string tag = rank == 0 ? (exclusive ? "◆ 전용 액티브" : "▲ 액티브 습득") : $"액티브 Lv.{rank}→{rank + 1}";
+                Color sCol = exclusive || rank + 1 >= 3 ? SoulstoneRarityColor(SoulstoneRarity.Epic) : SoulstoneRarityColor(SoulstoneRarity.Rare);
                 string detail;
                 if (rank == 0)
                 {
                     int victim = RunSkillReplacementVictim();
                     detail = victim >= 0
-                        ? $"{SkillCatalog[offer.Index].Effect} (교체: {SkillCatalog[victim].Name} · Tab 변경)"
+                        ? $"{SkillCatalog[offer.Index].Effect} (교체: {SkillCatalog[victim].Name})"
                         : SkillCatalog[offer.Index].Effect;
                 }
-                else detail = offer.Index >= ExclusiveSkillStartIndex ? "위력 상승 · 재사용 대기시간 단축" : "재사용 대기시간 20% 단축";
-                return (tag, SkillCatalog[offer.Index].Name, detail, exclusive ? Accent : Gold);
+                else detail = offer.Index >= ExclusiveSkillStartIndex ? "스킬 위력 상승 · 재사용 대기시간 단축" : "재사용 대기시간 20% 단축";
+                return (tag, SkillCatalog[offer.Index].Name, detail, sCol);
             }
             case OfferKind.Soulstone:
                 return DescribeSoulstoneOffer(offer.Index);
             case OfferKind.CoreRelic:
                 return DescribeCoreRelicOffer(offer.Index);
             default:
-                return ("회복", "수정 도시락", "체력 30% 회복", new Color(1f, .5f, .5f));
+                return ("● 보급", "수정 도시락", "즉시 최대 체력의 30% 회복", SoulstoneRarityColor(SoulstoneRarity.Common));
         }
     }
 

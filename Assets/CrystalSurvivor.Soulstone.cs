@@ -31,7 +31,7 @@ public sealed partial class CrystalSurvivor
         Arcane = 1 << 9
     }
 
-    private enum SoulstoneRarity { Common, Rare, Epic }
+    private enum SoulstoneRarity { Common, Rare, Epic, Legendary }
 
     private enum SoulstoneMod
     {
@@ -82,6 +82,8 @@ public sealed partial class CrystalSurvivor
     private sealed class SoulZone
     {
         public Transform Root, Head;
+        public Renderer GroundFx;
+        public string GroundFxName;
         public SoulZoneKind Kind;
         public Vector3 Position;
         public float Radius, Age, Duration, TickTimer, TickInterval, Damage;
@@ -129,22 +131,24 @@ public sealed partial class CrystalSurvivor
 
     private static Color SoulstoneRarityColor(SoulstoneRarity rarity) => rarity switch
     {
-        SoulstoneRarity.Epic => new Color(.82f, .48f, 1f),
-        SoulstoneRarity.Rare => new Color(.42f, .80f, 1f),
-        _ => new Color(.39f, .95f, .77f)
+        SoulstoneRarity.Legendary => new Color(1f, .78f, .22f),
+        SoulstoneRarity.Epic => new Color(.82f, .42f, 1f),
+        SoulstoneRarity.Rare => new Color(.30f, .76f, 1f),
+        _ => new Color(.74f, .80f, .88f)
     };
 
     private static string SoulstoneRarityLabel(SoulstoneRarity rarity) => rarity switch
     {
-        SoulstoneRarity.Epic => "영웅 특성",
-        SoulstoneRarity.Rare => "희귀 특성",
-        _ => "일반 특성"
+        SoulstoneRarity.Legendary => "★ 전설",
+        SoulstoneRarity.Epic => "◆ 영웅",
+        SoulstoneRarity.Rare => "▲ 희귀",
+        _ => "● 일반"
     };
 
     private static int PackSoulstoneOffer(SoulstoneMod mod, SoulstoneRarity rarity) => (int)mod | ((int)rarity << 8);
 
     private static (SoulstoneMod Mod, SoulstoneRarity Rarity) UnpackSoulstoneOffer(int packed) =>
-        ((SoulstoneMod)(packed & 0xFF), (SoulstoneRarity)Mathf.Clamp(packed >> 8, 0, 2));
+        ((SoulstoneMod)(packed & 0xFF), (SoulstoneRarity)Mathf.Clamp(packed >> 8, 0, 3));
 
     private static SkillTag AttackTags(Attack attack) => attack switch
     {
@@ -473,11 +477,11 @@ public sealed partial class CrystalSurvivor
                 Color arcane = new(.82f, .50f, 1f);
                 float radius = 3.2f;
                 AreaHit(impact, radius, 54f * rankPower, arcane, showRing: !FxReady);
-                if (FxReady)
+                PlayEffect("meteor_arcane", impact, radius * AreaScale * 1.45f, () =>
                 {
-                    FxExplosion(impact, radius * AreaScale, arcane);
-                    FxShockwave(impact, radius * AreaScale, arcane, .35f, .32f);
-                }
+                    if (FxReady) FxExplosion(impact, radius * AreaScale, arcane);
+                });
+                if (FxReady) FxShockwave(impact, radius * AreaScale, arcane, .35f, .32f);
                 PlaySfx(boomSound, .65f, .1f);
                 Shake(.16f, .14f);
                 SpawnSoulZone(SoulZoneKind.ArcanePool, impact, 2.5f, 3.8f, 11f * rankPower, SkillTag.Area | SkillTag.Lasting | SkillTag.Arcane);
@@ -529,6 +533,7 @@ public sealed partial class CrystalSurvivor
                         AreaHit(pos, 2.4f, 34f * power, Lava, showRing: !FxReady);
                         AreaBurn(pos, 2.4f, 12f * power);
                         damageSource = saved;
+                        PlayEffect("explosion", pos, 3.2f * AreaScale);
                         if (FxReady)
                         {
                             FxExplosion(pos, 2.4f * AreaScale, Lava);
@@ -548,6 +553,7 @@ public sealed partial class CrystalSurvivor
             {
                 Enemy target = Nearest(origin, 13f);
                 if (target == null) return false;
+                PlayEffect("volley", target.Root.position, 3.2f * AreaScale);
                 SpawnSoulZone(SoulZoneKind.ArrowRain, target.Root.position, 3.4f, 3.6f, 14f * rankPower, SkillTag.Projectile | SkillTag.Area | SkillTag.Lasting | SkillTag.Physical);
                 PlaySfx(pierceSound, .38f, .1f);
                 return true;
@@ -564,6 +570,7 @@ public sealed partial class CrystalSurvivor
             {
                 Enemy target = Nearest(origin, 12f);
                 if (target == null) return false;
+                PlayEffect("frost", target.Root.position, 3.4f * AreaScale);
                 SpawnSoulZone(SoulZoneKind.FrostVortex, target.Root.position, 3.8f, 4.5f, 12f * rankPower, SkillTag.Area | SkillTag.Lasting | SkillTag.Frost);
                 PlaySfx(resonanceSound, .45f, .1f);
                 return true;
@@ -572,6 +579,7 @@ public sealed partial class CrystalSurvivor
             {
                 Enemy target = Nearest(origin, 10f);
                 if (target == null) return false;
+                PlayEffect("venom_hit", target.Root.position, 3.0f * AreaScale);
                 SpawnSoulZone(SoulZoneKind.VenomPool, target.Root.position, 3.0f, 4.8f, 9f * rankPower, SkillTag.Area | SkillTag.Lasting | SkillTag.Arcane);
                 PlaySfx(whooshSound, .38f, .1f);
                 return true;
@@ -625,6 +633,8 @@ public sealed partial class CrystalSurvivor
         var root = new GameObject($"Soulstone zone {kind}").transform;
         root.position = center;
         Transform head = null;
+        Renderer groundFx = null;
+        string groundFxName = null;
 
         if (kind == SoulZoneKind.Turret)
         {
@@ -663,19 +673,35 @@ public sealed partial class CrystalSurvivor
         }
         else
         {
-            Transform ring = MakeCircle(Vector3.zero, color);
-            ring.SetParent(root, false);
-            ring.localScale = new Vector3(radius, 1f, radius);
-            if (kind == SoulZoneKind.MagmaPool && LavaGlowMaterial())
+            groundFxName = kind switch
             {
-                // Molten pool: an additive hot core over a wider dim glow, instead of a flat brown disc.
-                LavaGlowQuad(root, radius * 2.3f, .03f, .55f);
-                LavaGlowQuad(root, radius * 1.3f, .04f, 1f);
+                SoulZoneKind.ArcanePool => "zone_arcane",
+                SoulZoneKind.FrostVortex => "zone_frost",
+                SoulZoneKind.VenomPool => "zone_venom",
+                SoulZoneKind.MagmaPool => "zone_magma",
+                SoulZoneKind.ArrowRain => "zone_arrow",
+                _ => null
+            };
+            groundFx = AttachGroundEffectSheet(groundFxName, root, radius * 2.25f);
+            if (!groundFx)
+            {
+                Transform ring = MakeCircle(Vector3.zero, color);
+                ring.SetParent(root, false);
+                ring.localScale = new Vector3(radius, 1f, radius);
+                if (kind == SoulZoneKind.MagmaPool && LavaGlowMaterial())
+                {
+                    LavaGlowQuad(root, radius * 2.3f, .03f, .55f);
+                    LavaGlowQuad(root, radius * 1.3f, .04f, 1f);
+                }
+                else
+                {
+                    Transform disc = Shape("Zone glow", PrimitiveType.Cylinder, new(0f, .018f, 0f), new(radius * 1.9f, .006f, radius * 1.9f), color * .42f, root);
+                    disc.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+                }
             }
-            else
+            else if (kind == SoulZoneKind.MagmaPool && LavaGlowMaterial())
             {
-                Transform disc = Shape("Zone glow", PrimitiveType.Cylinder, new(0f, .018f, 0f), new(radius * 1.9f, .006f, radius * 1.9f), color * .42f, root);
-                disc.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+                LavaGlowQuad(root, radius * 1.75f, .02f, .42f);
             }
         }
 
@@ -683,6 +709,8 @@ public sealed partial class CrystalSurvivor
         {
             Root = root,
             Head = head,
+            GroundFx = groundFx,
+            GroundFxName = groundFxName,
             Kind = kind,
             Position = center,
             Radius = radius,
@@ -705,6 +733,9 @@ public sealed partial class CrystalSurvivor
                 activeSoulZones.RemoveAt(i);
                 continue;
             }
+
+            if (zone.GroundFx)
+                UpdateGroundEffectSheet(zone.GroundFx, zone.GroundFxName, zone.Age, 14f);
 
             if (zone.Kind == SoulZoneKind.Whirlwind && actor)
             {
@@ -758,16 +789,29 @@ public sealed partial class CrystalSurvivor
                 continue;
             }
 
-            if (FxReady)
+            Vector2 jitter = Random.insideUnitCircle * (zone.Radius * .55f);
+            Vector3 fxSpot = zone.Position + new Vector3(jitter.x, 0f, jitter.y);
+            switch (zone.Kind)
             {
-                if (zone.Kind == SoulZoneKind.ArrowRain)
-                    FxSparkle(zone.Position + Vector3.up * .8f, 5, Sky, zone.Radius * .65f);
-                else if (zone.Kind == SoulZoneKind.MagmaPool)
-                    FxEmbers(zone.Position, 3, Lava, 2.2f);
-                else if (zone.Kind == SoulZoneKind.VenomPool)
-                    FxDust(zone.Position, zone.Radius * .55f, 3, new Color(.45f, .95f, .44f, .75f));
-                else if (zone.Kind == SoulZoneKind.FrostVortex)
-                    FxSparkle(zone.Position + Vector3.up * .35f, 3, FrostBlue, zone.Radius * .6f);
+                case SoulZoneKind.ArcanePool:
+                    PlayEffect("rift", fxSpot, 1.75f);
+                    break;
+                case SoulZoneKind.ArrowRain:
+                    PlayEffect("volley", fxSpot, 2.0f);
+                    if (FxReady) FxSparkle(zone.Position + Vector3.up * .8f, 4, Sky, zone.Radius * .65f);
+                    break;
+                case SoulZoneKind.MagmaPool:
+                    PlayEffect("explosion", fxSpot, 1.85f);
+                    if (FxReady) FxEmbers(zone.Position, 3, Lava, 2.2f);
+                    break;
+                case SoulZoneKind.VenomPool:
+                    PlayEffect("venom_hit", fxSpot, 1.65f);
+                    if (FxReady) FxDust(zone.Position, zone.Radius * .55f, 3, new Color(.45f, .95f, .44f, .75f));
+                    break;
+                case SoulZoneKind.FrostVortex:
+                    PlayEffect("frost", fxSpot, 1.85f);
+                    if (FxReady) FxSparkle(zone.Position + Vector3.up * .35f, 3, FrostBlue, zone.Radius * .6f);
+                    break;
             }
 
             string prevSource = damageSource;
@@ -782,11 +826,27 @@ public sealed partial class CrystalSurvivor
                 _ => SkillCatalog[(int)SkillId.VenomCloud].Name
             };
             currentDamageTags = zone.Tags;
+            bool struckFxPlayed = false;
             for (int e = enemies.Count - 1; e >= 0; e--)
             {
                 if (e >= enemies.Count) continue;
                 Enemy victim = enemies[e];
                 if ((victim.Root.position - zone.Position).sqrMagnitude > zone.Radius * zone.Radius) continue;
+                Vector3 hitPos = victim.Root.position;
+                if (!struckFxPlayed && zone.Kind != SoulZoneKind.Whirlwind)
+                {
+                    struckFxPlayed = true;
+                    string hitSheet = zone.Kind switch
+                    {
+                        SoulZoneKind.ArcanePool => "rift",
+                        SoulZoneKind.FrostVortex => "frost",
+                        SoulZoneKind.VenomPool => "venom_hit",
+                        SoulZoneKind.MagmaPool => "explosion",
+                        SoulZoneKind.ArrowRain => "volley",
+                        _ => null
+                    };
+                    if (hitSheet != null) PlayEffect(hitSheet, hitPos, 1.45f);
+                }
                 if (zone.Kind == SoulZoneKind.MagmaPool) ApplyBurn(victim, 8f);
                 else if (zone.Kind == SoulZoneKind.FrostVortex) victim.SlowTime = Mathf.Max(victim.SlowTime, 1.8f * soulDurationScale);
                 else if (zone.Kind is SoulZoneKind.VenomPool or SoulZoneKind.Whirlwind) ApplyBleed(victim, 1);
@@ -798,16 +858,38 @@ public sealed partial class CrystalSurvivor
         }
     }
 
-    // ---------- Rarity Soulstone Mastery Cards ----------
+    // ---------- Rarity Soulstone Mastery Cards (4-Tier RNG + Category Separation) ----------
 
-    private SoulstoneRarity RollSoulstoneRarity()
+    private float PlayerLuckBonus => level * .009f + passiveRanks[(int)Passive.Luck] * .038f + MetaLevel(8) * .022f;
+
+    private SoulstoneRarity RollSoulstoneRarity(SoulstoneRarity minRarity = SoulstoneRarity.Common)
     {
-        float luckBoost = level * .012f + passiveRanks[(int)Passive.Luck] * .03f + MetaLevel(8) * .02f;
+        float luck = PlayerLuckBonus;
         float roll = Random.value;
-        if (roll < Mathf.Min(.30f, .07f + luckBoost)) return SoulstoneRarity.Epic;
-        if (roll < Mathf.Min(.68f, .34f + luckBoost * 1.5f)) return SoulstoneRarity.Rare;
-        return SoulstoneRarity.Common;
+        SoulstoneRarity result;
+        if (roll < Mathf.Min(.18f, .025f + luck * .45f)) result = SoulstoneRarity.Legendary;
+        else if (roll < Mathf.Min(.44f, .11f + luck * 1.05f)) result = SoulstoneRarity.Epic;
+        else if (roll < Mathf.Min(.78f, .38f + luck * 1.55f)) result = SoulstoneRarity.Rare;
+        else result = SoulstoneRarity.Common;
+        return result < minRarity ? minRarity : result;
     }
+
+    private static (string Label, Color Color) SoulstoneModCategory(SoulstoneMod mod) => mod switch
+    {
+        SoulstoneMod.Multicast => ("연속시전", new Color(.45f, .95f, .82f)),
+        SoulstoneMod.BonusProjectile or SoulstoneMod.ProjectileSynergy => ("투사체", new Color(.42f, .92f, 1f)),
+        SoulstoneMod.AreaSize or SoulstoneMod.BlastSynergy => ("광역", new Color(1f, .70f, .28f)),
+        SoulstoneMod.CastHaste => ("가속", new Color(.52f, .96f, .68f)),
+        SoulstoneMod.CritMastery => ("치명", new Color(1f, .52f, .72f)),
+        SoulstoneMod.DurationBoost => ("지속", new Color(.58f, .84f, 1f)),
+        SoulstoneMod.BurnImbue => ("화염", new Color(1f, .52f, .24f)),
+        SoulstoneMod.ShockImbue => ("전격", new Color(.44f, .80f, 1f)),
+        SoulstoneMod.BleedImbue => ("침식", new Color(1f, .40f, .50f)),
+        SoulstoneMod.Fortress => ("생존", new Color(.56f, .92f, .62f)),
+        SoulstoneMod.MeleeSynergy => ("근접", new Color(1f, .62f, .44f)),
+        SoulstoneMod.ElementalSynergy => ("원소", new Color(.84f, .58f, 1f)),
+        _ => ("기동·대시", new Color(.64f, .96f, .46f))
+    };
 
     private void AddSoulstoneOffersToPool(List<(Offer Offer, float Weight)> pool)
     {
@@ -843,8 +925,7 @@ public sealed partial class CrystalSurvivor
         if (synergies.Count > 0)
         {
             SoulstoneMod chosenSynergy = synergies[Random.Range(0, synergies.Count)];
-            SoulstoneRarity rarity = RollSoulstoneRarity();
-            if (rarity == SoulstoneRarity.Common) rarity = SoulstoneRarity.Rare;
+            SoulstoneRarity rarity = RollSoulstoneRarity(SoulstoneRarity.Rare);
             pool.Add((new Offer(OfferKind.Soulstone, PackSoulstoneOffer(chosenSynergy, rarity)), 1.05f));
         }
     }
@@ -870,57 +951,57 @@ public sealed partial class CrystalSurvivor
         switch (mod)
         {
             case SoulstoneMod.Multicast:
-                soulMulticastChance += r == 2 ? .26f : r == 1 ? .18f : .12f;
+                soulMulticastChance += r == 3 ? .38f : r == 2 ? .26f : r == 1 ? .18f : .12f;
                 break;
             case SoulstoneMod.BonusProjectile:
-                soulBonusProjectiles += r == 2 ? 2 : 1;
+                soulBonusProjectiles += r >= 3 ? 3 : r == 2 ? 2 : 1;
                 break;
             case SoulstoneMod.AreaSize:
-                soulAreaBonus += r == 2 ? .28f : r == 1 ? .20f : .14f;
+                soulAreaBonus += r == 3 ? .40f : r == 2 ? .28f : r == 1 ? .20f : .14f;
                 break;
             case SoulstoneMod.CastHaste:
-                soulCastHaste += r == 2 ? .25f : r == 1 ? .18f : .12f;
+                soulCastHaste += r == 3 ? .36f : r == 2 ? .25f : r == 1 ? .18f : .12f;
                 break;
             case SoulstoneMod.CritMastery:
-                soulCritChanceBonus += r == 2 ? .12f : r == 1 ? .09f : .06f;
-                soulCritDamageBonus += r == 2 ? .40f : r == 1 ? .28f : .18f;
+                soulCritChanceBonus += r == 3 ? .18f : r == 2 ? .12f : r == 1 ? .09f : .06f;
+                soulCritDamageBonus += r == 3 ? .60f : r == 2 ? .40f : r == 1 ? .28f : .18f;
                 break;
             case SoulstoneMod.DurationBoost:
-                soulDurationScale += r == 2 ? .36f : r == 1 ? .25f : .18f;
+                soulDurationScale += r == 3 ? .52f : r == 2 ? .36f : r == 1 ? .25f : .18f;
                 break;
             case SoulstoneMod.BurnImbue:
-                soulBurnProc += r == 2 ? .36f : r == 1 ? .26f : .18f;
-                soulBurnAmp += r == 2 ? .35f : .20f;
+                soulBurnProc += r == 3 ? .50f : r == 2 ? .36f : r == 1 ? .26f : .18f;
+                soulBurnAmp += r == 3 ? .50f : r == 2 ? .35f : .20f;
                 break;
             case SoulstoneMod.ShockImbue:
-                soulShockProc += r == 2 ? .36f : r == 1 ? .26f : .18f;
-                soulElemDamage += r == 2 ? .18f : .10f;
+                soulShockProc += r == 3 ? .50f : r == 2 ? .36f : r == 1 ? .26f : .18f;
+                soulElemDamage += r == 3 ? .26f : r == 2 ? .18f : .10f;
                 break;
             case SoulstoneMod.BleedImbue:
-                soulBleedProc += r == 2 ? .38f : r == 1 ? .28f : .20f;
-                soulMeleeDamage += r == 2 ? .16f : .10f;
+                soulBleedProc += r == 3 ? .52f : r == 2 ? .38f : r == 1 ? .28f : .20f;
+                soulMeleeDamage += r == 3 ? .24f : r == 2 ? .16f : .10f;
                 break;
             case SoulstoneMod.Fortress:
-                float hpGain = r == 2 ? 32f : r == 1 ? 22f : 15f;
+                float hpGain = r == 3 ? 48f : r == 2 ? 32f : r == 1 ? 22f : 15f;
                 maxHp += hpGain;
                 hp += hpGain;
-                soulArmorReduction = Mathf.Min(.45f, soulArmorReduction + (r == 2 ? .10f : .06f));
+                soulArmorReduction = Mathf.Min(.50f, soulArmorReduction + (r == 3 ? .14f : r == 2 ? .10f : .06f));
                 break;
             case SoulstoneMod.ProjectileSynergy:
-                soulProjDamage += .20f;
-                soulProjMulticast += .16f;
+                soulProjDamage += r == 3 ? .34f : r == 2 ? .26f : .20f;
+                soulProjMulticast += r == 3 ? .26f : r == 2 ? .20f : .16f;
                 break;
             case SoulstoneMod.BlastSynergy:
-                soulBlastDamage += .22f;
-                soulAreaBonus += .14f;
+                soulBlastDamage += r == 3 ? .36f : r == 2 ? .28f : .22f;
+                soulAreaBonus += r == 3 ? .24f : r == 2 ? .18f : .14f;
                 break;
             case SoulstoneMod.MeleeSynergy:
-                soulMeleeDamage += .24f;
-                soulRegenBonus += .4f;
+                soulMeleeDamage += r == 3 ? .38f : r == 2 ? .30f : .24f;
+                soulRegenBonus += r == 3 ? .8f : r == 2 ? .6f : .4f;
                 break;
             case SoulstoneMod.ElementalSynergy:
-                soulElemDamage += .24f;
-                soulAfflictedAmp += .16f;
+                soulElemDamage += r == 3 ? .38f : r == 2 ? .30f : .24f;
+                soulAfflictedAmp += r == 3 ? .26f : r == 2 ? .20f : .16f;
                 break;
             case SoulstoneMod.DashVolt:
             case SoulstoneMod.DashReload:
@@ -938,50 +1019,99 @@ public sealed partial class CrystalSurvivor
         string tag = SoulstoneRarityLabel(rarity);
         return mod switch
         {
-            SoulstoneMod.Multicast => (tag, "공명 다중 시전", $"무기·액티브 연속 발동 확률 +{(r == 2 ? 26 : r == 1 ? 18 : 12)}%", col),
-            SoulstoneMod.BonusProjectile => (tag, "분광 프리즘", $"투사체·번개·칼날 수량 +{(r == 2 ? 2 : 1)}", col),
-            SoulstoneMod.AreaSize => (tag, "균열 광역 팽창", $"모든 광역·장판 반경 +{(r == 2 ? 28 : r == 1 ? 20 : 14)}%", col),
-            SoulstoneMod.CastHaste => (tag, "가속 공진 코일", $"무기 및 액티브 시전 빈도 +{(r == 2 ? 25 : r == 1 ? 18 : 12)}%", col),
-            SoulstoneMod.CritMastery => (tag, "약점 정밀 조준", $"치명타 확률 +{(r == 2 ? 12 : r == 1 ? 9 : 6)}% · 치명 피해 +{(r == 2 ? 40 : r == 1 ? 28 : 18)}%", col),
-            SoulstoneMod.DurationBoost => (tag, "축전 코어 연장", $"지속형 장판·포탑·상태이상 지속 +{(r == 2 ? 36 : r == 1 ? 25 : 18)}%", col),
-            SoulstoneMod.BurnImbue => (tag, "화염 도트 각인", $"타격 시 화상 확률 +{(r == 2 ? 36 : r == 1 ? 26 : 18)}% · 화상 위력 증가", new Color(1f, .52f, .22f)),
-            SoulstoneMod.ShockImbue => (tag, "뇌전 전류 각인", $"타격 시 감전 확률 +{(r == 2 ? 36 : r == 1 ? 26 : 18)}% · 원소 피해 증가", new Color(.45f, .84f, 1f)),
-            SoulstoneMod.BleedImbue => (tag, "톱날 침식 출혈", $"타격 시 중첩 출혈 +{(r == 2 ? 38 : r == 1 ? 28 : 20)}% · 받는 피해 증폭", new Color(1f, .38f, .46f)),
-            SoulstoneMod.Fortress => (tag, "중장갑 수호핵", $"최대 체력 +{(r == 2 ? 32 : r == 1 ? 22 : 15)} · 피해 감소 +{(r == 2 ? 10 : 6)}%", col),
-            SoulstoneMod.ProjectileSynergy => ("태그 시너지", "[투사체] 일제 사격", "투사체 피해 +20% · 투사체 다중 시전 +16%", col),
-            SoulstoneMod.BlastSynergy => ("태그 시너지", "[광역] 연쇄 폭발", "광역 피해 +22% · 전체 범위 +14%", col),
-            SoulstoneMod.MeleeSynergy => ("태그 시너지", "[근접] 광전사의 피", "근접·물리 피해 +24% · 초당 회복 +0.4", col),
-            SoulstoneMod.ElementalSynergy => ("태그 시너지", "[원소] 원소 과부하", "원소 피해 +24% · 상태이상 대상 추가 피해 +16%", col),
-            SoulstoneMod.DashVolt => ("대시 시너지", "섬광 잔상", $"대시 위치에 뇌전 잔상 방출 (감전 + 피해 +{(r == 2 ? 54 : r == 1 ? 38 : 26)})", new Color(.42f, .86f, 1f)),
-            SoulstoneMod.DashReload => ("대시 시너지", "전술 재장전", $"대시 시 스킬 쿨타임 -{(r == 2 ? "2.6" : r == 1 ? "1.8" : "1.2")}초 · 2초간 치명·가속 상승", col),
-            _ => ("대시 시너지", "충격 돌파", $"대시 착지 지점에 물리 충격파 폭발 (피해 +{(r == 2 ? 64 : r == 1 ? 46 : 32)})", col)
+            SoulstoneMod.Multicast => (tag, "공명 다중 시전", $"무기·스킬 연속 발동 확률 +{(r == 3 ? 38 : r == 2 ? 26 : r == 1 ? 18 : 12)}%", col),
+            SoulstoneMod.BonusProjectile => (tag, "분광 프리즘", $"투사체·번개·칼날 수량 +{(r >= 3 ? 3 : r == 2 ? 2 : 1)}", col),
+            SoulstoneMod.AreaSize => (tag, "균열 광역 팽창", $"모든 광역·장판 반경 +{(r == 3 ? 40 : r == 2 ? 28 : r == 1 ? 20 : 14)}%", col),
+            SoulstoneMod.CastHaste => (tag, "가속 공진 코일", $"무기 및 스킬 시전 빈도 +{(r == 3 ? 36 : r == 2 ? 25 : r == 1 ? 18 : 12)}%", col),
+            SoulstoneMod.CritMastery => (tag, "약점 정밀 조준", $"치명타 확률 +{(r == 3 ? 18 : r == 2 ? 12 : r == 1 ? 9 : 6)}% · 치명 피해 +{(r == 3 ? 60 : r == 2 ? 40 : r == 1 ? 28 : 18)}%", col),
+            SoulstoneMod.DurationBoost => (tag, "축전 코어 연장", $"지속형 장판·포탑·상태이상 지속 +{(r == 3 ? 52 : r == 2 ? 36 : r == 1 ? 25 : 18)}%", col),
+            SoulstoneMod.BurnImbue => (tag, "화염 도트 각인", $"타격 시 화상 확률 +{(r == 3 ? 50 : r == 2 ? 36 : r == 1 ? 26 : 18)}% · 화상 위력 +{(r == 3 ? 50 : r == 2 ? 35 : 20)}%", col),
+            SoulstoneMod.ShockImbue => (tag, "뇌전 전류 각인", $"타격 시 감전 확률 +{(r == 3 ? 50 : r == 2 ? 36 : r == 1 ? 26 : 18)}% · 원소 피해 +{(r == 3 ? 26 : r == 2 ? 18 : 10)}%", col),
+            SoulstoneMod.BleedImbue => (tag, "톱날 침식 출혈", $"타격 시 중첩 출혈 +{(r == 3 ? 52 : r == 2 ? 38 : r == 1 ? 28 : 20)}% · 근접 피해 +{(r == 3 ? 24 : r == 2 ? 16 : 10)}%", col),
+            SoulstoneMod.Fortress => (tag, "중장갑 수호핵", $"최대 체력 +{(r == 3 ? 48 : r == 2 ? 32 : r == 1 ? 22 : 15)} · 피해 감소 +{(r == 3 ? 14 : r == 2 ? 10 : 6)}%", col),
+            SoulstoneMod.ProjectileSynergy => (tag, "일제 사격 시너지", $"투사체 피해 +{(r == 3 ? 34 : r == 2 ? 26 : 20)}% · 투사체 다중 시전 +{(r == 3 ? 26 : r == 2 ? 20 : 16)}%", col),
+            SoulstoneMod.BlastSynergy => (tag, "연쇄 폭발 시너지", $"광역 피해 +{(r == 3 ? 36 : r == 2 ? 28 : 22)}% · 전체 범위 +{(r == 3 ? 24 : r == 2 ? 18 : 14)}%", col),
+            SoulstoneMod.MeleeSynergy => (tag, "광전사의 피 시너지", $"근접·물리 피해 +{(r == 3 ? 38 : r == 2 ? 30 : 24)}% · 초당 회복 +{(r == 3 ? "0.8" : r == 2 ? "0.6" : "0.4")}", col),
+            SoulstoneMod.ElementalSynergy => (tag, "원소 과부하 시너지", $"원소 피해 +{(r == 3 ? 38 : r == 2 ? 30 : 24)}% · 상태이상 대상 피해 +{(r == 3 ? 26 : r == 2 ? 20 : 16)}%", col),
+            SoulstoneMod.DashVolt => (tag, "섬광 잔상", $"대시 위치에 뇌전 잔상 방출 (감전 + 피해 +{(r == 3 ? 78 : r == 2 ? 54 : r == 1 ? 38 : 26)})", col),
+            SoulstoneMod.DashReload => (tag, "전술 재장전", $"대시 시 스킬 쿨타임 -{(r == 3 ? "3.6" : r == 2 ? "2.6" : r == 1 ? "1.8" : "1.2")}초 · 치명·가속 상승", col),
+            _ => (tag, "충격 돌파", $"대시 착지 지점에 물리 충격파 폭발 (피해 +{(r == 3 ? 92 : r == 2 ? 64 : r == 1 ? 46 : 32)})", col)
         };
     }
 
-    // ---------- 6-Slot Bottom-Center Square Action Bar ----------
+    // ---------- Unified 6-Slot Bottom-Center Active Action Bar (Weapons + Skills) ----------
 
-    private readonly List<(int SkillIndex, int Rank, float ReadyAt, float Cooldown, bool Equipped)> activeBarCache = new(6);
+    private struct ActiveSlotEntry
+    {
+        public bool IsWeapon;
+        public int Index, Rank;
+        public bool Evolved;
+        public float Remain, Cooldown;
+        public string IconId, Name;
+        public Color Accent;
+    }
+
+    private readonly List<ActiveSlotEntry> activeBarCache = new(6);
 
     private void CollectActiveSkillSlots()
     {
         activeBarCache.Clear();
-        for (int i = 0; i < equippedSkills.Length; i++)
+        for (int i = 0; i < weapons.Count && activeBarCache.Count < MaxActiveSlots; i++)
+        {
+            Weapon w = weapons[i];
+            float cd = WeaponInterval(w);
+            float rem = w.Primary ? Mathf.Max(0f, weaponTimer) : Mathf.Max(0f, w.Timer);
+            string wName = w.Evolved ? Evolutions[(int)w.Attack].Name : WeaponName(w.Attack);
+            activeBarCache.Add(new ActiveSlotEntry
+            {
+                IsWeapon = true,
+                Index = (int)w.Attack,
+                Rank = w.Level,
+                Evolved = w.Evolved,
+                Remain = cd >= .55f ? rem : 0f,
+                Cooldown = cd,
+                IconId = w.Evolved ? EvolvedIconId(w.Attack) : WeaponIconId(w.Attack),
+                Name = wName,
+                Accent = w.Evolved ? new Color(1f, .52f, .82f) : WeaponColor(w)
+            });
+        }
+        for (int i = 0; i < equippedSkills.Length && activeBarCache.Count < MaxActiveSlots; i++)
         {
             int idx = equippedSkills[i];
             if (idx < 0) continue;
-            activeBarCache.Add((idx, equippedSkillRanks[i], skillReadyAt[i], EquippedSkillCooldown(i), true));
+            activeBarCache.Add(new ActiveSlotEntry
+            {
+                IsWeapon = false,
+                Index = idx,
+                Rank = equippedSkillRanks[i],
+                Remain = Mathf.Max(0f, skillReadyAt[i] - elapsed),
+                Cooldown = EquippedSkillCooldown(i),
+                IconId = SkillIconId(idx),
+                Name = SkillCatalog[idx].Name,
+                Accent = SkillAccentColor(idx)
+            });
         }
-        for (int i = 0; i < runSkillRanks.Length && activeBarCache.Count < 6; i++)
+        for (int i = 0; i < runSkillRanks.Length && activeBarCache.Count < MaxActiveSlots; i++)
         {
             if (runSkillRanks[i] == 0) continue;
-            activeBarCache.Add((i, runSkillRanks[i], runSkillReadyAt[i], RunSkillCooldown(i), false));
+            activeBarCache.Add(new ActiveSlotEntry
+            {
+                IsWeapon = false,
+                Index = i,
+                Rank = runSkillRanks[i],
+                Remain = Mathf.Max(0f, runSkillReadyAt[i] - elapsed),
+                Cooldown = RunSkillCooldown(i),
+                IconId = SkillIconId(i),
+                Name = SkillCatalog[i].Name,
+                Accent = SkillAccentColor(i)
+            });
         }
     }
 
     private void DrawSoulstoneActionBar()
     {
         CollectActiveSkillSlots();
-        const int totalSlots = 6;
+        const int totalSlots = MaxActiveSlots;
         const float slotSize = 54f, gap = 8f;
         float barWidth = totalSlots * slotSize + (totalSlots - 1) * gap + 24f;
         float startX = (1280f - barWidth) * .5f;
@@ -996,47 +1126,47 @@ public sealed partial class CrystalSurvivor
             {
                 RoundFill(box, new Color(1f, 1f, 1f, .06f), 10f);
                 Label(new Rect(box.x + 5f, box.y + 3f, 18f, 16f), $"{s + 1}", 10, new Color(1f, 1f, 1f, .28f), true);
-                Label(new Rect(box.x, box.yMax + 2f, slotSize, 14f), "빈 슬롯", 9, new Color(1f, 1f, 1f, .28f), false, TextAnchor.MiddleCenter);
+                Label(new Rect(box.x, box.yMax + 2f, slotSize, 14f), "액티브", 9, new Color(1f, 1f, 1f, .28f), false, TextAnchor.MiddleCenter);
                 continue;
             }
 
-            var entry = activeBarCache[s];
-            Color accent = SkillAccentColor(entry.SkillIndex);
-            RoundFill(new Rect(box.x - 1.5f, box.y - 1.5f, box.width + 3f, box.height + 3f), Fade(accent, .85f), 11f);
+            ActiveSlotEntry entry = activeBarCache[s];
+            RoundFill(new Rect(box.x - 1.5f, box.y - 1.5f, box.width + 3f, box.height + 3f), Fade(entry.Accent, .88f), 11f);
             RoundFill(box, new Color(.07f, .11f, .18f, .98f), 10f);
 
             Rect iconRect = new(box.x + 3f, box.y + 3f, box.width - 6f, box.height - 6f);
-            if (!DrawIcon(SkillIconId(entry.SkillIndex), iconRect, 1f))
+            if (!DrawIcon(entry.IconId, iconRect, 1f) && !entry.IsWeapon)
             {
-                Texture2D glyph = GetSkillGlyphIcon(entry.SkillIndex);
+                Texture2D glyph = GetSkillGlyphIcon(entry.Index);
                 if (glyph) GUI.DrawTexture(iconRect, glyph, ScaleMode.ScaleToFit, true);
             }
 
-            float remain = Mathf.Max(0f, entry.ReadyAt - elapsed);
-            if (remain > .02f)
+            if (entry.Remain > .02f)
             {
-                float ratio = Mathf.Clamp01(remain / Mathf.Max(.05f, entry.Cooldown));
+                float ratio = Mathf.Clamp01(entry.Remain / Mathf.Max(.05f, entry.Cooldown));
                 float curtainH = box.height * ratio;
-                RoundFill(new Rect(box.x, box.yMax - curtainH, box.width, curtainH), new Color(0f, 0f, 0f, .68f), 6f);
-                Label(box, remain >= 10f ? $"{Mathf.CeilToInt(remain)}" : $"{remain:0.0}", 14, Text, true, TextAnchor.MiddleCenter);
+                RoundFill(new Rect(box.x, box.yMax - curtainH, box.width, curtainH), new Color(0f, 0f, 0f, .66f), 6f);
+                if (!entry.IsWeapon)
+                    Label(box, entry.Remain >= 10f ? $"{Mathf.CeilToInt(entry.Remain)}" : $"{entry.Remain:0.0}", 14, Text, true, TextAnchor.MiddleCenter);
             }
 
             Label(new Rect(box.x + 4f, box.y + 2f, 16f, 14f), $"{s + 1}", 10, Mint, true);
-            RoundFill(new Rect(box.xMax - 22f, box.yMax - 15f, 20f, 13f), new Color(0f, 0f, 0f, .75f), 4f);
-            Label(new Rect(box.xMax - 22f, box.yMax - 15f, 20f, 13f), $"L{entry.Rank}", 9, Gold, true, TextAnchor.MiddleCenter);
+            string rankTag = entry.Evolved ? "★" : $"L{entry.Rank}";
+            Color rankCol = entry.Evolved ? new Color(1f, .60f, .86f) : Gold;
+            RoundFill(new Rect(box.xMax - 22f, box.yMax - 15f, 20f, 13f), new Color(0f, 0f, 0f, .78f), 4f);
+            Label(new Rect(box.xMax - 22f, box.yMax - 15f, 20f, 13f), rankTag, 9, rankCol, true, TextAnchor.MiddleCenter);
 
-            string shortName = SkillCatalog[entry.SkillIndex].Name;
+            string shortName = entry.Name;
             if (shortName.Length > 5) shortName = shortName.Substring(0, 5);
-            Label(new Rect(box.x - 2f, box.yMax + 2f, slotSize + 4f, 14f), shortName, 9, Fade(Text, .88f), false, TextAnchor.MiddleCenter);
+            Label(new Rect(box.x - 2f, box.yMax + 2f, slotSize + 4f, 14f), shortName, 9, Fade(Text, .90f), false, TextAnchor.MiddleCenter);
         }
 
-        // Compact live Soulstone stat strip right above the action bar when bonuses are active
         float peakMulticast = soulMulticastChance + Mathf.Max(soulProjMulticast, soulLastingMulticast);
-        if (peakMulticast > .001f || soulBonusProjectiles > 0 || soulAreaBonus > .001f || soulCastHaste > .001f)
+        if (peakMulticast > .001f || soulBonusProjectiles > 0 || soulAreaBonus > .001f || soulCastHaste > .001f || OwnedPassives > 0)
         {
-            string statLine = $"다중 {Mathf.RoundToInt(peakMulticast * 100f)}%  ·  발사체 +{soulBonusProjectiles}  ·  범위 +{Mathf.RoundToInt((AreaScale - 1f) * 100f)}%  ·  빈도 +{Mathf.RoundToInt((SpeedScale - 1f) * 100f)}%";
-            Rect pill = new((1280f - 376f) * .5f, barY - 22f, 376f, 19f);
-            RoundFill(pill, new Color(.05f, .08f, .14f, .82f), 9f);
+            string statLine = $"다중 {Mathf.RoundToInt(peakMulticast * 100f)}%  ·  발사체 +{soulBonusProjectiles}  ·  범위 +{Mathf.RoundToInt((AreaScale - 1f) * 100f)}%  ·  빈도 +{Mathf.RoundToInt((SpeedScale - 1f) * 100f)}%  ·  패시브 {soulCardsTaken + OwnedPassives}";
+            Rect pill = new((1280f - 448f) * .5f, barY - 22f, 448f, 19f);
+            RoundFill(pill, new Color(.05f, .08f, .14f, .84f), 9f);
             Label(pill, statLine, 10, Mint, true, TextAnchor.MiddleCenter);
         }
     }

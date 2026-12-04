@@ -81,7 +81,37 @@ public static class BuildCrystalSurvivor
         PlayerSettings.resizableWindow = true;
         PlayerSettings.colorSpace = ColorSpace.Linear;
         EnsureRequiredShaders();
+        EnsurePixelFxTextureSettings();
         AssetDatabase.SaveAssets();
+    }
+
+    private static void EnsurePixelFxTextureSettings()
+    {
+        const string dir = "Assets/Resources/Effects";
+        if (!Directory.Exists(dir)) return;
+        AssetDatabase.Refresh();
+        foreach (string file in Directory.GetFiles(dir, "*.png"))
+        {
+            string assetPath = file.Replace('\\', '/');
+            var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            if (importer == null) continue;
+            bool ok = importer.textureType == TextureImporterType.Default
+                && importer.alphaIsTransparency
+                && !importer.mipmapEnabled
+                && importer.npotScale == TextureImporterNPOTScale.None
+                && importer.filterMode == FilterMode.Point
+                && importer.wrapMode == TextureWrapMode.Clamp
+                && importer.textureCompression == TextureImporterCompression.Uncompressed;
+            if (ok) continue;
+            importer.textureType = TextureImporterType.Default;
+            importer.alphaIsTransparency = true;
+            importer.mipmapEnabled = false;
+            importer.npotScale = TextureImporterNPOTScale.None;
+            importer.filterMode = FilterMode.Point;
+            importer.wrapMode = TextureWrapMode.Clamp;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.SaveAndReimport();
+        }
     }
 
     private static void EnsureRequiredShaders()

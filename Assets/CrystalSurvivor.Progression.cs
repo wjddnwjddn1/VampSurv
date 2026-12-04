@@ -318,7 +318,7 @@ public sealed partial class CrystalSurvivor
             float thumbY = track.y + (track.height - thumbHeight) * achievementScroll / AchievementScrollMax;
             RoundFill(new(track.x, thumbY, track.width, thumbHeight), Muted, 4f);
         }
-        if (Button(new(250, 594, 177, 48), "돌아가기   A", Mint, Ink)) phase = Phase.Menu;
+        if (Button(new(250, 594, 177, 48), "돌아가기", Mint, Ink)) phase = Phase.Menu;
     }
 
     private int UnlockedHeroCount
