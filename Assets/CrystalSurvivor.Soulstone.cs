@@ -198,6 +198,8 @@ public sealed partial class CrystalSurvivor
 
     private void UnlockHeroExclusiveMastery()
     {
+        // A daily expedition borrows its hero, so it never unlocks that hero's exclusive skill.
+        if (dailyRun.HasValue) return;
         int skillIndex = (int)CurrentClassSpec.ExclusiveSkill;
         if (skillIndex < ExclusiveSkillStartIndex || IsExclusiveSkillMastered(skillIndex)) return;
         if (!smokeTesting && !balanceTesting && !capturingUi)
@@ -406,7 +408,7 @@ public sealed partial class CrystalSurvivor
     {
         if (enemy == null || enemy.Health <= 0f) return;
         if (soulBurnProc > 0f && Random.value < soulBurnProc)
-            ApplyBurn(enemy, 10f * soulBurnAmp, 2.6f * soulDurationScale);
+            ApplyBurn(enemy, 10f, 2.6f); // ApplyBurn applies soulBurnAmp and soulDurationScale once
         if (soulShockProc > 0f && Random.value < soulShockProc)
             ApplyShock(enemy, .45f);
         if (soulBleedProc > 0f && Random.value < soulBleedProc)
@@ -547,7 +549,7 @@ public sealed partial class CrystalSurvivor
                         PlaySfx(boomSound, .5f, .15f);
                     }
                     if (g == 0) Erupt();
-                    else if (FxReady) FxLater(.14f * g, Erupt);
+                    else CombatLater(.14f * g, Erupt);
                     else Erupt();
                 }
                 return true;

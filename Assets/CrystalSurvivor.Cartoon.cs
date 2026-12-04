@@ -402,11 +402,31 @@ public sealed partial class CrystalSurvivor
         }
     }
 
+    // Hits scheduled a little later in the fight. They run on combat time, so a level-up screen pauses
+    // them instead of dropping them (FxLater keeps running in menus and is only for visuals).
+    private readonly List<(float At, System.Action Run)> combatLater = new();
+    private readonly List<Transform> lavaColumns = new();
+
+    private void CombatLater(float delay, System.Action run) => combatLater.Add((elapsed + delay, run));
+
+    private void UpdateCombatLater()
+    {
+        for (int i = combatLater.Count - 1; i >= 0; i--)
+        {
+            if (i >= combatLater.Count || elapsed < combatLater[i].At) continue;
+            System.Action run = combatLater[i].Run;
+            combatLater.RemoveAt(i);
+            run();
+            if (phase != Phase.Playing) return;
+        }
+    }
+
     // A glowing column that shoots up out of the ground and sinks back (about 0.5 s, real time).
     private System.Collections.IEnumerator LavaColumn(Vector3 position, float radius)
     {
         var column = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         column.name = "Lava column";
+        lavaColumns.Add(column.transform);
         Destroy(column.GetComponent<Collider>());
         var renderer = column.GetComponent<MeshRenderer>();
         renderer.sharedMaterial = LavaGlowMaterial();
@@ -428,6 +448,7 @@ public sealed partial class CrystalSurvivor
             if (time >= rise + hold + fall) break;
             yield return null;
         }
+        lavaColumns.Remove(t);
         if (t) Destroy(t.gameObject);
     }
 
@@ -562,7 +583,7 @@ public sealed partial class CrystalSurvivor
             Enemy pick = stormTargets[Random.Range(0, stormTargets.Count)];
             Vector3 spot = pick.Root.position + new Vector3(Random.Range(-.4f, .4f), 0f, Random.Range(-.4f, .4f));
             if (i == 0) StormStrike(spot, damage, resolvedSource, tags);
-            else FxLater(i * .13f, () => StormStrike(spot, damage, resolvedSource, tags));
+            else CombatLater(i * .13f, () => StormStrike(spot, damage, resolvedSource, tags));
         }
         return strikes;
     }
@@ -608,6 +629,7 @@ public sealed partial class CrystalSurvivor
             DrawSlash(arc);
         }
         if (phase != Phase.Playing) return;
+        UpdateCombatLater();
         UpdateOrbits(dt);
         UpdateLava(dt);
         UpdateGravityWells(dt);
@@ -625,6 +647,9 @@ public sealed partial class CrystalSurvivor
         orbitRings.Clear();
         foreach (LavaPatch patch in lavaPatches) Remove(patch.Root);
         lavaPatches.Clear();
+        combatLater.Clear();
+        foreach (Transform column in lavaColumns) if (column) Destroy(column.gameObject);
+        lavaColumns.Clear();
         foreach (GravityWell well in gravityWells) Remove(well.Root);
         gravityWells.Clear();
         lavaUntil = nextLavaDrop = 0f;

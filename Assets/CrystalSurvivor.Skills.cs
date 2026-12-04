@@ -89,7 +89,7 @@ public sealed partial class CrystalSurvivor
             MarkSeen(CollectionKind.Skill, index);
         }
         skillLoadoutMessage = null;
-        if (smokeTesting) return;
+        if (ProgressFrozen) return;
         for (int i = 0; i < equippedSkills.Length; i++)
             PlayerPrefs.SetInt(SkillPreferencePrefix + i, equippedSkills[i]);
         PlayerPrefs.Save();

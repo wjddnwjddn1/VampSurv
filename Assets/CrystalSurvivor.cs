@@ -967,7 +967,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (clearedChapters <= chapter)
         {
             clearedChapters = chapter + 1;
-            if (!smokeTesting)
+            if (!ProgressFrozen)
             {
                 PlayerPrefs.SetInt(CampaignKey, clearedChapters);
                 PlayerPrefs.Save();
@@ -1091,7 +1091,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     {
         if (!IsGearAvailable(index)) return;
         equippedGear = index;
-        if (smokeTesting) return;
+        if (ProgressFrozen) return;
         PlayerPrefs.SetInt(EquippedGearKey, index);
         PlayerPrefs.Save();
     }
@@ -1544,7 +1544,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (endlessMode && bossesDefeated >= DeepBossGoal && !deepGearUnlocked && !balanceTesting && !dailyRun.HasValue)
         {
             deepGearUnlocked = true;
-            if (!smokeTesting)
+            if (!ProgressFrozen)
             {
                 PlayerPrefs.SetInt(DeepGearKey, 1);
                 PlayerPrefs.Save();
