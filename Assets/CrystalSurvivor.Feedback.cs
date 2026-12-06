@@ -99,6 +99,7 @@ public sealed partial class CrystalSurvivor
             enemy.Knock = Vector3.ClampMagnitude(enemy.Knock + away.normalized * push, 7f);
         }
         ShowDamage(enemy.Root.position, dealt, critical);
+        PlayHitImpactSound(critical);
         Vector3 impact = enemy.Root.position + Vector3.up * .3f;
         Color enemyColor = enemy.Kind == 2 ? Gold : enemy.Kind == 1 ? new(.63f, .40f, .94f) : new(.92f, .43f, .44f);
         PlayEffect(critical ? "crit" : "hit", impact, critical ? 1.3f : .9f,

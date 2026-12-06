@@ -412,6 +412,7 @@ public sealed partial class CrystalSurvivor
                 }
                 Shake(.25f, .2f);
                 TriggerImpactFrame(36f, .95f, .095f);
+                TriggerHaptic(34, 200);
                 ShowBanner("진화!", $"{WeaponName((Attack)offer.Index)} → {Evolutions[offer.Index].Name}", new Color(1f, .5f, .8f));
                 if (actor)
                 {

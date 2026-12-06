@@ -12,11 +12,11 @@ public sealed partial class CrystalSurvivor
 
     private void CreateMoreSounds()
     {
-        crystalShotSound = Synth("Crystal shot", Wave.Triangle, 1900, 1250, .07f, .32f);
-        bladeShotSound = Mix("Blade shot", Noise("Blade air", .1f, .55f, .55f), Synth("Blade ring", Wave.Sine, 2600, 2300, .08f, .12f));
-        fireShotSound = Mix("Fire shot", Noise("Fire roar", .2f, .12f, 1f), Synth("Fire body", Wave.Sine, 160, 90, .18f, .25f));
-        pierceSound = Synth("Pierce", Wave.Square, 2400, 380, .15f, .16f);
-        mineSound = Synth("Mine set", Wave.Square, 900, 900, .035f, .14f);
+        crystalShotSound = BuildImpactClip("Crystal shot", .068f, 1850f, 1080f, .24f, .32f, 2650f, .18f);
+        bladeShotSound = Mix("Blade shot", Noise("Blade air", .1f, .55f, .55f), Synth("Blade ring", Wave.Sine, 2600, 2300, .08f, .14f));
+        fireShotSound = BuildImpactClip("Fire shot", .17f, 230f, 72f, .42f, .68f, 680f, .10f);
+        pierceSound = BuildImpactClip("Pierce", .13f, 2250f, 340f, .26f, .45f, 3100f, .16f);
+        mineSound = BuildImpactClip("Mine set", .05f, 880f, 520f, .22f, .30f, 1760f, .14f);
         resonanceSound = Mix("Resonance", Synth("Hum low", Wave.Sine, 260, 300, .3f, .3f), Synth("Hum high", Wave.Sine, 520, 600, .3f, .15f));
 
         levelUpJingle = Arpeggio("Level up", new[] { 523f, 659f, 784f, 1047f }, .07f, .22f, Wave.Triangle);

@@ -248,13 +248,18 @@ public sealed partial class CrystalSurvivor
         string reward = dailyReward > 0 ? $"일일 보너스 · 수정 조각 +{dailyReward}"
             : alreadyClaimed ? "이 원정의 첫 달성 보너스는 이미 받았습니다" : "목표를 달성하면 첫 달성 보너스를 받습니다";
         Label(new(426, 420, 428, 22), reward, 14, dailyCleared ? Mint : Muted, true, TextAnchor.MiddleCenter);
-        if (Button(new(444, 364, 192, 52), "다시 도전", Mint, Ink))
+        if (Button(new(394, 364, 156, 52), "다시 도전", Mint, Ink))
         {
             BeginDaily(GetDailyChallenge(DateTime.Today));
             return;
         }
+        if (Button(new(562, 364, 156, 52), "일일 랭킹", Gold, Ink))
+        {
+            OpenLeaderboard(Phase.DailyResult, true, true);
+            return;
+        }
         DrawDamageReport();
-        if (Button(new(644, 364, 192, 52), "캐릭터 선택", PanelLightColor, Text)) ShowMenu();
+        if (Button(new(730, 364, 156, 52), "본부로 귀환", PanelLightColor, Text)) ShowMenu();
     }
 
     private System.Collections.IEnumerator CaptureDailyUi()

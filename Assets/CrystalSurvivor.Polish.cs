@@ -175,8 +175,12 @@ public sealed partial class CrystalSurvivor
                     break;
                 }
                 case 1:
-                    Screen.fullScreen = !Screen.fullScreen;
-                    PlaySfx(uiClickSound, .35f, .05f);
+                    if (dir < 0)
+                    {
+                        Screen.fullScreen = !Screen.fullScreen;
+                        PlaySfx(uiClickSound, .35f, .05f);
+                    }
+                    else ToggleHaptics();
                     break;
                 case 2:
                 {
@@ -236,19 +240,22 @@ public sealed partial class CrystalSurvivor
                 Button(btn, fpsOpts[i].Title, active ? Mint : new(.15f, .21f, .30f), active ? Ink : Text, false);
         }
 
-        // Row 1: Display Mode (Fullscreen / Windowed)
+        // Row 1: Display Mode & Mobile Micro-Haptics
         bool isFs = Screen.fullScreen;
-        DrawSettingsRowBox(1, 210, "화면 표시 모드", "웹 브라우저 및 데스크톱에서 전체 화면과 창 모드를 전환합니다.");
-        if (Button(new(754, 221, 124, 40), "전체 화면", isFs ? Mint : new(.15f, .21f, .30f), isFs ? Ink : Text, !saveModalOpen) && !saveModalOpen)
+        bool hapticsOn = HapticsEnabled;
+        DrawSettingsRowBox(1, 210, "화면 표시 · 진동(햅틱)", "전체 화면/창 모드 전환과 모바일 앱 미세 타격 진동을 설정합니다.");
+        if (Button(new(622, 221, 124, 40), "전체 화면", isFs ? Mint : new(.15f, .21f, .30f), isFs ? Ink : Text, !saveModalOpen) && !saveModalOpen)
         {
             Screen.fullScreen = true;
             PlaySfx(uiClickSound, .35f, .05f);
         }
-        if (Button(new(886, 221, 124, 40), "창 모드", !isFs ? Mint : new(.15f, .21f, .30f), !isFs ? Ink : Text, !saveModalOpen) && !saveModalOpen)
+        if (Button(new(754, 221, 124, 40), "창 모드", !isFs ? Mint : new(.15f, .21f, .30f), !isFs ? Ink : Text, !saveModalOpen) && !saveModalOpen)
         {
             Screen.fullScreen = false;
             PlaySfx(uiClickSound, .35f, .05f);
         }
+        if (Button(new(886, 221, 124, 40), hapticsOn ? "진동 켜짐" : "진동 꺼짐", hapticsOn ? Gold : new(.15f, .21f, .30f), hapticsOn ? Ink : Text, !saveModalOpen) && !saveModalOpen)
+            ToggleHaptics();
 
         // Row 2: Master Volume
         DrawSettingsRowBox(2, 282, "사운드 음량", "배경음악과 전투 효과음 크기를 조절합니다.");
@@ -414,14 +421,14 @@ public sealed partial class CrystalSurvivor
     {
         ShardKey, OriginalCampaignKey, "rescue-cleared", CampaignKey, EquippedGearKey, DeepGearKey,
         DifficultyKey, HellUnlockedKey, CollectionRewardsKey, TargetFpsKey, ShakeKey, "crystal-bloom",
-        FxOpacityKey, DamageNumberModeKey, EndlessMetaKey
+        FxOpacityKey, DamageNumberModeKey, EndlessMetaKey, HapticsKey
     };
 
     private static bool IsAllowedSaveKey(string key)
     {
         if (string.IsNullOrEmpty(key) || key.Length > 96) return false;
         if (Array.IndexOf(SaveIntKeys, key) >= 0) return true;
-        if (key == VolumeKey || key == CollectionSealKey || key == DailyProgressKey) return true;
+        if (key == VolumeKey || key == CollectionSealKey || key == DailyProgressKey || key == NicknamePrefKey) return true;
         if (key.StartsWith(MetaLevelPrefix, StringComparison.Ordinal) ||
             key.StartsWith(HeroUnlockPrefix, StringComparison.Ordinal) ||
             key.StartsWith(HeroBestPrefix, StringComparison.Ordinal) ||
@@ -495,6 +502,7 @@ public sealed partial class CrystalSurvivor
             WriteFloat(BestSurvivalKey + suffix);
         WriteString(CollectionSealKey);
         WriteString(DailyProgressKey);
+        WriteString(NicknamePrefKey);
 
         byte[] raw = Encoding.UTF8.GetBytes(sb.ToString());
         uint checksum = ComputeSaveFnv32(raw);
@@ -531,6 +539,7 @@ public sealed partial class CrystalSurvivor
             PlayerPrefs.DeleteKey(BestSurvivalKey + suffix);
         PlayerPrefs.DeleteKey(CollectionSealKey);
         PlayerPrefs.DeleteKey(DailyProgressKey);
+        PlayerPrefs.DeleteKey(NicknamePrefKey);
     }
 
     private void ReloadSavedRuntimeState()
@@ -548,6 +557,8 @@ public sealed partial class CrystalSurvivor
         targetFpsSetting = -1;
         fxOpacityIndex = -1;
         damageNumberMode = -1;
+        hapticsSetting = -1;
+        playerNickname = null;
         for (int i = 0; i < bestSurvivalTimes.Length; i++) bestSurvivalTimes[i] = -1f;
         achievementsLoaded = false;
         LoadAchievements();
@@ -830,13 +841,19 @@ public sealed partial class CrystalSurvivor
         if (runShardsPaid)
             Label(new(topCard.x + 20, topCard.y + 146, topCard.width - 40, 22), ShardLine, 15, Gold, true, TextAnchor.MiddleCenter);
 
-        if (Button(new(topCard.center.x - 208, topCard.y + 174, 198, 40), victory ? "계속 탐색" : "다시 출격", Mint, Ink))
+        if (Button(new(topCard.center.x - 270, topCard.y + 174, 172, 40), victory ? "계속 탐색" : "다시 출격", Mint, Ink))
         {
             if (victory) ContinueAfterVictory();
             else Begin(endlessMode);
             return;
         }
-        if (Button(new(topCard.center.x + 10, topCard.y + 174, 198, 40), "본부로 귀환", new(.19f, .24f, .33f), Text))
+        bool canRank = endlessMode && elapsed >= 5f;
+        if (Button(new(topCard.center.x - 86, topCard.y + 174, 172, 40), canRank && !runSubmittedToLeaderboard ? "온라인 랭킹 등록" : "온라인 랭킹", canRank && !runSubmittedToLeaderboard ? Gold : new(.19f, .24f, .33f), canRank && !runSubmittedToLeaderboard ? Ink : Mint))
+        {
+            OpenLeaderboard(phase, canRank, false);
+            return;
+        }
+        if (Button(new(topCard.center.x + 98, topCard.y + 174, 172, 40), "본부로 귀환", new(.19f, .24f, .33f), Text))
         {
             ShowMenu();
             return;

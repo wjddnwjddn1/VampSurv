@@ -193,6 +193,7 @@ public sealed partial class CrystalSurvivor
             ShowToast("대박!  보물상자 보상 3개를 모두 얻었어요");
             if (smokeTesting || balanceTesting || capturingUi) return;
             TriggerImpactFrame(-28f, .9f, .095f);
+            TriggerHaptic(45, 240);
             offers.Clear();
             offers.AddRange(choices);
             upgradeShownAt = Time.unscaledTime;

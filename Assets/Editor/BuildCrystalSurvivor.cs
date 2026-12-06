@@ -263,9 +263,12 @@ public static class BuildCrystalSurvivor
         EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.WebGL, BuildTarget.WebGL);
         Prepare();
         SetTestBuild(UnityEditor.Build.NamedBuildTarget.WebGL, TestBuildRequested());
-        PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
+        PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+        PlayerSettings.WebGL.decompressionFallback = false;
         PlayerSettings.WebGL.dataCaching = true;
         PlayerSettings.WebGL.template = "APPLICATION:Default";
+        if (Directory.Exists("Build/Web/Build"))
+            Directory.Delete("Build/Web/Build", true);
         Directory.CreateDirectory("Build/Web");
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
@@ -327,9 +330,9 @@ public static class BuildCrystalSurvivor
         EditorUserBuildSettings.buildAppBundle = false;
         PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.crystalcavern.crystalsurvivor");
         string version = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_VERSION");
-        PlayerSettings.bundleVersion = string.IsNullOrWhiteSpace(version) ? "1.2.0" : version.Trim();
+        PlayerSettings.bundleVersion = string.IsNullOrWhiteSpace(version) ? "1.3.0" : version.Trim();
         string versionCodeEnv = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_VERSION_CODE");
-        PlayerSettings.Android.bundleVersionCode = int.TryParse(versionCodeEnv, out int parsedCode) && parsedCode > 0 ? parsedCode : 4;
+        PlayerSettings.Android.bundleVersionCode = int.TryParse(versionCodeEnv, out int parsedCode) && parsedCode > 0 ? parsedCode : 5;
         PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)26;
         PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
         PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);

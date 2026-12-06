@@ -495,6 +495,7 @@ public sealed partial class CrystalSurvivor
         SpawnLowGroundMist(center, radius, new Color(.60f, .54f, .48f));
         ShudderNearbyCrystals(center, radius);
         TriggerShockwaveWarp(center, .36f, .022f);
+        TriggerHaptic(42, 225);
         if (killShards) EmitKillShards(center, 0, false);
         Shake(.22f, .19f);
     }

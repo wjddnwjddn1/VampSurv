@@ -46,7 +46,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private static readonly Color Gold = new(1f, 0.74f, 0.3f);
     private static readonly Color Warning = new(1f, 0.39f, 0.32f);
 
-    private enum Phase { Menu, Loadout, Skills, Briefing, Playing, Upgrade, Paused, Defeat, RescueComplete, Victory, Meta, Achievements, DailyResult, Collection, Settings }
+    private enum Phase { Menu, Loadout, Skills, Briefing, Playing, Upgrade, Paused, Defeat, RescueComplete, Victory, Meta, Achievements, DailyResult, Collection, Settings, Leaderboard }
     private enum RescueStep { Signal, Guardian, Lift }
     private sealed class Chapter
     {
@@ -271,12 +271,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         CreateFxKit();
         CreateEffectSounds();
         CreateMoreSounds();
+        CreateLayeredCombatAudio();
         CreateMusic();
         AudioListener.volume = MasterVolume;
-        collectSound = Tone("Crystal", 520, 920, .105f);
-        upgradeSound = Tone("Upgrade", 340, 1050, .28f);
-        hitSound = Tone("Hit", 150, 65, .21f);
-        bossSound = Tone("Boss defeated", 400, 1200, .45f);
         MakeWorkshopAudio();
         ShowMenu();
         if (smokeTesting) StartCoroutine(SmokeTest());
@@ -632,6 +629,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         ResetStage();
         ResetTreasure();
         ResetBenchmarkRun();
+        ResetLeaderboardRunId();
         if (!endlessMode && (chapter is 1 or RiftChapter or FloodgateChapter)) PlaceRelay();
         phase = Phase.Playing;
         ApplyDailyStart();
@@ -730,7 +728,14 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.R)) OpenLoadoutMenu();
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.T)) OpenCollection();
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.U)) OpenMetaMenu();
+            if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.L)) OpenLeaderboard(Phase.Menu);
             if (phase == Phase.Menu && Input.GetKeyDown(KeyCode.G)) OpenSettingsMenu(Phase.Menu);
+            return;
+        }
+        if (phase == Phase.Leaderboard)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape) || GamepadBackPressed())
+                phase = leaderboardReturnPhase;
             return;
         }
         if (phase == Phase.Settings)
@@ -1531,6 +1536,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             HitStop(.12f);
             TriggerImpactFrame(Random.Range(24f, 44f), 1f, .10f);
             TriggerShockwaveWarp(origin, .42f, .028f);
+            TriggerHaptic(45, 245);
             SpawnGroundDecal(DecalKind.Crater, origin, 2.2f, new Color(.48f, .42f, .38f, .82f), 4.2f);
             if (PlayAction(enemy.Motion, "fall", 1f, 1.8f))
             {
@@ -1689,6 +1695,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         Sound(hitSound);
         Shake(.22f, .2f);
         HitStop(.045f);
+        TriggerHaptic(32, 210);
         PlayEffect("player_hurt", actor.position, 1.6f, () =>
         {
             FxFlash(actor.position, Coral, 1.4f, .08f);
@@ -2077,6 +2084,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase == Phase.Collection) { DrawCollection(); return; }
         if (phase == Phase.Skills) { DrawSkillLoadout(); return; }
         if (phase == Phase.Settings) { DrawSettingsScreen(); return; }
+        if (phase == Phase.Leaderboard) { DrawLeaderboardScreen(); return; }
         if (phase == Phase.Briefing) { DrawBriefing(); return; }
         if (phase == Phase.RescueComplete) { DrawRescueEnding(); return; }
 
@@ -2174,11 +2182,13 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (BestSurvival > 0f) Label(new(62, 688, 250, 22), $"{DifficultyName}  ·  최고 생존 {Clock(BestSurvival)}", 13, Mint, true, TextAnchor.MiddleCenter);
         }
         else Label(new(62, 638, 265, 44), "5구역 클리어 후 심층 무한 모드 해금", 15, Muted);
-        if (Button(new(330, 638, 90, 44), "장비", new(.19f,.24f,.33f), Text))
+        if (Button(new(330, 638, 67, 44), "장비", new(.19f,.24f,.33f), Text))
             OpenLoadoutMenu();
-        if (!smokeTesting && !balanceTesting && Button(new(428, 638, 90, 44), "도감", new(.19f,.24f,.33f), Text))
+        if (!smokeTesting && !balanceTesting && Button(new(403, 638, 67, 44), "도감", new(.19f,.24f,.33f), Text))
             OpenCollection();
-        if (Button(new(526, 638, 90, 44), "설정", new(.19f,.24f,.33f), TargetFps >= 120 ? Mint : Text))
+        if (!smokeTesting && !balanceTesting && Button(new(476, 638, 67, 44), "랭킹", new(.19f,.24f,.33f), Gold))
+            OpenLeaderboard(Phase.Menu);
+        if (Button(new(549, 638, 67, 44), "설정", new(.19f,.24f,.33f), TargetFps >= 120 ? Mint : Text))
             OpenSettingsMenu(Phase.Menu);
         Card(new(744, 298, 480, 402), new(.035f,.055f,.09f,.95f), 20f);
         DrawMenuHeroDetails(MenuHeroIndex);

@@ -1478,6 +1478,10 @@ public sealed partial class CrystalSurvivor
         yield return new WaitForSecondsRealtime(.35f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-meta.png");
         yield return new WaitForSecondsRealtime(.3f);
+        OpenLeaderboard(Phase.Menu, true, false);
+        yield return new WaitForSecondsRealtime(.35f);
+        ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-leaderboard.png");
+        yield return new WaitForSecondsRealtime(.3f);
         ShowMenu();
         equippedSkills[0] = (int)SkillId.CrystalVolley;
         equippedSkills[1] = (int)SkillId.FrostCloud;

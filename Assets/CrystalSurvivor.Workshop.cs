@@ -13,9 +13,9 @@ public sealed partial class CrystalSurvivor
 
     private void MakeWorkshopAudio()
     {
-        ramWarningSound = Tone("Rammer warning", 270, 480, .28f);
-        sentinelWarningSound = Tone("Sentinel lock-on", 780, 470, .35f);
-        bossWarningSound = Tone("Golem stomp warning", 180, 90, .48f);
+        ramWarningSound = BuildImpactClip("Rammer warning", .26f, 260f, 490f, .38f, .22f, 980f, .15f);
+        sentinelWarningSound = BuildImpactClip("Sentinel lock-on", .32f, 820f, 460f, .34f, .18f, 1640f, .20f);
+        bossWarningSound = BuildImpactClip("Golem stomp warning", .46f, 190f, 62f, .62f, .45f, 380f, .12f);
     }
 
     private Transform AddLocalLandmark(Transform chunk, Vector2Int key, Vector3 position)
