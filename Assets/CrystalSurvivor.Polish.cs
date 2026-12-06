@@ -190,10 +190,8 @@ public sealed partial class CrystalSurvivor
                     break;
                 }
                 case 3:
-                    if (dir < 0 && view && view.TryGetComponent<CrystalBloom>(out var bloom) && bloom.Available)
-                        bloom.Toggle();
-                    else
-                        ToggleShake();
+                    if (dir < 0) CycleFxOpacity();
+                    else CycleDamageNumberMode();
                     break;
                 case 4:
                     if (confirm)
@@ -263,16 +261,22 @@ public sealed partial class CrystalSurvivor
                 SetExactVolume(volOpts[i].Vol);
         }
 
-        // Row 3: Graphics & Shake
+        // Row 3: Graphics, Screen Clutter Opacity & Damage Numbers
         CrystalBloom bloomComp = null;
         bool hasBloom = view && view.TryGetComponent(out bloomComp) && bloomComp.Available;
         bool bloomOn = hasBloom && bloomComp.IsOn;
         bool shakeOn = ShakeEnabled;
-        DrawSettingsRowBox(3, 354, "그래픽 및 연출", "발광 효과(빛 번짐)와 폭발·피격 시 화면 흔들림을 설정합니다.");
-        if (Button(new(694, 365, 152, 40), bloomOn ? "빛 번짐 켜짐" : "빛 번짐 꺼짐", bloomOn ? Mint : new(.15f, .21f, .30f), bloomOn ? Ink : Text, hasBloom && !saveModalOpen) && hasBloom && !saveModalOpen)
+        DrawSettingsRowBox(3, 354, "그래픽 · 후반 가독성", "빛 번짐, 흔들림, 아군 이펙트 투명도 및 데미지 수치를 조절합니다.");
+        if (Button(new(578, 365, 102, 40), bloomOn ? "빛번짐 ON" : "빛번짐 OFF", bloomOn ? Mint : new(.15f, .21f, .30f), bloomOn ? Ink : Text, hasBloom && !saveModalOpen) && hasBloom && !saveModalOpen)
             bloomComp.Toggle();
-        if (Button(new(858, 365, 152, 40), shakeOn ? "화면 흔들림 켜짐" : "화면 흔들림 꺼짐", shakeOn ? Mint : new(.15f, .21f, .30f), shakeOn ? Ink : Text, !saveModalOpen) && !saveModalOpen)
+        if (Button(new(686, 365, 102, 40), shakeOn ? "흔들림 ON" : "흔들림 OFF", shakeOn ? Mint : new(.15f, .21f, .30f), shakeOn ? Ink : Text, !saveModalOpen) && !saveModalOpen)
             ToggleShake();
+        bool customFx = FxOpacityIndex > 0;
+        if (Button(new(794, 365, 102, 40), FxOpacityLabel, customFx ? Gold : new(.15f, .21f, .30f), customFx ? Ink : Text, !saveModalOpen) && !saveModalOpen)
+            CycleFxOpacity();
+        bool customDmg = DamageNumberMode > 0;
+        if (Button(new(902, 365, 108, 40), DamageNumberLabel, customDmg ? Gold : new(.15f, .21f, .30f), customDmg ? Ink : Text, !saveModalOpen) && !saveModalOpen)
+            CycleDamageNumberMode();
 
         // Row 4: Cross-Device Save Backup / Restore
         DrawSettingsRowBox(4, 426, "데이터 백업 · 기기 이전", "웹과 모바일 앱 간 진행도(조각·영구 강화·대원·도감)를 코드로 내보내거나 불러옵니다.");
@@ -409,7 +413,8 @@ public sealed partial class CrystalSurvivor
     private static readonly string[] SaveIntKeys =
     {
         ShardKey, OriginalCampaignKey, "rescue-cleared", CampaignKey, EquippedGearKey, DeepGearKey,
-        DifficultyKey, HellUnlockedKey, CollectionRewardsKey, TargetFpsKey, ShakeKey, "crystal-bloom"
+        DifficultyKey, HellUnlockedKey, CollectionRewardsKey, TargetFpsKey, ShakeKey, "crystal-bloom",
+        FxOpacityKey, DamageNumberModeKey, EndlessMetaKey
     };
 
     private static bool IsAllowedSaveKey(string key)
@@ -541,6 +546,8 @@ public sealed partial class CrystalSurvivor
         hellUnlocked = -1;
         shakeSetting = PlayerPrefs.GetInt(ShakeKey, 1);
         targetFpsSetting = -1;
+        fxOpacityIndex = -1;
+        damageNumberMode = -1;
         for (int i = 0; i < bestSurvivalTimes.Length; i++) bestSurvivalTimes[i] = -1f;
         achievementsLoaded = false;
         LoadAchievements();
@@ -721,10 +728,14 @@ public sealed partial class CrystalSurvivor
     private void UpdateMetaNavigation()
     {
         var (dx, dy, confirm) = PollSubmenuInput();
-        int count = MetaUpgrades.Length;
+        int count = MetaUpgrades.Length + 1;
         if (dx != 0) metaCursor = (metaCursor + dx + count) % count;
         else if (dy != 0) metaCursor = (metaCursor + dy * 2 + count) % count;
-        if (confirm) BuyMeta(metaCursor);
+        if (confirm)
+        {
+            if (metaCursor == MetaUpgrades.Length) BuyEndlessMeta();
+            else BuyMeta(metaCursor);
+        }
     }
 
     private void UpdateSkillsNavigation()

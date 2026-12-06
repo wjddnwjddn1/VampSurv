@@ -150,8 +150,9 @@ public sealed partial class CrystalSurvivor
             if (weapon.Primary) weapon.Timer = weaponTimer;
             else weapon.Timer -= dt;
             if (weapon.Timer > 0f) continue;
-            Enemy target = Nearest(actor.position, WeaponRange(weapon.Attack));
-            if (target == null) continue;
+            Enemy target = PickManualOrNearestTarget(WeaponRange(weapon.Attack));
+            if (target == null && !(manualAimActive && !smokeTesting && !balanceTesting && weapon.Attack is Attack.Bolt or Attack.Fan or Attack.Pierce or Attack.Burst or Attack.Whip))
+                continue;
             FireWeapon(weapon, target);
             QueueWeaponMulticast(i, weapon.Attack);
             float interval = (weapon.Primary ? Roster[selection].Interval : WeaponInterval(weapon.Attack))
@@ -186,9 +187,7 @@ public sealed partial class CrystalSurvivor
             if (poseLock <= 0 && PlayAction(actorMotion, closeAttack ? "slash" : "shoot", closeAttack ? 1.15f : 0f, closeAttack ? 2.2f : 1.8f))
                 poseLock = closeAttack ? .28f : .22f;
         }
-        Vector3 direction = target.Root.position - actor.position;
-        direction.y = 0f;
-        direction = direction.sqrMagnitude > .0001f ? direction.normalized : actor.forward;
+        Vector3 direction = ResolveWeaponAimDirection(target);
         switch (weapon.Attack)
         {
             case Attack.Bolt:
@@ -213,6 +212,7 @@ public sealed partial class CrystalSurvivor
                 float radius = 3.5f * reach;
                 AreaHit(center, radius, 38f * power, color, showRing: false);
                 PlaySfx(whooshSound, .5f, .2f);
+                PlayMeleeArcVfx(center, direction, radius * AreaScale * .85f, 115f, color, evolved || level >= 4);
                 if (evolved)
                     foreach (Enemy enemy in enemies)
                         if ((enemy.Root.position - center).sqrMagnitude < radius * radius * AreaScale * AreaScale)
@@ -268,7 +268,7 @@ public sealed partial class CrystalSurvivor
                 int count = (level >= 4 ? 2 : 1) + (evolved ? 1 : 0);
                 for (int i = 0; i < count; i++)
                 {
-                    Vector3 spot = target.Root.position;
+                    Vector3 spot = target != null ? target.Root.position : actor.position + direction * 3f;
                     if (i > 0) spot += Quaternion.Euler(0, i * 120f, 0) * Vector3.forward * 1.6f;
                     PlaceMine(spot, 45f * power, 2.65f * reach, color);
                 }
@@ -276,7 +276,7 @@ public sealed partial class CrystalSurvivor
             }
             case Attack.Resonance:
             {
-                Vector3 center = target.Root.position;
+                Vector3 center = target != null ? target.Root.position : actor.position + direction * 4f;
                 float radius = 2.85f * reach * (evolved ? 1.5f : 1f);
                 float scaledRadius = radius * AreaScale;
                 FxLightning(actor.position, center, color, .08f);
@@ -411,6 +411,7 @@ public sealed partial class CrystalSurvivor
                     MarkSeen(CollectionKind.Evolution, offer.Index);
                 }
                 Shake(.25f, .2f);
+                TriggerImpactFrame(36f, .95f, .095f);
                 ShowBanner("진화!", $"{WeaponName((Attack)offer.Index)} → {Evolutions[offer.Index].Name}", new Color(1f, .5f, .8f));
                 if (actor)
                 {
@@ -495,21 +496,35 @@ public sealed partial class CrystalSurvivor
         return ("전술", Mint);
     }
 
+    private string WeaponEvolutionHint(Attack attack)
+    {
+        Passive partner = Evolutions[(int)attack].Partner;
+        bool owned = passiveRanks[(int)partner] > 0;
+        return $"\n진화 조합: {PassiveCatalog[(int)partner].Name} ({(owned ? "보유✓" : "미보유")})";
+    }
+
     private (string Tag, string Name, string Detail, Color Color) DescribeOffer(Offer offer)
     {
         switch (offer.Kind)
         {
             case OfferKind.NewWeapon:
-                return ("▲ 액티브 습득", WeaponName((Attack)offer.Index), WeaponDescription((Attack)offer.Index), SoulstoneRarityColor(SoulstoneRarity.Rare));
+                return ("▲ 액티브 습득", WeaponName((Attack)offer.Index),
+                    $"{WeaponDescription((Attack)offer.Index)}{WeaponEvolutionHint((Attack)offer.Index)}",
+                    SoulstoneRarityColor(SoulstoneRarity.Rare));
             case OfferKind.WeaponLevel:
             {
-                Weapon weapon = weapons.Find(w => w.Attack == (Attack)offer.Index);
+                Attack atk = (Attack)offer.Index;
+                Weapon weapon = weapons.Find(w => w.Attack == atk);
                 int next = (weapon?.Level ?? 0) + 1;
-                string extra = next == MaxWeaponLevel ? " · 최대 레벨(진화 준비)" : "";
+                Passive partner = Evolutions[(int)atk].Partner;
+                bool hasPartner = passiveRanks[(int)partner] > 0;
+                string extra = next == MaxWeaponLevel
+                    ? (hasPartner ? " · 최대 레벨(진화 준비 완료!)" : $" · 최대 레벨({PassiveCatalog[(int)partner].Name} 필요)")
+                    : WeaponEvolutionHint(atk);
                 Color wCol = next >= MaxWeaponLevel ? SoulstoneRarityColor(SoulstoneRarity.Epic)
                     : next >= 3 ? SoulstoneRarityColor(SoulstoneRarity.Rare)
                     : SoulstoneRarityColor(SoulstoneRarity.Common);
-                return ($"액티브 Lv.{next - 1}→{next}", WeaponName((Attack)offer.Index), $"공격 피해·범위·연사 속도 강화{extra}", wCol);
+                return ($"액티브 Lv.{next - 1}→{next}", WeaponName(atk), $"공격 피해·범위·연사 속도 강화{extra}", wCol);
             }
             case OfferKind.Evolve:
                 return ("✦ 최종 진화", Evolutions[offer.Index].Name,

@@ -189,7 +189,11 @@ public sealed partial class CrystalSurvivor
         {
             DrawSkillHud();
             DrawArsenalHud();
-            if (!mobileTouch) DrawDashChip();
+            if (!mobileTouch)
+            {
+                DrawDashChip();
+                DrawAimReticleAndToggle();
+            }
         }
 
         if (endlessMode)
@@ -291,8 +295,9 @@ public sealed partial class CrystalSurvivor
 
         bool coreHeader = coreAwakeningChoice || milestoneCoreOfferActive;
         Color headerColor = coreHeader ? new Color(.55f, .92f, 1f) : Gold;
-        string headerTitle = coreHeader ? "코어 각성!" : chestChoice ? "보물상자!" : "레벨 업!";
+        string headerTitle = coreHeader ? "코어 각성!" : chestJackpotChoice ? "✦ 대박! 3종 모두 획득! ✦" : chestChoice ? "보물상자!" : "레벨 업!";
         string headerSub = coreHeader ? "빌드 방향을 바꾸는 광산 코어를 선택하세요 (최대 3개)"
+            : chestJackpotChoice ? "보물상자 잭팟이 터져 아래 3가지 보상이 모두 적용되었습니다!"
             : chestChoice ? "보상 하나를 골라주세요" : $"레벨 {level + 1}  ·  하나를 골라주세요";
 
         float bounce = 1f + .18f * Mathf.Exp(-t * 5f) * Mathf.Sin(t * 16f);
@@ -362,19 +367,28 @@ public sealed partial class CrystalSurvivor
             }
             Label(new Rect(box.x + 18, box.y + 82, width - 36, 36), offer.Name, offers.Count >= 4 ? 20 : 22, Fade(Text, ease), true);
             Label(new Rect(box.x + 18, box.y + 120, width - 36, 76), offer.Detail, offers.Count >= 4 ? 13 : 14, Fade(Muted, ease), wrap: true);
-            RoundFill(new Rect(box.x + 18, box.y + height - 52, width - 36, 34), Fade(hover ? offer.Color : new Color(1f, 1f, 1f, .08f), ease), 17);
-            Label(new Rect(box.x + 18, box.y + height - 52, width - 36, 34), "선택하기", 15, Fade(hover ? Ink : Text, ease), true, TextAnchor.MiddleCenter);
+            string cardBtnLabel = chestJackpotChoice ? "✦ 획득 완료!" : "선택하기";
+            Color cardBtnBg = chestJackpotChoice ? Gold : hover ? offer.Color : new Color(1f, 1f, 1f, .08f);
+            Color cardBtnFg = chestJackpotChoice || hover ? Ink : Text;
+            RoundFill(new Rect(box.x + 18, box.y + height - 52, width - 36, 34), Fade(cardBtnBg, ease), 17);
+            Label(new Rect(box.x + 18, box.y + height - 52, width - 36, 34), cardBtnLabel, 15, Fade(cardBtnFg, ease), true, TextAnchor.MiddleCenter);
             if (GUI.Button(hit, GUIContent.none, GUIStyle.none))
             {
                 ChooseUpgrade(i);
                 return;
             }
-            if (showBanish && CanBanishCollectionOffer(offers[i]) &&
+            if (!chestJackpotChoice && showBanish && CanBanishCollectionOffer(offers[i]) &&
                 Button(new Rect(hit.center.x - 84, 543, 168, 44), "이번 런에서 제외", PanelLightColor, Gold))
             {
                 BanishCollectionOffer(i);
                 return;
             }
+        }
+        if (chestJackpotChoice)
+        {
+            if (Button(new Rect(500, 556, 280, 48), "모두 확인 · 전투 복귀", Gold, Ink))
+                ChooseUpgrade(0);
+            return;
         }
         float footerY = showBanish ? 602 : 558;
         int replaceVictim = RunSkillReplacementVictim();
@@ -535,10 +549,11 @@ public sealed partial class CrystalSurvivor
         Application.Quit(0);
     }
 
-    // Red edges instead of tinting the whole screen when the player is hurt.
+    // Fallback hurt vignette when post-processing shader is unavailable.
     private void DrawHurtVignette(float strength)
     {
         if (strength <= 0f) return;
+        if (view && view.TryGetComponent<CrystalBloom>(out var bloom) && bloom.Available) return;
         for (int band = 0; band < 4; band++)
         {
             float inset = band * 14f;
@@ -622,17 +637,17 @@ public sealed partial class CrystalSurvivor
 
     private void DrawPauseBuild()
     {
-        Rect card = new(300, 516, 680, 194);
+        Rect card = new(300, 510, 680, 204);
         Card(card, PanelColor, 22);
         bool hasCore = ownedCoreRelics.Count > 0;
-        Label(new Rect(card.x + 20, card.y + 8, hasCore ? 250f : 440f, 24),
+        Label(new Rect(card.x + 20, card.y + 6, hasCore ? 250f : 440f, 24),
             hasCore ? "현재 빌드" : "현재 빌드 · 액티브 6 & 무제한 패시브", 13, Text, true);
-        DrawCoreRelicHud(card.x + 294f, card.y + 7f, true);
+        DrawCoreRelicHud(card.x + 294f, card.y + 5f, true);
 
         CollectActiveSkillSlots();
         for (int s = 0; s < MaxActiveSlots; s++)
         {
-            Rect box = new(card.x + 20 + s * 108f, card.y + 38, 100f, 52f);
+            Rect box = new(card.x + 20 + s * 108f, card.y + 34, 100f, 52f);
             if (s < activeBarCache.Count)
             {
                 var entry = activeBarCache[s];
@@ -660,14 +675,21 @@ public sealed partial class CrystalSurvivor
         for (int i = 0; i < passiveRanks.Length; i++)
         {
             if (passiveRanks[i] == 0) continue;
-            Rect pill = new(card.x + 20 + (column % 4) * 162f, card.y + 100 + (column / 4) * 40f, 154f, 34f);
+            Rect pill = new(card.x + 20 + (column % 4) * 162f, card.y + 94 + (column / 4) * 35f, 154f, 30f);
             column++;
-            RoundFill(pill, new Color(.08f, .13f, .21f), 10f);
-            DrawIcon(PassiveIconId(i), new Rect(pill.x + 6, pill.y + 4, 26, 26), 1f);
-            Label(new Rect(pill.x + 36, pill.y, 82, 34), PassiveCatalog[i].Name, 12, Text, true);
-            Label(new Rect(pill.x + 114, pill.y, 34, 34), $"L{passiveRanks[i]}", 12, Gold, true, TextAnchor.MiddleRight);
+            RoundFill(pill, new Color(.08f, .13f, .21f), 9f);
+            DrawIcon(PassiveIconId(i), new Rect(pill.x + 6, pill.y + 3, 24, 24), 1f);
+            Label(new Rect(pill.x + 34, pill.y, 84, 30), PassiveCatalog[i].Name, 12, Text, true);
+            Label(new Rect(pill.x + 114, pill.y, 34, 30), $"L{passiveRanks[i]}", 12, Gold, true, TextAnchor.MiddleRight);
         }
         if (column == 0)
-            Label(new Rect(card.x + 20, card.y + 108, 480, 34), $"획득한 특성 패시브 {soulCardsTaken}회 · 장신구와 특성은 개수 제한 없이 누적됩니다.", 13, Muted);
+            Label(new Rect(card.x + 20, card.y + 104, 480, 28), $"획득한 특성 패시브 {soulCardsTaken}회 · 장신구와 특성은 개수 제한 없이 누적됩니다.", 12, Muted);
+
+        // Live In-Run Combat Stat Summary Bar (Soulstone Survivors benchmark)
+        float peakMulti = soulMulticastChance + Mathf.Max(soulProjMulticast, soulLastingMulticast);
+        Rect statBar = new(card.x + 20, card.y + 168, 640, 26);
+        RoundFill(statBar, new Color(.06f, .10f, .17f, .95f), 8f);
+        string liveStats = $"피해 x{DamageScale:0.00}  ·  공속 +{Mathf.RoundToInt((SpeedScale - 1f) * 100f)}%  ·  범위 +{Mathf.RoundToInt((AreaScale - 1f) * 100f)}%  ·  치명 {Mathf.RoundToInt(CritChance * 100f)}%  ·  다중 {Mathf.RoundToInt(peakMulti * 100f)}%  ·  방어 {Mathf.RoundToInt(soulArmorReduction * 100f)}%  ·  회복 {Regeneration:0.0}/초";
+        Label(statBar, liveStats, 11, Mint, true, TextAnchor.MiddleCenter);
     }
 }

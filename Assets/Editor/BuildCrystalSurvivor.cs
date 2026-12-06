@@ -327,9 +327,9 @@ public static class BuildCrystalSurvivor
         EditorUserBuildSettings.buildAppBundle = false;
         PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.crystalcavern.crystalsurvivor");
         string version = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_VERSION");
-        PlayerSettings.bundleVersion = string.IsNullOrWhiteSpace(version) ? "1.1.0" : version.Trim();
+        PlayerSettings.bundleVersion = string.IsNullOrWhiteSpace(version) ? "1.2.0" : version.Trim();
         string versionCodeEnv = Environment.GetEnvironmentVariable("CRYSTAL_ANDROID_VERSION_CODE");
-        PlayerSettings.Android.bundleVersionCode = int.TryParse(versionCodeEnv, out int parsedCode) && parsedCode > 0 ? parsedCode : 2;
+        PlayerSettings.Android.bundleVersionCode = int.TryParse(versionCodeEnv, out int parsedCode) && parsedCode > 0 ? parsedCode : 4;
         PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)26;
         PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
         PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);

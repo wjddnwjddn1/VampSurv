@@ -1421,6 +1421,42 @@ public sealed partial class CrystalSurvivor
             TryImportSaveCode(originalBackup, out _);
         }
 
+        // 11. Verify Chest 64m persistence, Smart Heal (full HP preservation), Meta Refund & Overlimit
+        Select(0);
+        Begin(true);
+        DropSpecial(PickupKind.Chest, actor.position + Vector3.right * 90f);
+        MovePickups(.05f);
+        if (!pickups.Exists(p => p.Kind == PickupKind.Chest))
+            throw new Exception("Boss/Elite Chest wrongly despawned when kiting beyond 64m");
+
+        hp = maxHp;
+        DropSpecial(PickupKind.Heal, actor.position);
+        MovePickups(.05f);
+        if (!pickups.Exists(p => p.Kind == PickupKind.Heal))
+            throw new Exception("Smart Heal failed: full-HP player wasted healing crystal");
+        hp = maxHp * .5f;
+        MovePickups(.05f);
+        if (pickups.Exists(p => p.Kind == PickupKind.Heal) || hp <= maxHp * .5f)
+            throw new Exception("Smart Heal failed: damaged player did not collect healing crystal");
+
+        string preMetaSave = ExportSaveCode();
+        metaTesting = true;
+        try
+        {
+            ClearAllProgressionPrefs();
+            shardBank = 500;
+            PlayerPrefs.SetInt(ShardKey, 500);
+            if (!BuyMeta(0) || !BuyEndlessMeta() || EndlessMetaLevel != 1)
+                throw new Exception("BuyMeta or BuyEndlessMeta failed");
+            if (!RefundAllMeta() || ShardBank != 500 || MetaLevel(0) != 0 || EndlessMetaLevel != 0)
+                throw new Exception($"RefundAllMeta failed to refund 100% shards (got {ShardBank})");
+        }
+        finally
+        {
+            metaTesting = false;
+            TryImportSaveCode(preMetaSave, out _);
+        }
+
         ClearBenchmarkActors();
     }
 
@@ -1438,6 +1474,10 @@ public sealed partial class CrystalSurvivor
         yield return new WaitForSecondsRealtime(.3f);
         saveModalOpen = false;
         SetTargetFps(60, false);
+        OpenMetaMenu();
+        yield return new WaitForSecondsRealtime(.35f);
+        ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-meta.png");
+        yield return new WaitForSecondsRealtime(.3f);
         ShowMenu();
         equippedSkills[0] = (int)SkillId.CrystalVolley;
         equippedSkills[1] = (int)SkillId.FrostCloud;
@@ -1456,10 +1496,35 @@ public sealed partial class CrystalSurvivor
         UpdateSupplyDrillPod(DrillWarningTime + .1f);
         SpawnFieldVein(FieldVeinKind.GoldShardVein, actor.position + new Vector3(-3.2f, 0f, -2.6f));
         SpawnFieldVein(FieldVeinKind.VolatileShockNode, actor.position + new Vector3(3.4f, 0f, -2.6f));
+        // Showcase new VFX: Boss Slam crater + boulders + frost crystal enemy + burning base flame enemy + dash ghost
+        FxSlam(actor.position + new Vector3(-2.0f, 0f, .8f), 2.3f, Warning);
+        SpawnEnemy(0, actor.position + new Vector3(2.2f, 0f, .6f));
+        enemies[^1].SlowTime = 6f;
+        UpdateEnemyStatusAttachments(enemies[^1], .3f);
+        UpdateStatusTint(enemies[^1]);
+        SpawnEnemy(0, actor.position + new Vector3(.6f, 0f, 2.4f));
+        ApplyBurn(enemies[^1], 12f, 6f);
+        UpdateEnemyStatusAttachments(enemies[^1], .3f);
+        UpdateStatusTint(enemies[^1]);
+        SpawnDashGhost();
         ShowToast("심연의 공명 제단 · 궤도 보급 드릴 · 희귀 광맥 출현!");
         yield return new WaitForSecondsRealtime(.8f);
         ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-benchmark-field.png");
         yield return new WaitForSecondsRealtime(.4f);
+
+        // Capture Chest Jackpot 3-card celebration screen
+        chestChoice = true;
+        chestJackpotChoice = true;
+        offers.Clear();
+        offers.Add(new Offer(OfferKind.Evolve, (int)Attack.Bolt));
+        offers.Add(new Offer(OfferKind.PassiveLevel, PackPassiveOffer((int)Passive.Gears, SoulstoneRarity.Epic)));
+        offers.Add(new Offer(OfferKind.WeaponLevel, (int)Attack.Pulse));
+        upgradeShownAt = Time.unscaledTime - 1f;
+        phase = Phase.Upgrade;
+        yield return new WaitForSecondsRealtime(.4f);
+        ScreenCapture.CaptureScreenshot("CrystalSurvivor-ui-chest-jackpot.png");
+        yield return new WaitForSecondsRealtime(.3f);
+        chestChoice = chestJackpotChoice = false;
 
         OpenCoreAwakeningChoice();
         offerCursor = 0;

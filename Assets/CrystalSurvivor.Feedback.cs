@@ -150,6 +150,11 @@ public sealed partial class CrystalSurvivor
 
     private void ShowDamage(Vector3 position, float amount, bool critical)
     {
+        if (!smokeTesting && !balanceTesting)
+        {
+            int mode = DamageNumberMode;
+            if (mode == 2 || (mode == 1 && !critical)) return;
+        }
         // Rapid hits on the same spot add up into one number instead of stacking.
         for (int i = damageTexts.Count - 1; i >= Mathf.Max(0, damageTexts.Count - 12); i--)
         {

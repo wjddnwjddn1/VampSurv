@@ -9,6 +9,10 @@ public sealed class CrystalBloom : MonoBehaviour
 
     public bool Available => material;
     public bool IsOn { get; private set; }
+    public float LowHealthEffect { get; set; }
+    public float ImpactStrength { get; set; }
+    public Vector2 ImpactDirection { get; set; } = new(0.7071f, 0.7071f);
+    public Vector4 ShockwaveWarp { get; set; } = Vector4.zero;
 
     private void Awake()
     {
@@ -21,6 +25,7 @@ public sealed class CrystalBloom : MonoBehaviour
         }
         material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
         material.SetVector("_BloomSettings", new Vector4(1f, .5f, .6f, 0f));
+        material.SetVector("_VfxScreenParams", Vector4.zero);
         IsOn = PlayerPrefs.GetInt(PreferenceKey, 1) != 0;
     }
 
@@ -45,9 +50,23 @@ public sealed class CrystalBloom : MonoBehaviour
 
     private void OnRenderImage(RenderTexture source, RenderTexture target)
     {
-        if (!material || !IsOn)
+        bool hasScreenFx = LowHealthEffect > .002f || ImpactStrength > .002f || ShockwaveWarp.w > .0005f;
+        if (!material || (!IsOn && !hasScreenFx))
         {
             Graphics.Blit(source, target);
+            return;
+        }
+
+        Vector2 dir = ImpactDirection.sqrMagnitude > .001f ? ImpactDirection.normalized : new Vector2(.7071f, .7071f);
+        material.SetVector("_VfxScreenParams", new Vector4(LowHealthEffect, ImpactStrength, dir.x, dir.y));
+        material.SetVector("_ShockwaveWarp", ShockwaveWarp);
+
+        if (!IsOn)
+        {
+            material.SetVector("_BloomSettings", new Vector4(1f, .5f, 0f, 0f));
+            material.SetTexture("_BloomTex", Texture2D.blackTexture);
+            Graphics.Blit(source, target, material, 3);
+            material.SetVector("_BloomSettings", new Vector4(1f, .5f, .6f, 0f));
             return;
         }
 

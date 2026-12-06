@@ -82,21 +82,19 @@ public sealed partial class CrystalSurvivor
 
     private void StatusVisuals(Enemy enemy, float dt)
     {
+        UpdateEnemyStatusAttachments(enemy, dt);
         if (!FxReady) return;
         Vector3 body = enemy.Root.position + Vector3.up * (enemy.Size * .9f);
         float size = enemy.Size * (enemy.Elite ? 1.6f : 1f);
         if (enemy.BurnTime > 0f)
         {
-            if (Random.value < dt * 20f) FxEmbers(body, 1, BurnOrange, 2f, .45f);
-            if (Random.value < dt * 9f) FxSmoke(body + Vector3.up * .3f, 1, new Color(.5f, .47f, .45f), .45f * size + .3f);
-            if (Random.value < dt * 3f) FxFlash(body, BurnOrange, size * 1.6f, .08f);
-            // Small licking flames on the body so burning reads by shape, not only colour.
-            if (Random.value < dt * 18f) FxFireball(body - Vector3.up * .3f + Random.insideUnitSphere * size * .35f, size * .5f, 1);
+            // #03 Clean single base flame (BurnRig) + occasional rising ember/smoke instead of noisy body-wide fireballs
+            if (Random.value < dt * 8f) FxEmbers(enemy.Root.position + Vector3.up * .35f, 1, BurnOrange, 1.8f, .35f);
+            if (Random.value < dt * 5f) FxSmoke(body + Vector3.up * .25f, 1, new Color(.5f, .47f, .45f, .65f), .38f * size + .24f);
         }
         if (enemy.SlowTime > 0f)
         {
-            if (Random.value < dt * 14f) FxSparkle(body, 1, FrostBlue, size * 1.2f);
-            if (Random.value < dt * 3f) FxDust(enemy.Root.position, size * 1.3f, 2, new Color(.75f, .92f, 1f, .8f));
+            if (Random.value < dt * 10f) FxSparkle(body, 1, FrostBlue, size * 1.1f);
         }
         if (enemy.ShockTime > 0f && Random.value < dt * 14f)
         {
@@ -112,9 +110,10 @@ public sealed partial class CrystalSurvivor
 
     private void UpdateStatusTint(Enemy enemy)
     {
-        // Shock blinks so it reads by rhythm, not just colour; burn chars the body dark.
+        // Shock blinks rapidly; burn flickers warm orange saturation (+0.1 pulse, PDF #03); frost chills to crisp ice-cyan (#04).
         bool shockBlink = enemy.ShockTime > 0f && Mathf.Repeat(Time.time * 14f, 1f) < .5f;
-        int tint = shockBlink ? 3 : enemy.BurnTime > 0f ? 2 : enemy.SlowTime > 0f ? 1 : enemy.Treasure ? 4 : 0;
+        bool burnGlow = enemy.BurnTime > 0f && Mathf.Repeat(Time.time * 5.5f + enemy.Step * .1f, 1f) < .5f;
+        int tint = shockBlink ? 3 : enemy.BurnTime > 0f ? (burnGlow ? 5 : 2) : enemy.SlowTime > 0f ? 1 : enemy.Treasure ? 4 : 0;
         if (tint == enemy.StatusTint) return;
         enemy.StatusTint = tint;
         ApplyEnemyBodyTint(enemy);
@@ -125,10 +124,11 @@ public sealed partial class CrystalSurvivor
         EnsureRenderers(enemy);
         Color tint = enemy.StatusTint switch
         {
+            5 => new(1.18f, .76f, .52f),
             4 => new(1.45f, 1.2f, .55f),
             3 => new(1.12f, 1.08f, .84f),
-            2 => new(.59f, .44f, .37f),
-            1 => new(.66f, .81f, 1f),
+            2 => new(.86f, .54f, .40f),
+            1 => new(.56f, .86f, 1.08f),
             _ => Color.white
         };
         bool flashing = enemy.Flash > 0f;

@@ -170,7 +170,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         public float BurnTime, BurnDps, BurnClock, ShockTime, BleedTime, ReactionCooldown;
         public int BleedStacks, BossVariant;
         public string VariantName, BossTitle;
-        public Transform ShooterOrb;
+        public Transform ShooterOrb, FrostRig, BurnRig;
+        public float FrostAnim;
         public Renderer[] Renderers;
         public Material[][] Materials;
     }
@@ -264,6 +265,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         collectSfxSource = gameObject.AddComponent<AudioSource>();
         collectSfxSource.playOnAwake = false;
         killSound = Tone("Kill", 300, 140, .09f);
+        experienceCrystalMesh = CreateExperienceCrystal();
         LoadEffectSheets();
         CreateParticleSystems();
         CreateFxKit();
@@ -276,7 +278,6 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         hitSound = Tone("Hit", 150, 65, .21f);
         bossSound = Tone("Boss defeated", 400, 1200, .45f);
         MakeWorkshopAudio();
-        experienceCrystalMesh = CreateExperienceCrystal();
         ShowMenu();
         if (smokeTesting) StartCoroutine(SmokeTest());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-ui-capture") >= 0) StartCoroutine(CaptureUi());
@@ -651,6 +652,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     {
         ClearCombatParticles();
         ClearFxKit();
+        ClearVfxPlus();
         ClearImpacts();
         ClearCartoon();
         ClearSoulZones();
@@ -664,6 +666,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         ClearFloodgate();
         foreach (var e in enemies)
         {
+            ReleaseEnemyVfxAttachments(e);
             Remove(e.WarningRing);
             Remove(e.Root);
         }
@@ -699,6 +702,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         UpdateDynamicFrameRate();
         PollTouchControls();
         UpdateMusic();
+        UpdateScreenPostVfx(Time.unscaledDeltaTime);
         if (phase == Phase.Menu)
         {
             if (TryDailyShortcut()) return;
@@ -834,6 +838,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             return;
         }
         if (phase != Phase.Playing) return;
+        if (Input.GetKeyDown(KeyCode.Tab)) ToggleAimMode();
 
         Vector3 movement = Vector3.zero;
         if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) movement.z += 1;
@@ -913,6 +918,8 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         if (phase != Phase.Playing) return;
         AnimateProposalLandmarks(dt);
         UpdateCartoon(dt);
+        UpdateDashAfterimages(dt);
+        UpdateDecalsAndBoulders(dt);
         if (phase != Phase.Playing) return;
         MoveShots(dt);
         if (phase != Phase.Playing) return;
@@ -1163,6 +1170,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         {
             var enemy = enemies[i];
             if ((enemy.Root.position - actor.position).sqrMagnitude <= limit * limit) continue;
+            ReleaseEnemyVfxAttachments(enemy);
             Remove(enemy.WarningRing);
             enemy.WarningRing = null;
             if (enemy.Kind == 2)
@@ -1511,6 +1519,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         DropExperience(origin, enemy.Kind == 2 ? 8 : enemy.Elite ? 5 : enemy.Kind >= RammerKind ? 3 : enemy.Kind == 1 ? 2 : 1);
         DropLoot(enemy, origin);
         if (enemy.Elite) OnEliteKilled(enemy, origin);
+        ReleaseEnemyVfxAttachments(enemy, true);
         Remove(enemy.WarningRing);
         enemy.WarningRing = null;
         if (enemy.Kind == 2)
@@ -1520,6 +1529,9 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             Sound(bossSound);
             Shake(.45f, .32f);
             HitStop(.12f);
+            TriggerImpactFrame(Random.Range(24f, 44f), 1f, .10f);
+            TriggerShockwaveWarp(origin, .42f, .028f);
+            SpawnGroundDecal(DecalKind.Crater, origin, 2.2f, new Color(.48f, .42f, .38f, .82f), 4.2f);
             if (PlayAction(enemy.Motion, "fall", 1f, 1.8f))
             {
                 // Kept in a list so a restart within the fall animation still clears the body.
@@ -1759,10 +1771,14 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         {
             Pickup gem = pickups[i];
             gem.Age += dt;
-            if ((gem.Root.position - actor.position).sqrMagnitude > 64f * 64f)
+            // Never despawn Boss/Elite Treasure Chests when kiting far away; recycle distant XP gems into overflow bank
+            if (gem.Kind != PickupKind.Chest && (gem.Root.position - actor.position).sqrMagnitude > 64f * 64f)
             {
+                int savedVal = gem.Kind == PickupKind.Experience ? gem.Value : 0;
                 Remove(gem.Root);
                 pickups.RemoveAt(i);
+                if (savedVal > 0 && !smokeTesting && !balanceTesting)
+                    DropExperience(actor.position + Random.onUnitSphere is var u ? new Vector3(u.x, 0f, u.z).normalized * 14f : Vector3.forward * 14f, savedVal);
                 continue;
             }
             if (!gem.Pulling && gem.Age < .35f)
@@ -1770,8 +1786,10 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             gem.Spin += dt * (gem.Value >= 3 ? 57f : 88f);
             Vector3 destination = actor.position + Vector3.up * .3f;
             float distance = Vector3.Distance(gem.Root.position, destination);
-            gem.Pulling |= distance < collectionRange * MagnetScale;
-            if (gem.Pulling)
+            // Smart Heal (DRG: Survivor benchmark): keep healing crystals on ground when HP is already 100% full
+            bool canMagnet = gem.Kind != PickupKind.Heal || hp < maxHp - .05f;
+            if (canMagnet) gem.Pulling |= distance < collectionRange * MagnetScale;
+            if (gem.Pulling && (gem.Kind != PickupKind.Heal || hp < maxHp - .05f))
                 gem.Root.position = Vector3.MoveTowards(gem.Root.position, destination, dt * 12f * BenchmarkPickupSpeedScale);
             float settle = Mathf.Sin(Mathf.PI * Mathf.Clamp01(gem.Age / .3f)) * .25f;
             if (gem.Kind == PickupKind.Chest)
@@ -1786,6 +1804,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
                 gem.Crystal.localRotation = Quaternion.Euler(12f, gem.Spin, 16f);
             }
             if (distance > .43f) continue;
+            if (gem.Kind == PickupKind.Heal && hp >= maxHp - .05f) continue;
             if (gem.Kind != PickupKind.Experience)
             {
                 Remove(gem.Root);
@@ -1878,6 +1897,13 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void ChooseUpgrade(int choice)
     {
         if (phase != Phase.Upgrade) return;
+        if (chestJackpotChoice)
+        {
+            chestJackpotChoice = chestChoice = false;
+            if (experience >= nextExperience) RollOffers();
+            else phase = Phase.Playing;
+            return;
+        }
         if (choice < 0 || choice >= offers.Count) return;
         milestoneCoreOfferActive = false;
         ApplyOffer(offers[choice]);
@@ -2075,16 +2101,20 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
             if (Button(new(574, 364, 132, 50), "환경 설정", new(.19f, .24f, .33f), Gold)) OpenSettingsMenu(Phase.Paused);
             if (Button(new(716, 364, 132, 50), "본부로 귀환", new(.19f, .24f, .33f), Text)) ShowMenu();
             if (view.TryGetComponent<CrystalBloom>(out var bloom) && bloom.Available &&
-                Button(new(340, 466, 141, 40), bloom.IsOn ? "빛 번짐 켜짐" : "빛 번짐 꺼짐", new(.19f,.24f,.33f), Text))
+                Button(new(286, 464, 110, 38), bloom.IsOn ? "빛번짐 ON" : "빛번짐 OFF", new(.19f,.24f,.33f), bloom.IsOn ? Mint : Text))
                 bloom.Toggle();
-            if (Button(new(493, 466, 141, 40), ShakeEnabled ? "흔들림 켜짐" : "흔들림 꺼짐", new(.19f,.24f,.33f), Text))
+            if (Button(new(404, 464, 110, 38), ShakeEnabled ? "흔들림 ON" : "흔들림 OFF", new(.19f,.24f,.33f), ShakeEnabled ? Mint : Text))
                 ToggleShake();
-            if (Button(new(646, 466, 141, 40), audioEnabled ? $"음량 {Mathf.RoundToInt(MasterVolume * 100)}%" : "음소거", new(.19f,.24f,.33f), Text))
+            if (Button(new(522, 464, 110, 38), FxOpacityLabel, new(.19f,.24f,.33f), FxOpacityIndex > 0 ? Gold : Text))
+                CycleFxOpacity();
+            if (Button(new(640, 464, 110, 38), DamageNumberLabel, new(.19f,.24f,.33f), DamageNumberMode > 0 ? Gold : Text))
+                CycleDamageNumberMode();
+            if (Button(new(758, 464, 110, 38), audioEnabled ? $"음량 {Mathf.RoundToInt(MasterVolume * 100)}%" : "음소거", new(.19f,.24f,.33f), Text))
             {
                 if (!audioEnabled) audioEnabled = true;
                 else CycleVolume();
             }
-            if (Button(new(799, 466, 141, 40), $"{TargetFps} FPS", new(.19f,.24f,.33f), TargetFps >= 120 ? Mint : Text))
+            if (Button(new(876, 464, 110, 38), $"{TargetFps} FPS", new(.19f,.24f,.33f), TargetFps >= 120 ? Mint : Text))
                 CycleTargetFps();
             DrawPauseBuild();
         }

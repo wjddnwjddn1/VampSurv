@@ -7,6 +7,7 @@ public sealed partial class CrystalSurvivor
 {
     private Material additiveParticleMaterial, alphaParticleMaterial;
     private ParticleSystem hitSparks, killShards, levelParticles;
+    private Transform groundCollisionPlane;
     private Transform levelPillar;
     private MeshRenderer levelPillarRenderer;
     private Light levelPillarLight;
@@ -23,16 +24,78 @@ public sealed partial class CrystalSurvivor
             return;
         }
 
+        if (!groundCollisionPlane)
+        {
+            groundCollisionPlane = new GameObject("Particle Ground Plane").transform;
+            groundCollisionPlane.SetParent(transform, false);
+            groundCollisionPlane.position = new Vector3(0f, .03f, 0f);
+            groundCollisionPlane.rotation = Quaternion.identity;
+        }
+
         additiveParticleMaterial = MakeParticleMaterial(shader, BlendMode.One);
         additiveParticleMaterial.SetColor("_Color", new Color(2.2f, 2.2f, 2.2f, 1f));
         alphaParticleMaterial = MakeParticleMaterial(shader, BlendMode.OneMinusSrcAlpha);
         hitSparks = CreateEmitter("Hit sparks", 400, additiveParticleMaterial, ParticleSystemRenderMode.Stretch, 0f);
+        ConfigureSparkTrails(hitSparks, additiveParticleMaterial);
+
         killShards = CreateEmitter("Kill shards", 600, alphaParticleMaterial, ParticleSystemRenderMode.Billboard, .92f);
+        if (experienceCrystalMesh)
+        {
+            var shardRenderer = killShards.GetComponent<ParticleSystemRenderer>();
+            shardRenderer.renderMode = ParticleSystemRenderMode.Mesh;
+            shardRenderer.mesh = experienceCrystalMesh;
+            shardRenderer.enableGPUInstancing = true;
+        }
         var rotation = killShards.rotationOverLifetime;
         rotation.enabled = true;
-        rotation.z = new ParticleSystem.MinMaxCurve(-Mathf.PI * 2f, Mathf.PI * 2f);
+        rotation.separateAxes = true;
+        rotation.x = new ParticleSystem.MinMaxCurve(-Mathf.PI * 2.5f, Mathf.PI * 2.5f);
+        rotation.y = new ParticleSystem.MinMaxCurve(-Mathf.PI * 3.0f, Mathf.PI * 3.0f);
+        rotation.z = new ParticleSystem.MinMaxCurve(-Mathf.PI * 2.5f, Mathf.PI * 2.5f);
+        ConfigureGroundBounce(killShards, .44f, .32f);
+
         levelParticles = CreateEmitter("Level up sparks", 120, additiveParticleMaterial, ParticleSystemRenderMode.Billboard, 0f);
+        ConfigureParticleTurbulence(levelParticles, .55f, 1.3f, .5f);
         CreateLevelPillar();
+    }
+
+    private void ConfigureGroundBounce(ParticleSystem system, float bounce, float dampen)
+    {
+        if (!system || !groundCollisionPlane) return;
+        var col = system.collision;
+        col.enabled = true;
+        col.type = ParticleSystemCollisionType.Planes;
+        col.SetPlane(0, groundCollisionPlane);
+        col.bounce = bounce;
+        col.dampen = dampen;
+        col.lifetimeLoss = .05f;
+    }
+
+    private static void ConfigureParticleTurbulence(ParticleSystem system, float strength, float frequency, float scroll)
+    {
+        if (!system) return;
+        var noise = system.noise;
+        noise.enabled = true;
+        noise.strength = strength;
+        noise.frequency = frequency;
+        noise.scrollSpeed = scroll;
+        noise.damping = true;
+        noise.quality = ParticleSystemNoiseQuality.Medium;
+    }
+
+    private static void ConfigureSparkTrails(ParticleSystem system, Material trailMat)
+    {
+        if (!system || !trailMat) return;
+        var trails = system.trails;
+        trails.enabled = true;
+        trails.mode = ParticleSystemTrailMode.PerParticle;
+        trails.ratio = .28f;
+        trails.lifetime = .16f;
+        trails.minVertexDistance = .08f;
+        trails.dieWithParticles = true;
+        trails.widthOverTrail = new ParticleSystem.MinMaxCurve(.35f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
+        var rend = system.GetComponent<ParticleSystemRenderer>();
+        rend.trailMaterial = trailMat;
     }
 
     private static Material MakeParticleMaterial(Shader shader, BlendMode destination)

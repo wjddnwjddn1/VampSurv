@@ -60,7 +60,9 @@ public sealed partial class CrystalSurvivor
         var drag = smoke.limitVelocityOverLifetime;
         drag.enabled = true;
         drag.drag = 2.6f;
+        ConfigureParticleTurbulence(smoke, .42f, .9f, .35f);
         embers = CreateEmitter("Embers", 400, softAdditive, ParticleSystemRenderMode.Billboard, .35f);
+        ConfigureParticleTurbulence(embers, .68f, 1.45f, .6f);
         fireballs = CreateEmitter("Fireballs", 160, softAdditive, ParticleSystemRenderMode.Billboard, -.05f);
         var swell = fireballs.sizeOverLifetime;
         swell.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
@@ -74,7 +76,9 @@ public sealed partial class CrystalSurvivor
         coins = CreateEmitter("Coins", 200, softAdditive, ParticleSystemRenderMode.Billboard, .95f);
         var coinSize = coins.sizeOverLifetime;
         coinSize.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, .4f));
+        ConfigureGroundBounce(coins, .48f, .28f);
         sparkles = CreateEmitter("Sparkles", 240, softAdditive, ParticleSystemRenderMode.Billboard, -.08f);
+        ConfigureParticleTurbulence(sparkles, .48f, 1.25f, .45f);
         var twinkle = sparkles.sizeOverLifetime;
         twinkle.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
             new Keyframe(0f, .2f), new Keyframe(.25f, 1f), new Keyframe(.6f, .5f), new Keyframe(1f, 0f)));
@@ -153,7 +157,7 @@ public sealed partial class CrystalSurvivor
         wave.Line.SetPositions(ringPoints);
         wave.Line.widthMultiplier = wave.Width * .55f * (1f - t);
         Color color = Hdr(Color.Lerp(Color.white, wave.Color, Mathf.Clamp01(t * 6f + .4f)), 1.15f);
-        color.a = (1f - t) * (1f - t);
+        color.a = (1f - t) * (1f - t) * FxAlphaScale;
         wave.Line.startColor = wave.Line.endColor = color;
     }
 
@@ -433,6 +437,7 @@ public sealed partial class CrystalSurvivor
         FxShockwave(center, radius, color, .24f, .35f);
         FxDust(center, radius * .7f, 14, new Color(.62f, .55f, .48f));
         FxEmbers(center, 8, color, 3.5f, 2f);
+        ShudderNearbyCrystals(center, radius);
     }
 
     private void FxResonance(Vector3 center, float radius, Color color)
@@ -480,10 +485,18 @@ public sealed partial class CrystalSurvivor
 
     private void FxSlam(Vector3 center, float radius, Color color)
     {
-        FxShockwave(center, radius, color, .3f, .5f);
-        FxDust(center, radius * .8f, 16, new Color(.6f, .5f, .45f));
+        // #10 6-Layer Boss Slam: flash + double shockwave + bouncing rock chunks + low ground mist + crater decal + nearby crystal shudder
+        FxFlash(center, color, radius * .85f, .09f);
+        FxShockwave(center, radius, color, .32f, .52f);
+        FxLater(.08f, () => FxShockwave(center, radius * 1.18f, Color.Lerp(color, Gold, .4f), .42f, .24f));
+        FxDust(center, radius * .85f, 18, new Color(.62f, .52f, .46f));
+        SpawnGroundDecal(DecalKind.Crater, center, radius * .95f, new Color(.55f, .48f, .44f, .86f), 4.0f);
+        SpawnSlamBoulders(center, radius, 7, color);
+        SpawnLowGroundMist(center, radius, new Color(.60f, .54f, .48f));
+        ShudderNearbyCrystals(center, radius);
+        TriggerShockwaveWarp(center, .36f, .022f);
         if (killShards) EmitKillShards(center, 0, false);
-        Shake(.2f, .18f);
+        Shake(.22f, .19f);
     }
 
     private void FxChest(Vector3 position)

@@ -5,6 +5,7 @@ public sealed partial class CrystalSurvivor
 {
     private const string ShardKey = "crystal-meta-shards";
     private const string MetaLevelPrefix = "crystal-meta-level-";
+    private const string EndlessMetaKey = "crystal-meta-overlimit";
 
     private readonly struct MetaUpgrade
     {
@@ -52,9 +53,54 @@ public sealed partial class CrystalSurvivor
         if (smokeTesting && smokeMetaOverrideIndex == index) return smokeMetaOverrideLevel;
         return (smokeTesting || balanceTesting) && !metaTesting ? 0 : PlayerPrefs.GetInt(MetaLevelPrefix + index, 0);
     }
+    private int EndlessMetaLevel => (smokeTesting || balanceTesting) && !metaTesting ? 0 : Mathf.Max(0, PlayerPrefs.GetInt(EndlessMetaKey, 0));
+    private int EndlessMetaCost => 120 + EndlessMetaLevel * 40;
     private bool metaTesting;
 
     private int MetaCost(int index) => MetaUpgrades[index].BaseCost * (MetaLevel(index) + 1);
+
+    private int TotalMetaSpentShards
+    {
+        get
+        {
+            int spent = 0;
+            for (int i = 0; i < MetaUpgrades.Length; i++)
+            {
+                int lv = PlayerPrefs.GetInt(MetaLevelPrefix + i, 0);
+                if (lv > 0) spent += MetaUpgrades[i].BaseCost * lv * (lv + 1) / 2;
+            }
+            int over = Mathf.Max(0, PlayerPrefs.GetInt(EndlessMetaKey, 0));
+            if (over > 0) spent += over * 120 + 40 * over * (over - 1) / 2;
+            return spent;
+        }
+    }
+
+    private bool BuyEndlessMeta()
+    {
+        int cost = EndlessMetaCost;
+        if (ShardBank < cost) return false;
+        int next = EndlessMetaLevel + 1;
+        shardBank = ShardBank - cost;
+        PlayerPrefs.SetInt(ShardKey, shardBank);
+        PlayerPrefs.SetInt(EndlessMetaKey, next);
+        PlayerPrefs.Save();
+        PlaySfx(buySound, .65f, .08f);
+        return true;
+    }
+
+    private bool RefundAllMeta()
+    {
+        int refund = TotalMetaSpentShards;
+        if (refund <= 0) return false;
+        for (int i = 0; i < MetaUpgrades.Length; i++)
+            PlayerPrefs.SetInt(MetaLevelPrefix + i, 0);
+        PlayerPrefs.SetInt(EndlessMetaKey, 0);
+        shardBank = ShardBank + refund;
+        PlayerPrefs.SetInt(ShardKey, shardBank);
+        PlayerPrefs.Save();
+        PlaySfx(chimeSound, .6f, 0f);
+        return true;
+    }
 
     private bool BuyMeta(int index)
     {
@@ -71,9 +117,10 @@ public sealed partial class CrystalSurvivor
     // Called at the end of Begin, after gear and the arsenal reset.
     private void ApplyMeta()
     {
-        maxHp += 8f * MetaLevel(0);
+        int overLimit = EndlessMetaLevel;
+        maxHp += 8f * MetaLevel(0) + 3f * overLimit;
         hp = maxHp;
-        damageMultiplier *= 1f + .05f * MetaLevel(1);
+        damageMultiplier *= (1f + .05f * MetaLevel(1)) * (1f + .02f * overLimit);
         movementMultiplier *= 1f + .03f * MetaLevel(2);
         collectionRange *= 1f + .1f * MetaLevel(3);
         attackSpeed *= 1f + .04f * MetaLevel(4);
@@ -151,31 +198,48 @@ public sealed partial class CrystalSurvivor
     private void DrawMetaShop()
     {
         Fill(guiScreenBounds, new(.018f, .027f, .049f, .86f));
-        RoundFill(new(213, 60, 854, 604), new(.06f, .104f, .15f), 22f);
-        Label(new(248, 82, 500, 52), "영구 강화", 38, Text, true);
-        Label(new(250, 136, 600, 29), "탐험마다 모은 수정 조각으로 능력을 영구히 올립니다.", 18, Muted);
-        RoundFill(new(842, 94, 190, 40), new(.13f, .2f, .27f), 20f);
-        Label(new(842, 94, 190, 40), $"수정 조각 {ShardBank}", 18, Gold, true, TextAnchor.MiddleCenter);
+        RoundFill(new(213, 44, 854, 632), new(.06f, .104f, .15f), 22f);
+        Label(new(248, 62, 500, 46), "영구 강화", 36, Text, true);
+        Label(new(250, 110, 600, 26), "탐험마다 모은 수정 조각으로 능력을 영구히 올리거나 언제든 전액 환불할 수 있습니다.", 15, Muted);
+        RoundFill(new(834, 72, 198, 40), new(.13f, .2f, .27f), 20f);
+        Label(new(834, 72, 198, 40), $"수정 조각 {ShardBank:N0}", 17, Gold, true, TextAnchor.MiddleCenter);
         for (int i = 0; i < MetaUpgrades.Length; i++)
         {
             MetaUpgrade item = MetaUpgrades[i];
             int level = MetaLevel(i);
             bool maxed = level >= item.MaxLevel;
             bool affordable = !maxed && ShardBank >= MetaCost(i);
-            Rect row = new(250 + i % 2 * 400, 180 + i / 2 * 80, 380, 72);
+            Rect row = new(250 + i % 2 * 400, 148 + i / 2 * 76, 380, 68);
             if (metaCursor == i)
                 RoundFill(new(row.x - 2f, row.y - 2f, row.width + 4f, row.height + 4f), Mint, 16f);
             RoundFill(row, metaCursor == i ? new(.14f, .21f, .31f) : new(.10f, .15f, .23f), 14f);
-            Label(new(row.x + 16, row.y + 6, 150, 24), item.Name, 18, Text, true);
-            Label(new(row.x + 16, row.y + 36, 220, 24), item.Effect, 15, Muted);
+            Label(new(row.x + 16, row.y + 6, 150, 24), item.Name, 17, Text, true);
+            Label(new(row.x + 16, row.y + 34, 224, 24), item.Effect, 14, Muted);
             for (int pip = 0; pip < item.MaxLevel; pip++)
-                RoundFill(new(row.x + 174 + pip * 14, row.y + 15, 10, 8), pip < level ? Gold : new Color(.2f, .26f, .34f), 4f);
-            Rect buy = new(row.x + 250, row.y + 12, 114, 44);
-            if (maxed) Label(buy, "최대", 16, Mint, true, TextAnchor.MiddleCenter);
+                RoundFill(new(row.x + 174 + pip * 14, row.y + 14, 10, 8), pip < level ? Gold : new Color(.2f, .26f, .34f), 4f);
+            Rect buy = new(row.x + 250, row.y + 12, 114, 42);
+            if (maxed) Label(buy, "최대", 15, Mint, true, TextAnchor.MiddleCenter);
             else if (Button(buy, $"{MetaCost(i)}", Gold, Ink, affordable))
                 BuyMeta(i);
         }
-        if (Button(new(250, 594, 177, 48), "돌아가기", Mint, Ink)) phase = Phase.Menu;
+
+        // Infinite Shard Sink: Abyss Resonance Tempering (심연 공명 단련)
+        int overLv = EndlessMetaLevel;
+        int overCost = EndlessMetaCost;
+        bool overSelected = metaCursor == MetaUpgrades.Length;
+        Rect overRow = new(250, 534, 780, 56);
+        RoundFill(new(overRow.x - 1.5f, overRow.y - 1.5f, overRow.width + 3f, overRow.height + 3f), overSelected ? Mint : Fade(Gold, .45f), 15f);
+        RoundFill(overRow, overSelected ? new(.14f, .21f, .31f) : new(.09f, .13f, .21f), 14f);
+        Label(new(overRow.x + 18, overRow.y + 6, 480, 22), $"✦ 심연 공명 단련  Lv.{overLv}  (무한 한계 돌파)", 16, Gold, true);
+        Label(new(overRow.x + 18, overRow.y + 29, 560, 20),
+            $"단계당 전체 피해 +2% · 최대 체력 +3 영구 누적 (현재 +{overLv * 2}% 피해, +{overLv * 3} 체력)", 12, Muted);
+        if (Button(new(overRow.xMax - 166, overRow.y + 8, 150, 40), $"단련 · {overCost}", Gold, Ink, ShardBank >= overCost))
+            BuyEndlessMeta();
+
+        if (Button(new(250, 608, 177, 46), "돌아가기", Mint, Ink)) phase = Phase.Menu;
+        int refundable = TotalMetaSpentShards;
+        if (Button(new(782, 608, 248, 46), refundable > 0 ? $"강화 초기화 (+{refundable:N0} 환불)" : "강화 초기화", new(.18f, .23f, .32f), refundable > 0 ? Coral : Muted, refundable > 0))
+            RefundAllMeta();
     }
 
     private void TestMeta()

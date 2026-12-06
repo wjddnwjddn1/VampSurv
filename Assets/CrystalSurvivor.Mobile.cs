@@ -83,8 +83,6 @@ public sealed partial class CrystalSurvivor
         Rect pause = TouchPauseRect(safe);
         Rect dash = TouchDashRect(safe);
         bool mobile = Application.isMobilePlatform;
-        float joyTouchTop = mobile ? safe.yMax - 300f : safe.yMin + 110f;
-        float joyOriginTop = safe.yMax - (mobile ? 195f : 460f);
 
         for (int i = 0; i < Input.touchCount; i++)
         {
@@ -105,12 +103,13 @@ public sealed partial class CrystalSurvivor
                     touchDashQueued = true;
                     continue;
                 }
-                if (joyFingerId == -1 && guiPos.x < safe.xMin + 780f && guiPos.y > joyTouchTop)
+                // Full-screen floating virtual joystick (supports left/right one-handed & mid-screen thumb placement!)
+                if (joyFingerId == -1)
                 {
                     joyFingerId = touch.fingerId;
                     joyOrigin = new Vector2(
-                        Mathf.Clamp(guiPos.x, safe.xMin + (mobile ? 96f : 90f), safe.xMin + 520f),
-                        Mathf.Clamp(guiPos.y, joyOriginTop, safe.yMax - 100f));
+                        Mathf.Clamp(guiPos.x, safe.xMin + 86f, safe.xMax - 86f),
+                        Mathf.Clamp(guiPos.y, safe.yMin + 112f, safe.yMax - 92f));
                     joyTouchStart = mobile ? guiPos : joyOrigin;
                     joyKnob = joyOrigin;
                     touchMoveVector = Vector3.zero;

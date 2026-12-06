@@ -17,7 +17,7 @@ public sealed partial class CrystalSurvivor
     private string bannerTitle, bannerSubtitle;
     private Color bannerColor;
     private float bannerShownAt = -10f;
-    private bool chestChoice, capturingUi;
+    private bool chestChoice, chestJackpotChoice, capturingUi;
 
     // Alt-tabbing out of a run pauses it instead of letting enemies keep hitting.
     private void OnApplicationFocus(bool focused)
@@ -63,7 +63,7 @@ public sealed partial class CrystalSurvivor
         dashUntil = -1f;
         dashDirection = lastMovement = lookAhead = Vector3.zero;
         bannerShownAt = -10f;
-        chestChoice = false;
+        chestChoice = chestJackpotChoice = false;
     }
 
     private bool TryDash(Vector3 movement)
@@ -191,8 +191,21 @@ public sealed partial class CrystalSurvivor
             // Applied one by one so a weapon can take two levels from one chest.
             foreach (Offer choice in choices) ApplyOffer(choice);
             ShowToast("대박!  보물상자 보상 3개를 모두 얻었어요");
+            if (smokeTesting || balanceTesting || capturingUi) return;
+            TriggerImpactFrame(-28f, .9f, .095f);
+            offers.Clear();
+            offers.AddRange(choices);
+            upgradeShownAt = Time.unscaledTime;
+            offerCursor = 0;
+            lastCursorAxis = 0f;
+            coreAwakeningChoice = false;
+            milestoneCoreOfferActive = false;
+            chestChoice = true;
+            chestJackpotChoice = true;
+            phase = Phase.Upgrade;
             return;
         }
+        chestJackpotChoice = false;
         offers.Clear();
         offers.AddRange(choices);
         upgradeShownAt = Time.unscaledTime;

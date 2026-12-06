@@ -83,6 +83,11 @@ public sealed partial class CrystalSurvivor
     // Returns false and runs `fallback` when no sheet with that name was loaded.
     private bool PlayEffect(string name, Vector3 position, float size, Action fallback = null)
     {
+        if (name == "explosion")
+            SpawnGroundDecal(DecalKind.Scorch, position, size * .34f, new Color(.14f, .10f, .09f, .58f * FxAlphaScale), 3.2f);
+        else if (name == "frost")
+            SpawnGroundDecal(DecalKind.Frost, position, size * .36f, new Color(.56f, .88f, 1f, .48f * FxAlphaScale), 3.4f);
+
         if (!effectSheets.TryGetValue(name, out EffectSheet sheet))
         {
             fallback?.Invoke();
@@ -121,6 +126,7 @@ public sealed partial class CrystalSurvivor
         spriteBlock.Clear();
         spriteBlock.SetTexture("_MainTex", sheet.Texture);
         spriteBlock.SetVector("_MainTex_ST", new Vector4(width, height, column * width, 1f - (row + 1) * height));
+        spriteBlock.SetColor("_Color", new Color(1f, 1f, 1f, FxAlphaScale));
         effect.Renderer.SetPropertyBlock(spriteBlock);
     }
 
@@ -178,6 +184,7 @@ public sealed partial class CrystalSurvivor
         spriteBlock.Clear();
         spriteBlock.SetTexture("_MainTex", sheet.Texture);
         spriteBlock.SetVector("_MainTex_ST", new Vector4(width, height, column * width, 1f - (row + 1) * height));
+        spriteBlock.SetColor("_Color", new Color(1f, 1f, 1f, FxAlphaScale));
         renderer.SetPropertyBlock(spriteBlock);
     }
 }

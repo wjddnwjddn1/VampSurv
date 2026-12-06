@@ -129,7 +129,16 @@ public sealed partial class CrystalSurvivor
             SweepHit(actor.position, -direction, radius * .85f, half, damage * .8f);
             SpawnSlash(actor.position, -direction, radius * .85f * AreaScale, half, color, .2f);
         }
-        if (FxReady) FxSparkle(actor.position + direction * radius * .8f, level >= 5 ? 10 : 6, color, .6f);
+        if (FxReady)
+        {
+            FxSparkle(actor.position + direction * radius * .8f, level >= 5 ? 10 : 6, color, .6f);
+            // #01 Blade edge embers peeling along whip arc
+            for (int i = -2; i <= 2; i++)
+            {
+                Vector3 arcDir = Quaternion.Euler(0f, i * (half * .38f), 0f) * direction;
+                FxEmbers(actor.position + arcDir * (radius * AreaScale * .82f) + Vector3.up * .5f, 2, color, 2.8f, .35f);
+            }
+        }
         PlaySfx(whooshSound, .45f, .12f);
     }
 
