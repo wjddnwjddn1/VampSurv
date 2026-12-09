@@ -276,6 +276,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         AudioListener.volume = MasterVolume;
         MakeWorkshopAudio();
         ShowMenu();
+        BeginIntro();
         if (smokeTesting) StartCoroutine(SmokeTest());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-ui-capture") >= 0) StartCoroutine(CaptureUi());
         else if (Array.IndexOf(Environment.GetCommandLineArgs(), "--crystal-skill-capture") >= 0) StartCoroutine(CaptureSkill());
@@ -693,6 +694,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
     private void Update()
     {
         if (modelShowcase || balanceTesting) return;
+        if (UpdateIntro()) return;
         bool paused = phase is Phase.Paused or Phase.Upgrade or Phase.Victory || (phase == Phase.Settings && settingsReturnPhase == Phase.Paused);
         Time.timeScale = paused ? 0f : Time.unscaledTime < hitStopUntil ? .06f : 1f;
         view.orthographicSize = Mathf.Max(9.9f, 14.6f / view.aspect);
@@ -2077,6 +2079,7 @@ public sealed partial class CrystalSurvivor : MonoBehaviour
         guiOffsetX = offset.x;
         guiOffsetY = offset.y;
         guiScreenBounds = new Rect(-offset / scale, new Vector2(Screen.width, Screen.height) / scale);
+        if (DrawIntro()) return;
         if (phase == Phase.Menu) { DrawMenu(); return; }
         if (phase == Phase.Loadout) { DrawLoadout(); return; }
         if (phase == Phase.Meta) { DrawMetaShop(); return; }

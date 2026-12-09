@@ -24,6 +24,7 @@
   - `Mobile`: 모바일 가상 조이스틱, 블루투스 게임패드, SafeArea 대응
   - `Benchmark`: 4번째 카드·출격 준비 통합 UI, 희귀 광맥(황금 원석·뇌전핵)·심연의 공명 제단·궤도 보급 드릴, 광산 코어 각성 유물 6종·원소 연쇄 폭발, 대시 시너지 3종, 도감 사전 봉인·레벨업 건너뛰기
   - `Polish`: 14인 3D 초상화 자동 베이커(`--crystal-portrait-bake`), 피해량·DPS 막대그래프 및 완성 빌드 2단 결과 대시보드, 서브메뉴 게임패드·방향키 내비게이션
+  - `Intro`: 시작 인트로 영상 "광산의 심장"(`Assets/StreamingAssets/Intro/heart_of_the_mine.mp4`, VideoPlayer URL 재생). 아무 키·클릭·터치로 건너뜀, `--crystal-` 테스트 실행 시 생략, `--crystal-intro-test`로 재생·스킵 검증(`CRYSTAL_INTRO_PASS`)
   - `Stress`, `Balance`: `--crystal-stress-test`, `--crystal-balance-test` (`--crystal-balance-benchmark=1`, `--crystal-balance-fast`)
 - UI 아이콘은 `Tools/make_icons.py`로 생성합니다. 고친 뒤 다시 실행하세요.
 - 수정한 뒤에는 빌드하고 `--crystal-smoke-test`를 실행해 `CRYSTAL_SMOKE_PASS`를 확인합니다.
