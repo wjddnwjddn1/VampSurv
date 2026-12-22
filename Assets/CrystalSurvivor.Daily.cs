@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using UnityEngine;
 
 public sealed partial class CrystalSurvivor
@@ -83,6 +85,68 @@ public sealed partial class CrystalSurvivor
             return dailyProgress;
         }
     }
+
+    // JsonUtility accepts missing and unknown fields. A save record must contain exactly these three fields.
+    private const string JsonSpace = @"[ \t\r\n]*";
+    private const string DailyNumber = @"(?:0|[1-9][0-9]{0,7})";
+    private const string DailySeparator = JsonSpace + "," + JsonSpace;
+    private const string DailyField = @"(?:""CompletedDates""" + JsonSpace + ":" + JsonSpace + @"\[" + JsonSpace +
+        "(?<dates>(?:" + DailyNumber + "(?:" + DailySeparator + DailyNumber + @")*)?)" + JsonSpace + @"\]" +
+        @"|""LastDate""" + JsonSpace + ":" + JsonSpace + "(?<last>" + DailyNumber + ")" +
+        @"|""Streak""" + JsonSpace + ":" + JsonSpace + "(?<streak>" + DailyNumber + "))";
+    private static readonly Regex DailySaveShape = new(@"\A" + JsonSpace + @"\{" + JsonSpace +
+        "(?:" + DailyField + DailySeparator + "){2}" + DailyField + JsonSpace + @"\}" + JsonSpace + @"\z",
+        RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250));
+
+    private static bool TryReadDailyProgress(string json, out DailyProgress progress)
+    {
+        progress = null;
+        // JsonUtility writes ordinary JSON whitespace and canonical decimal integers.
+        if (string.IsNullOrEmpty(json) || json.Length > MaxSavePayloadBytes) return false;
+        Match match;
+        try { match = DailySaveShape.Match(json); }
+        catch (RegexMatchTimeoutException) { return false; }
+        if (!match.Success || match.Groups["dates"].Captures.Count != 1 ||
+            match.Groups["last"].Captures.Count != 1 || match.Groups["streak"].Captures.Count != 1)
+            return false;
+        var saved = new DailyProgress
+        {
+            LastDate = int.Parse(match.Groups["last"].Value, CultureInfo.InvariantCulture),
+            Streak = int.Parse(match.Groups["streak"].Value, CultureInfo.InvariantCulture)
+        };
+        string dates = match.Groups["dates"].Value;
+        var completed = new HashSet<int>();
+        int latest = 0;
+        if (dates.Length > 0)
+        {
+            foreach (string token in dates.Split(','))
+            {
+                int id = int.Parse(token, CultureInfo.InvariantCulture);
+                if (!TryDailyDate(id, out _) || !completed.Add(id)) return false;
+                saved.CompletedDates.Add(id);
+                latest = Math.Max(latest, id);
+            }
+        }
+        if (saved.LastDate != latest || (latest == 0 ? saved.Streak != 0 : saved.Streak < 1) ||
+            saved.Streak > completed.Count)
+            return false;
+        if (saved.Streak > 0)
+        {
+            TryDailyDate(latest, out DateTime day);
+            for (int i = 1; i < saved.Streak; i++)
+            {
+                if (day == DateTime.MinValue) return false;
+                day = day.AddDays(-1);
+                if (!completed.Contains(DailyDateId(day))) return false;
+            }
+        }
+        progress = saved;
+        return true;
+    }
+
+    private static bool TryDailyDate(int id, out DateTime date) =>
+        DateTime.TryParseExact(id.ToString("D8", CultureInfo.InvariantCulture), "yyyyMMdd",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
 
     private static int DailyDateId(DateTime date) => date.Year * 10000 + date.Month * 100 + date.Day;
 
@@ -232,7 +296,7 @@ public sealed partial class CrystalSurvivor
     private void DrawDailyHud()
     {
         if (dailyRun is not DailyChallenge challenge || phase == Phase.DailyResult) return;
-        Rect rect = new(guiSafeBounds.xMin + 16, guiSafeBounds.yMin + 214, 360, 28); // below the skill grid
+        Rect rect = new(guiSafeBounds.xMin + 16, ArsenalHudBottom + 8f, 360, 28);
         Card(rect, PanelColor, 14);
         Label(new(rect.x + 10f, rect.y, rect.width - 20f, rect.height),
             $"원정 · {DailyRuleText[(int)challenge.Rule]}", 13, Mint, true);

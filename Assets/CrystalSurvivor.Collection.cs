@@ -205,7 +205,10 @@ public sealed partial class CrystalSurvivor
     private static readonly Rect CollectionViewport = new(110, 205, 1060, 329);
     private const int CollectionColumns = 4;
     private const float CollectionRow = 83f, CollectionCell = 73f;
-    private int collectionTab, collectionFinger = -1;
+    private const float CollectionDragThreshold = 10f;
+    private int collectionTab;
+    private bool collectionPointerDown, collectionDragged;
+    private Vector2 collectionPointerStart, collectionPointerLast;
     private float collectionScroll;
     private float CollectionScrollMax
     {
@@ -235,7 +238,7 @@ public sealed partial class CrystalSurvivor
     {
         collectionTab = tab;
         collectionScroll = 0f;
-        collectionFinger = -1;
+        collectionPointerDown = false;
     }
 
     private void ScrollCollection(float delta) =>
@@ -247,30 +250,91 @@ public sealed partial class CrystalSurvivor
             SelectCollectionTab((collectionTab + CollectionTabs.Length - 1) % CollectionTabs.Length);
         if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.JoystickButton5))
             SelectCollectionTab((collectionTab + 1) % CollectionTabs.Length);
-        if (Input.GetKeyDown(KeyCode.DownArrow)) ScrollCollection(CollectionRow);
-        if (Input.GetKeyDown(KeyCode.UpArrow)) ScrollCollection(-CollectionRow);
-        GetGuiLayout(out float scale, out Vector2 offset, out _);
-        for (int i = 0; i < Input.touchCount; i++)
+        bool down = Input.GetKeyDown(KeyCode.DownArrow);
+        bool up = Input.GetKeyDown(KeyCode.UpArrow);
+        if (down || up) collectionPointerDown = false;
+        if (down) ScrollCollection(CollectionRow);
+        if (up) ScrollCollection(-CollectionRow);
+    }
+
+    private void MoveCollectionPointer(Vector2 position)
+    {
+        if (!collectionDragged)
         {
-            Touch touch = Input.GetTouch(i);
-            if (touch.fingerId == collectionFinger)
-            {
-                if (touch.phase == TouchPhase.Moved) ScrollCollection(touch.deltaPosition.y / scale);
-                if (touch.phase is TouchPhase.Ended or TouchPhase.Canceled) collectionFinger = -1;
-                return;
-            }
-            if (collectionFinger == -1 && touch.phase == TouchPhase.Began &&
-                CollectionViewport.Contains((new Vector2(touch.position.x, Screen.height - touch.position.y) - offset) / scale))
-            {
-                collectionFinger = touch.fingerId;
-                return;
-            }
+            if ((position - collectionPointerStart).sqrMagnitude < CollectionDragThreshold * CollectionDragThreshold) return;
+            collectionDragged = true;
         }
-        collectionFinger = -1;
+        ScrollCollection(collectionPointerLast.y - position.y);
+        collectionPointerLast = position;
+    }
+
+    private (bool Consumed, bool Clicked) HandleCollectionPointer(
+        EventType type, int button, Vector2 position, float scrollDelta)
+    {
+        if (type == EventType.ScrollWheel && CollectionViewport.Contains(position))
+        {
+            collectionPointerDown = false;
+            ScrollCollection(scrollDelta * 28f);
+            return (true, false);
+        }
+        if (button != 0) return (false, false);
+        if (type == EventType.MouseDown)
+        {
+            collectionPointerDown = CollectionViewport.Contains(position);
+            collectionDragged = false;
+            collectionPointerStart = collectionPointerLast = position;
+            return (collectionPointerDown, false);
+        }
+        if (collectionPointerDown && type is (EventType.MouseDrag or EventType.MouseUp))
+        {
+            MoveCollectionPointer(position);
+            bool released = type == EventType.MouseUp;
+            if (released) collectionPointerDown = false;
+            return (true, released && !collectionDragged && CollectionViewport.Contains(position));
+        }
+        return (false, false);
+    }
+
+    private void TestCollectionPointer()
+    {
+        var previous = (collectionTab, collectionPointerDown, collectionDragged, collectionPointerStart, collectionPointerLast, collectionScroll);
+        try
+        {
+            (bool Consumed, bool Clicked) Pointer(EventType type, Vector2 position) =>
+                HandleCollectionPointer(type, 0, position, 0f);
+            SelectCollectionTab((int)CollectionKind.Skill);
+            Vector2 start = CollectionViewport.center;
+            Vector2 smallMove = start + new Vector2(0f, -4f);
+            Vector2 dragMove = start + new Vector2(0f, -16f);
+            if (Pointer(EventType.MouseDown, start) != (true, false) ||
+                Pointer(EventType.MouseDrag, smallMove) != (true, false) ||
+                Pointer(EventType.MouseUp, smallMove) != (true, true) ||
+                collectionScroll != 0f || collectionPointerDown)
+                throw new Exception("Small collection pointer movement blocked a tap.");
+            if (Pointer(EventType.MouseDown, start) != (true, false) ||
+                Pointer(EventType.MouseDrag, dragMove) != (true, false) ||
+                Pointer(EventType.MouseUp, dragMove) != (true, false) ||
+                !collectionDragged || collectionScroll != 16f || collectionPointerDown)
+                throw new Exception("Collection scroll released as a seal click.");
+            if (Pointer(EventType.MouseDown, start) != (true, false) ||
+                Pointer(EventType.MouseUp, dragMove) != (true, false) ||
+                !collectionDragged || collectionPointerDown)
+                throw new Exception("Collection release beyond the drag threshold registered a click.");
+        }
+        finally
+        {
+            (collectionTab, collectionPointerDown, collectionDragged, collectionPointerStart, collectionPointerLast, collectionScroll) = previous;
+        }
     }
 
     private void DrawCollection()
     {
+        // IMGUI receives both mouse events and the first touch's mouse events.
+        Event input = Event.current;
+        Vector2 position = input.mousePosition;
+        Vector2 pointer = position - CollectionViewport.position;
+        var (consumed, clicked) = HandleCollectionPointer(input.type, input.button, position, input.delta.y);
+        if (consumed) input.Use();
         var seen = collectionPreview ?? collectionSeen;
         int total = CollectionCatalog.Count;
         int percent = CollectionPercent(seen.Count, total);
@@ -300,12 +364,6 @@ public sealed partial class CrystalSurvivor
                 SelectCollectionTab(i);
         }
 
-        Event input = Event.current;
-        if (input.type == EventType.ScrollWheel && CollectionViewport.Contains(input.mousePosition))
-        {
-            ScrollCollection(input.delta.y * 28f);
-            input.Use();
-        }
         GUI.BeginGroup(CollectionViewport);
         int slot = 0;
         foreach (CollectionEntry entry in CollectionCatalog)
@@ -328,7 +386,8 @@ public sealed partial class CrystalSurvivor
                 Label(new(x + 196, y + 8, 48, 20), "봉인됨", 11, Ink, true, TextAnchor.MiddleCenter);
             }
             if (discovered) Label(new(x + 63, y + 31, 181, 35), entry.Detail, 12, Muted, wrap: true);
-            if (canSeal && collectionPreview == null && GUI.Button(cellRect, GUIContent.none, GUIStyle.none))
+            if (clicked && canSeal && collectionPreview == null && cellRect.Contains(pointer) &&
+                cellRect.Contains(collectionPointerStart - CollectionViewport.position))
                 ToggleCollectionSeal(entry);
         }
         GUI.EndGroup();

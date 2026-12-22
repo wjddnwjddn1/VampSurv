@@ -11,6 +11,7 @@ public sealed partial class CrystalSurvivor
     private const float BalanceStep = 1f / 64f;
     private const float BalanceSpeed = 4f;
     private bool balanceTesting, balanceIncludeBenchmark, balanceFastMode;
+    private int balanceExitCode;
 
     private IEnumerator BalanceTest()
     {
@@ -71,7 +72,6 @@ public sealed partial class CrystalSurvivor
         }
 
         SetDifficulty(difficulty.Value, false);
-        balanceTesting = true;
         capturingUi = true;
         audioEnabled = false;
         int savedGear = equippedGear;
@@ -85,14 +85,15 @@ public sealed partial class CrystalSurvivor
         Time.timeScale = 1f;
         yield return new WaitForSecondsRealtime(.5f);
         int endHero = allHeroes ? Roster.Length : firstHero + 1;
-        for (int hero = firstHero; hero < endHero; hero++)
+        balanceExitCode = 0;
+        for (int hero = firstHero; hero < endHero && balanceExitCode == 0; hero++)
             yield return BalanceRun(hero, minutes * 60f, seed);
         equippedGear = savedGear;
         equippedSkills[0] = savedSkill0;
         equippedSkills[1] = savedSkill1;
         clearedChapters = savedCleared;
         deepGearUnlocked = savedDeep;
-        Application.Quit(0);
+        Application.Quit(balanceExitCode);
     }
 
     private static string BalanceOption(string[] args, string prefix)
@@ -165,12 +166,8 @@ public sealed partial class CrystalSurvivor
             Random.state = outsideRandom;
             yield return null;
         }
-        string result = phase switch
-        {
-            Phase.Victory => "victory",
-            Phase.Defeat => "defeat",
-            _ => elapsed >= duration ? "completed" : "timeout"
-        };
+        var (result, exitCode) = BalanceOutcome(phase, elapsed, duration);
+        balanceExitCode = exitCode;
         float damage = 0f;
         foreach (float amount in damageBySource.Values) damage += amount;
         float dps = elapsed > 0f ? damage / elapsed : 0f;
@@ -180,6 +177,14 @@ public sealed partial class CrystalSurvivor
         shardBank = savedShardBank;
         phase = Phase.Paused;
     }
+
+    private static (string Result, int ExitCode) BalanceOutcome(Phase state, float time, float duration) =>
+        state switch
+        {
+            Phase.Victory => ("victory", 0),
+            Phase.Defeat => ("defeat", 0),
+            _ => time >= duration ? ("completed", 0) : ("timeout", 1)
+        };
 
     private void LogBalance(string tag, int peakEnemies, double enemySeconds, int preBossEnemies, string suffix = "")
     {
