@@ -1673,11 +1673,13 @@ public sealed partial class CrystalSurvivor
         if (pickups.Exists(p => p.Kind == PickupKind.Heal) || hp <= maxHp * .5f)
             throw new Exception("Smart Heal failed: damaged player did not collect healing crystal");
 
-        string preMetaSave = ExportSaveCode();
+        // Runs against an in-memory save so the player's real progress is never touched.
+        ISaveStore realStore = PlayerPrefs.Store;
+        int realBank = shardBank;
+        PlayerPrefs.Store = new MemorySaveStore();
         metaTesting = true;
         try
         {
-            ClearAllProgressionPrefs();
             shardBank = 500;
             PlayerPrefs.SetInt(ShardKey, 500);
             if (!BuyMeta(0) || !BuyEndlessMeta() || EndlessMetaLevel != 1)
@@ -1688,7 +1690,8 @@ public sealed partial class CrystalSurvivor
         finally
         {
             metaTesting = false;
-            TryImportSaveCode(preMetaSave, out _);
+            PlayerPrefs.Store = realStore;
+            shardBank = realBank;
         }
 
         ClearBenchmarkActors();
